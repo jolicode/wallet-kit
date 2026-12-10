@@ -64,7 +64,7 @@ final class GoogleApiProcessorTest extends TestCase
         $authenticator = new GoogleOAuth2Authenticator($authHttpClient, new GoogleCredentials($this->serviceAccountPath));
 
         $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['id' => 'issuer.generic']);
+        $normalizer->method('normalize')->willReturn(['id' => 'issuer.generic', 'state' => 'ACTIVE']);
 
         $denormalizer = $this->createStub(DenormalizerInterface::class);
         $denormalizer->method('denormalize')->willReturn(new GoogleWalletPair(
@@ -87,12 +87,28 @@ final class GoogleApiProcessorTest extends TestCase
     #[DataProvider('providePairOperations')]
     public function testPairOperationSendsExpectedRequest(string $operationType, string $expectedMethod, string $expectedUrlSuffix): void
     {
-        $result = $this->createProcessor([200])->process([self::operation(['operationType' => $operationType, 'pair' => []])]);
+        $result = $this->createProcessor([200])->process([self::operation(['operationType' => $operationType, 'pair' => [], 'fields' => ['state']])]);
 
         self::assertCount(1, $result->getSuccesses());
         self::assertSame([], $result->getFailures());
         self::assertSame($expectedMethod, $this->requests[0]['method']);
         self::assertStringEndsWith($expectedUrlSuffix, $this->requests[0]['url']);
+    }
+
+    public function testPatchOperationSendsOnlyRequestedFields(): void
+    {
+        $this->createProcessor([200])->process([self::operation(['operationType' => 'patch_object', 'pair' => [], 'fields' => ['state']])]);
+
+        self::assertSame(['id' => 'issuer.generic', 'state' => 'ACTIVE'], json_decode($this->requests[0]['body'], true));
+    }
+
+    public function testPatchOperationWithoutFieldsIsRecordedAsFailure(): void
+    {
+        $result = $this->createProcessor([200])->process([self::operation(['operationType' => 'patch_class', 'pair' => []])]);
+
+        self::assertCount(1, $result->getFailures());
+        self::assertStringContainsString('fields', $result->getFailures()[0]['error']);
+        self::assertSame([], $this->requests);
     }
 
     /**

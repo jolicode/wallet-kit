@@ -227,6 +227,8 @@ if ($response->isSuccessful()) {
 
 Requests are dispatched concurrently (Symfony HttpClient keeps lazy requests in flight while reading responses one by one).
 
+Every token gets its own response, in input order. A transport error on one token (DNS failure, connection reset, timeout) never stops the batch. That token gets a response with status `0`, `isFailed() === true` and an error reason that starts with `transport error:`. `sendUpdateNotification()` reports transport errors the same way and does not throw.
+
 ```php
 $responses = $notifier->sendBatchUpdateNotifications($pushTokens, 'pass.com.example.app');
 
@@ -256,6 +258,7 @@ See [`ApnsPushResponse`](../src/Api/Apple/ApnsPushResponse.php).
 | `isSuccessful()`           | `bool`   | `true` when status is 200               |
 | `isDeviceTokenInactive()`  | `bool`   | `true` when status is 410 (Gone)        |
 | `isRateLimited()`          | `bool`   | `true` when status is 429               |
+| `isFailed()`               | `bool`   | `true` on 5xx or a transport error (status 0) |
 | `getPushToken()`           | `string` | The device push token from the request   |
 | `getStatusCode()`          | `int`    | Raw HTTP status code                     |
 | `getErrorReason()`         | `?string`| APNs error reason (e.g. `BadDeviceToken`)|

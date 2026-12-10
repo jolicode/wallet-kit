@@ -11,21 +11,22 @@ enum SamsungRegionEnum: string
     case KR = 'kr';
 
     /**
-     * Regional Partner API host, without any API path: endpoints below build
-     * full document paths ("/partner/v1/…", "/atw/v1/…", "/wltex/…") which the
-     * Authorization JWS binds to (path only, excluding scheme/host/query).
+     * Partner API host, without any API path: endpoints below build full
+     * document paths ("/partner/v1/…", "/atw/v1/…") which the Authorization
+     * JWS binds to (path only, excluding scheme/host/query).
+     *
+     * Samsung exposes a single public service domain for every region. Server
+     * API calls (/wltex/…) are routed with SamsungServerEndpoint instead (cc2
+     * prefix or private callback domain).
      */
     public function getBaseUrl(): string
     {
-        return match ($this) {
-            self::US => 'https://api-us1.mpay.samsung.com',
-            self::EU => 'https://api-eu1.mpay.samsung.com',
-            self::KR => 'https://api-kr.mpay.samsung.com',
-        };
+        return SamsungServerEndpoint::PUBLIC_DOMAIN;
     }
 
     /**
-     * ISO-3166-1 alpha-2 code for the region, used as "x-smcs-cc2" header value.
+     * Region code, upper-cased. Note that "EU" is not an ISO-3166-1 country
+     * code, so it cannot be used as a server API "{cc2}" path prefix.
      */
     public function getCountryCode(): string
     {

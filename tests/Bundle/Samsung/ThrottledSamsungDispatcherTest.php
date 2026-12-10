@@ -25,12 +25,12 @@ final class ThrottledSamsungDispatcherTest extends TestCase
     {
         $repository = new InMemoryPendingOperationRepository();
         $this->createDispatcher($repository)->dispatchBulkPush([
-            ['cardId' => 'card-1', 'eventId' => 'evt-1', 'type' => 'UPDATED'],
-            ['cardId' => 'card-1', 'eventId' => 'evt-2', 'type' => 'UPDATED'],
+            ['cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'cc2' => 'fr'],
+            ['cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-2', 'state' => 'EXPIRED', 'callback' => 'https://us-tsapi.walletsvc.samsung.com'],
         ]);
 
         self::assertCount(2, $repository->enqueued);
-        self::assertSame(['operationType' => 'push', 'cardId' => 'card-1', 'eventId' => 'evt-2', 'type' => 'UPDATED'], $repository->enqueued[1]->payload);
+        self::assertSame(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-2', 'state' => 'EXPIRED', 'callback' => 'https://us-tsapi.walletsvc.samsung.com'], $repository->enqueued[1]->payload);
         self::assertSame($repository->enqueued[0]->batchGroupId, $repository->enqueued[1]->batchGroupId);
     }
 

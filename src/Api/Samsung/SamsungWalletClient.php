@@ -8,9 +8,10 @@ use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
-use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardTemplateNormalizer;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -22,6 +23,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * - Authorization: a fresh, per-request JWS (bound to the API method + path);
  * - x-smcs-partner-id: the partner identifier;
  * - x-request-id: a random per-request identifier (<= 32 chars).
+ *
+ * Partner API calls go to the public service domain; "cdata" / "ctemplate" / "ntemplate"
+ * / "ndata" bodies are JWS-wrapped JWE tokens, which requires Samsung's public certificate.
  *
  * Partner-hosted endpoints that Samsung calls (Get Card Data, Send Card State, Request
  * Action) are not part of this client: they must be served by the partner application.
@@ -52,44 +56,26 @@ final class SamsungWalletClient
     /**
      * Create a card template: POST /partner/v1/card/template with "ctemplate".
      */
-    public function createCard(Card $card): SamsungApiResponse
+    public function createCardTemplate(CardTemplate $template): SamsungApiResponse
     {
-        $body = $this->normalizer->normalize($card);
+        if (null === $template->countryCode || null === $template->cardType || null === $template->subType) {
+            throw new \InvalidArgumentException('Creating a Samsung card template requires "countryCode", "cardType" and "subType".');
+        }
 
-        return $this->request('POST', '/partner/v1/card/template', 'CARD', 'ctemplate', ['card' => $body]);
+        return $this->request('POST', '/partner/v1/card/template', 'CARD', 'ctemplate', $this->normalizeTemplate($template));
     }
 
     /**
      * Update a card template: POST /partner/v1/card/template/{cardId} with "ctemplate".
      */
-    public function updateCard(Card $card, string $cardId): SamsungApiResponse
+    public function updateCardTemplate(CardTemplate $template, string $cardId): SamsungApiResponse
     {
-        $body = $this->normalizer->normalize($card);
-
-        return $this->request('POST', \sprintf('/partner/v1/card/template/%s', $cardId), 'CARD', 'ctemplate', ['card' => $body]);
-    }
-
-    /**
-     * Notify Samsung that card data changed for registered users, so devices pull fresh
-     * card data from the partner server: POST /wltex/cards/{cardId}?eventId=…&type=….
-     *
-     * Note: this route is not listed in the current Samsung Wallet docs. The documented
-     * equivalents are {@see updateNotification()} (POST {cc2}/wltex/cards/{cardId}/updates)
-     * and {@see cancelNotification()} (POST {cc2}/wltex/cards/{cardId}/cancels).
-     */
-    public function pushCardUpdate(string $cardId, string $eventId, string $type): SamsungApiResponse
-    {
-        // The Authorization path binds to the path only (query excluded per the token spec).
-        $pathWithoutQuery = \sprintf('/wltex/cards/%s', $cardId);
-        $token = $this->authenticator->createAuthorizationToken('POST', $pathWithoutQuery);
-
-        return $this->doRequest(
+        return $this->request(
             'POST',
-            $this->credentials->region->getBaseUrl() . $pathWithoutQuery . '?' . http_build_query(['eventId' => $eventId, 'type' => $type]),
-            $token,
-            extraHeaders: [
-                'x-smcs-cc2' => $this->credentials->region->getCountryCode(),
-            ],
+            \sprintf('/partner/v1/card/template/%s', rawurlencode($cardId)),
+            'CARD',
+            'ctemplate',
+            $this->normalizeTemplate($template, $cardId),
         );
     }
 
@@ -98,7 +84,7 @@ final class SamsungWalletClient
      */
     public function addCardForUser(string $cardId, array $cardData, ?array $account = null): SamsungApiResponse
     {
-        $path = \sprintf('/atw/v1/cards/%s', $cardId);
+        $path = \sprintf('/atw/v1/cards/%s', rawurlencode($cardId));
 
         $cdata = [
             'card' => $cardData,
@@ -310,6 +296,26 @@ final class SamsungWalletClient
         return $this->execute('GET', self::SERVICE_AVAILABILITY_URL . '?' . http_build_query(['modelName' => $modelName, 'serviceType' => $serviceType]), [
             'headers' => ['partnerCode' => $this->credentials->partnerId],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeTemplate(CardTemplate $template, ?string $cardId = null): array
+    {
+        $normalized = $this->normalizer->normalize($template, null, [
+            CardTemplateNormalizer::PARTNER_ID => $this->credentials->partnerId,
+            CardTemplateNormalizer::CARD_ID => $cardId,
+        ]);
+
+        if (!\is_array($normalized) || !\array_key_exists('cardTemplate', $normalized)) {
+            throw new \LogicException(\sprintf('The normalizer must turn %s into a {"cardTemplate": …} payload; register %s.', CardTemplate::class, CardTemplateNormalizer::class));
+        }
+
+        /** @var array<string, mixed> $payload */
+        $payload = $normalized;
+
+        return $payload;
     }
 
     /**

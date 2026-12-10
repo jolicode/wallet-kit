@@ -8,7 +8,6 @@ use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
-use Jolicode\WalletKit\Exception\Api\RateLimitException;
 
 final class ApplePushProcessor implements PendingOperationProcessorInterface
 {
@@ -66,9 +65,9 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                     $this->registrationRepository->unregisterByPushToken($response->getPushToken());
                     $result->addSuccess($operation);
                 } elseif ($response->isRateLimited()) {
-                    // APNs throttling: hand the whole batch back with the rate-limit
-                    // delay path instead of silently reporting success.
-                    throw RateLimitException::withoutRetryAfter(\sprintf('APNs rate-limited update for pass type "%s".', $passTypeId));
+                    // APNs throttled this token only: retry it later, without
+                    // re-pushing the tokens APNs already accepted.
+                    $result->addRateLimited($operation);
                 } elseif ($response->isSuccessful()) {
                     $result->addSuccess($operation);
                 } else {

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Processor;
 
 use Jolicode\WalletKit\Api\Samsung\SamsungApiResponse;
+use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
-use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -65,9 +67,14 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
         $operationType = (string) $payload['operationType'];
 
         match ($operationType) {
-            'create' => $this->require($payload, ['card'], $operationType, fn (array $payload): mixed => $this->client->createCard($this->denormalizeCard($payload['card']))),
-            'update' => $this->require($payload, ['card', 'cardId'], $operationType, fn (array $payload): mixed => $this->client->updateCard($this->denormalizeCard($payload['card']), (string) $payload['cardId'])),
-            'push' => $this->require($payload, ['cardId', 'eventId', 'type'], $operationType, fn (array $payload): mixed => $this->client->pushCardUpdate((string) $payload['cardId'], (string) $payload['eventId'], (string) $payload['type'])),
+            'create' => $this->require($payload, ['cardTemplate'], $operationType, fn (array $payload): mixed => $this->client->createCardTemplate($this->denormalizeTemplate($payload['cardTemplate']))),
+            'update' => $this->require($payload, ['cardTemplate', 'cardId'], $operationType, fn (array $payload): mixed => $this->client->updateCardTemplate($this->denormalizeTemplate($payload['cardTemplate']), (string) $payload['cardId'])),
+            'push' => $this->require($payload, ['cardId', 'cardType', 'refId', 'state'], $operationType, fn (array $payload): mixed => $this->client->updateNotification(
+                self::serverEndpoint($payload),
+                (string) $payload['cardId'],
+                CardTypeEnum::from((string) $payload['cardType']),
+                [self::updateEntry($payload)],
+            )),
             'add_card_for_user' => $this->require($payload, ['cardId', 'cardData'], $operationType, fn (array $payload): mixed => $this->client->addCardForUser(
                 (string) $payload['cardId'],
                 self::arrayPayload($payload['cardData'], 'cardData'),
@@ -110,11 +117,45 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
         return $value;
     }
 
-    private function denormalizeCard(mixed $cardPayload): Card
+    /**
+     * Private domain ("callback" from Send Card State) when given, else the public domain with "cc2".
+     *
+     * @param array<string, mixed> $payload
+     */
+    private static function serverEndpoint(array $payload): SamsungServerEndpoint
     {
-        /** @var Card $card */
-        $card = $this->denormalizer->denormalize($cardPayload, Card::class);
+        if (\array_key_exists('callback', $payload) && null !== $payload['callback']) {
+            return SamsungServerEndpoint::callback((string) $payload['callback']);
+        }
 
-        return $card;
+        if (!\array_key_exists('cc2', $payload) || null === $payload['cc2']) {
+            throw new \InvalidArgumentException('Missing "cc2" or "callback" in Samsung "push" operation payload.');
+        }
+
+        return SamsungServerEndpoint::publicDomain((string) $payload['cc2']);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array{refId: string, state: string, fields?: string}
+     */
+    private static function updateEntry(array $payload): array
+    {
+        $entry = ['refId' => (string) $payload['refId'], 'state' => (string) $payload['state']];
+
+        if (\array_key_exists('fields', $payload) && \is_array($payload['fields']) && [] !== $payload['fields']) {
+            $entry['fields'] = implode(',', array_map('strval', $payload['fields']));
+        }
+
+        return $entry;
+    }
+
+    private function denormalizeTemplate(mixed $templatePayload): CardTemplate
+    {
+        /** @var CardTemplate $template */
+        $template = $this->denormalizer->denormalize($templatePayload, CardTemplate::class);
+
+        return $template;
     }
 }

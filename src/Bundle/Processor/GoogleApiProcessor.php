@@ -88,14 +88,30 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
         $response = match ($operationType) {
             'create_class' => $this->client->createClass($pair),
             'update_class' => $this->client->updateClass($pair),
-            'patch_class' => $this->client->patchClass($pair),
+            'patch_class' => $this->client->patchClass($pair, self::patchFields($payload, $operationType)),
             'create_object' => $this->client->createObject($pair),
             'update_object' => $this->client->updateObject($pair),
-            'patch_object' => $this->client->patchObject($pair),
+            'patch_object' => $this->client->patchObject($pair, self::patchFields($payload, $operationType)),
             default => throw new UnknownOperationTypeException($operationType),
         };
 
         self::assertSuccessful($response, $operationType);
+    }
+
+    /**
+     * PATCH operations only send the listed top-level fields ("fields" in the payload).
+     *
+     * @param array<string, mixed> $payload
+     *
+     * @return list<string>
+     */
+    private static function patchFields(array $payload, string $operationType): array
+    {
+        if (!\array_key_exists('fields', $payload) || !\is_array($payload['fields']) || [] === $payload['fields']) {
+            throw new \InvalidArgumentException(\sprintf('Missing "fields" (non-empty list) in Google "%s" operation payload.', $operationType));
+        }
+
+        return array_values(array_map('strval', $payload['fields']));
     }
 
     /**

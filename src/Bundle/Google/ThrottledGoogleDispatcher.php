@@ -62,15 +62,22 @@ final class ThrottledGoogleDispatcher
     /**
      * @param GoogleWalletPair[] $pairs
      * @param string             $operationType create_or_update|create_class|update_class|patch_class|create_object|update_object|patch_object
+     * @param list<string>|null  $fields        top-level fields to send, required by patch_class / patch_object
      */
-    public function dispatchBulkOperation(array $pairs, string $operationType): string
+    public function dispatchBulkOperation(array $pairs, string $operationType, ?array $fields = null): string
     {
         $payloads = [];
         foreach ($pairs as $pair) {
-            $payloads[] = [
+            $payload = [
                 'operationType' => $operationType,
                 'pair' => $this->normalizer->normalize($pair),
             ];
+
+            if (null !== $fields) {
+                $payload['fields'] = $fields;
+            }
+
+            $payloads[] = $payload;
         }
 
         return $this->enqueue($payloads);

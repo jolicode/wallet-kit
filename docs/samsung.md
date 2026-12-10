@@ -5,6 +5,7 @@
 ## Contents
 
 - [Authentication](#authentication)
+- [Card data tokens](#card-data-tokens)
 - [CRUD operations](#crud-operations)
 - [Samsung Server APIs (card lifecycle)](#samsung-server-apis-card-lifecycle)
 - [Notifications](#notifications)
@@ -31,6 +32,7 @@ $credentials = new SamsungCredentials(
     partnerId: 'your-partner-id',
     privateKeyPath: '/path/to/samsung-private-key.pem',
     certificateId: 'YMtt',                // certificate identifier from the Samsung Partner site
+    publicKeyPath: '/path/to/samsung.crt', // Samsung's certificate: encrypts card data tokens
     region: SamsungRegionEnum::EU,        // us | eu | kr
 );
 
@@ -44,29 +46,39 @@ The JWS header carries `cty: "AUTH"`, `ver: 3`, your `certificateId`, `partnerId
 
 ---
 
+## Card data tokens
+
+`cdata`, `ctemplate`, `ntemplate` and `ndata` request bodies follow Samsung's "Card Data Token" spec: a JWS (RS256, signed with your partner key, header `cty`, `ver: 3`, `certificateId`, `partnerId`, `utc`) wrapping a JWE encrypted to **Samsung's** public certificate (`RSA1_5` + `A128GCM`). [`SamsungCardTokenizer`](../src/Api/Samsung/SamsungCardTokenizer.php) builds them; it needs `publicKeyPath` and throws an [`AuthenticationException`](../src/Exception/Api/AuthenticationException.php) without it.
+
+---
+
 ## CRUD operations
 
-[`SamsungWalletClient`](../src/Api/Samsung/SamsungWalletClient.php) wraps the Samsung Partner API (`v2.1`). All methods return a [`SamsungApiResponse`](../src/Api/Samsung/SamsungApiResponse.php).
+[`SamsungWalletClient`](../src/Api/Samsung/SamsungWalletClient.php) wraps the Samsung Partner API. All methods return a [`SamsungApiResponse`](../src/Api/Samsung/SamsungApiResponse.php). Partner API calls go to the public service domain `https://tsapi-card.walletsvc.samsung.com` (every region).
 
-### Create a card
+### Card templates
 
-```php
-$response = $client->createCard($card);
-```
-
-### Get a card
+Card templates ("Template Management" API) are modelled by [`CardTemplate`](../src/Pass/Samsung/Model/CardTemplate.php), which is a different object from the per-user card data ([`Card`](../src/Pass/Samsung/Model/Card.php)). The client adds your partner ID (`prtnrId`), plus `cardId` when it updates a template.
 
 ```php
-$response = $client->getCard('card-id-123');
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+
+$template = new CardTemplate(
+    templateRefId: '1234567890123456789',   // your template ID (19 digits max)
+    title: 'Example coupon',
+    countryCode: 'FR',                      // required on creation
+    cardType: CardTypeEnum::COUPON,         // required on creation
+    subType: CardSubTypeEnum::OTHERS,       // required on creation
+);
+
+$response = $client->createCardTemplate($template);   // POST /partner/v1/card/template
+$cardId = $response->getData()['cardId'];
+
+$template->title = 'Renamed coupon';
+$client->updateCardTemplate($template, $cardId);      // POST /partner/v1/card/template/{cardId}
 ```
-
-### Update a card
-
-```php
-$response = $client->updateCard($card, 'card-id-123');
-```
-
-Samsung implicitly pushes updated data to the user's device when you call `updateCard()`.
 
 ### Read templates
 
@@ -93,14 +105,6 @@ $response = $client->updateCardForUser('card-id-123', [
 ### Card state
 
 Card state transitions are driven through card data: set [`CardData::$state`](../src/Pass/Samsung/Model/CardData.php) ([`CardStateEnum`](../src/Pass/Samsung/Model/Shared/CardStateEnum.php): `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED`, `CANCELED`, `PENDING`, `SUSPENDED`, `MIGRATED`) and tell Samsung the card changed with [`updateNotification()` / `cancelNotification()`](#samsung-server-apis-card-lifecycle).
-
-### Push card update
-
-```php
-$response = $client->pushCardUpdate('card-id-123', 'event-1', 'CARD_UPDATED');
-```
-
-`pushCardUpdate()` (`POST /wltex/cards/{cardId}?eventId=…&type=…`) is kept for backward compatibility, but this route is not listed in the current Samsung Wallet docs: prefer the documented `updateNotification()` / `cancelNotification()` below.
 
 ### Response handling
 
@@ -191,15 +195,14 @@ $response = $client->checkServiceAvailability('SM-S928B'); // serviceType defaul
 
 ## Card state management
 
-Samsung cards have a lifecycle driven by card data. Use `updateCard()` for template changes, set the instance state on `CardData::$state`, and notify Samsung through the Server APIs so devices fetch the new data.
+Samsung cards have a lifecycle driven by card data. Use `updateCardTemplate()` for template changes, set the instance state on `CardData::$state`, and notify Samsung through the Server APIs so devices fetch the new data.
 
 | Scenario | Method | Push behavior |
 |----------|--------|---------------|
-| Change the card template (title, design, ...) | `updateCard()` | Implicit push |
+| Change the card template (title, design, ...) | `updateCardTemplate(template, cardId)` | Implicit push |
 | Push new data to added cards | `updateCardForUser(cardId, cardData)` | Explicit push |
 | Card instances changed (data or state) | `updateNotification(endpoint, cardId, type, data)` | Samsung calls Get Card Data |
 | Expire / cancel card instances | `cancelNotification(endpoint, cardId, type, data)` | Explicit |
-| Force refresh (legacy, undocumented route) | `pushCardUpdate(cardId, eventId, type)` | Explicit pull notification |
 
 ---
 
@@ -294,7 +297,7 @@ Notes:
 | `partnerId` | `string` | yes | Samsung partner ID |
 | `privateKeyPath` | `string` | yes | Path to the RSA private key (PEM) |
 | `certificateId` | `string` | yes | Certificate identifier from the Samsung Partner site (required in every Authorization JWS) |
-| `publicKeyPath` | `?string` | no | Samsung public certificate (PEM) — verifies inbound notification signatures |
+| `publicKeyPath` | `?string` | for card data tokens | Samsung public certificate (PEM): encrypts `cdata` / `ctemplate` / `ntemplate` / `ndata` tokens and verifies inbound notification signatures |
 
 Bundle configuration (`config/packages/wallet_kit.yaml`):
 
@@ -304,7 +307,7 @@ wallet_kit:
         partnerId: '%env(SAMSUNG_PARTNER_ID)%'
         privateKeyPath: '%env(SAMSUNG_PRIVATE_KEY_PATH)%'
         certificateId: '%env(SAMSUNG_CERTIFICATE_ID)%'
-        publicKeyPath: ~           # optional: verify inbound notification JWS
+        publicKeyPath: ~           # Samsung certificate: encrypts card data tokens, verifies inbound JWS
         apiBatchSize: 100          # default
         apiBatchInterval: 30       # default (seconds)
 ```
@@ -313,7 +316,7 @@ wallet_kit:
 
 ## Full example
 
-Build a coupon card with the builder, create it via the API, update its state, and push.
+Create a card template, then notify Samsung when a user's card changes.
 
 ```php
 <?php
@@ -323,68 +326,51 @@ declare(strict_types=1);
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
+use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
-use Jolicode\WalletKit\Builder\WalletPass;
-use Jolicode\WalletKit\Builder\WalletPlatformContext;
-use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
-use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
-use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Symfony\Component\HttpClient\HttpClient;
 
-// 1. Build a Samsung card using the builder
-$context = (new WalletPlatformContext())->withSamsung(
-    refId: 'coupon-001',
-    appLinkLogo: 'https://example.com/logo.png',
-    appLinkName: 'Example Shop',
-    appLinkData: 'https://example.com',
-    providerName: 'Example Shop',
-);
-
-$built = WalletPass::offer(
-    $context,
-    title: '15% off your next purchase',
-    provider: 'Example Shop',
-    redemptionChannel: RedemptionChannelEnum::INSTORE,
-)->addAppleBarcode(new Barcode(
-    altText: 'Coupon',
-    format: BarcodeFormatEnum::QR,
-    message: 'SAVE15',
-    messageEncoding: 'utf-8',
-))
-    ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z') // Samsung expiry (required)
-    ->withSamsungMainImage('https://example.com/coupon.png')                  // Samsung mainImg (required)
-    ->build();
-
-$card = $built->samsung();
-
-// 2. Set up the API client
+// 1. Set up the API client
 $credentials = new SamsungCredentials(
     partnerId: 'your-partner-id',
     privateKeyPath: '/path/to/private-key.pem',
     certificateId: 'YMtt',                      // Samsung Partner site certificate identifier
-    publicKeyPath: null,                        // optional: verify inbound notifications
+    publicKeyPath: '/path/to/samsung.crt',      // encrypts card data tokens
     region: SamsungRegionEnum::EU,
 );
 
-$authenticator = new SamsungRequestAuthenticator($credentials);
-
 $client = new SamsungWalletClient(
-    httpClient: $httpClient,       // Symfony HttpClientInterface
-    normalizer: $normalizer,       // Symfony NormalizerInterface
-    authenticator: $authenticator,
+    httpClient: HttpClient::create(),
+    normalizer: WalletSerializerFactory::create(),
+    authenticator: new SamsungRequestAuthenticator($credentials),
     credentials: $credentials,
 );
 
-// 3. Create the card
-$response = $client->createCard($card);
+// 2. Create the card template
+$response = $client->createCardTemplate(new CardTemplate(
+    templateRefId: '1234567890123456789',
+    title: '15% off your next purchase',
+    countryCode: 'FR',
+    cardType: CardTypeEnum::COUPON,
+    subType: CardSubTypeEnum::OTHERS,
+));
 
 if (!$response->isSuccessful()) {
-    throw new \RuntimeException('Failed to create card: ' . $response->getStatusCode());
+    throw new \RuntimeException('Failed to create card template: ' . $response->getStatusCode());
 }
 
 $cardId = $response->getData()['cardId'];
 
-// 4. Push fresh card data to registered devices
-$client->pushCardUpdate($cardId, 'event-' . $cardId, 'CARD_UPDATED');
+// 3. Later, once a user added card "coupon-001" (Send Card State gave cc2 "fr"),
+//    notify Samsung that its content changed
+$client->updateNotification(SamsungServerEndpoint::publicDomain('fr'), $cardId, CardTypeEnum::COUPON, [
+    ['refId' => 'coupon-001', 'state' => CardStateEnum::UPDATED],
+]);
 ```
 
 ---
@@ -402,30 +388,24 @@ use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Symfony\Component\HttpClient\HttpClient;
-use Symfony\Component\Serializer\Encoder\JsonEncoder;
-use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
-use Symfony\Component\Serializer\Serializer;
 
 $credentials = new SamsungCredentials(
     partnerId: 'your-partner-id',
     privateKeyPath: '/path/to/private-key.pem',
     certificateId: 'YMtt',
+    publicKeyPath: '/path/to/samsung.crt',
 );
 
 $authenticator = new SamsungRequestAuthenticator($credentials);
 
-$serializer = new Serializer(
-    [new ObjectNormalizer()],
-    [new JsonEncoder()],
-);
-
 $client = new SamsungWalletClient(
     httpClient: HttpClient::create(),
-    normalizer: $serializer,
+    normalizer: WalletSerializerFactory::create(), // registers the CardTemplate normalizer
     authenticator: $authenticator,
     credentials: $credentials,
 );
 ```
 
-For production use, build the Serializer with [`WalletSerializerFactory::create()`](../src/Builder/WalletSerializerFactory.php) — it registers every normalizer this package ships (including the Samsung ones like [`SamsungImage`](../src/Pass/Samsung/Model/Shared/SamsungImage.php) and [`SamsungBarcode`](../src/Pass/Samsung/Model/Shared/SamsungBarcode.php)).
+Build the Serializer with [`WalletSerializerFactory::create()`](../src/Builder/WalletSerializerFactory.php) — it registers every normalizer this package ships (including the Samsung ones like [`SamsungImage`](../src/Pass/Samsung/Model/Shared/SamsungImage.php) and [`SamsungBarcode`](../src/Pass/Samsung/Model/Shared/SamsungBarcode.php)).

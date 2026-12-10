@@ -213,4 +213,64 @@ final class ApplePushNotifierTest extends TestCase
         $inactive = array_filter($responses, fn ($r) => $r->isDeviceTokenInactive());
         self::assertCount(1, $inactive);
     }
+
+    public function testBatchTransportErrorOnOneTokenDoesNotAbortBatch(): void
+    {
+        $httpClient = new MockHttpClient(static function ($method, $url) {
+            if (str_ends_with($url, '/token-2')) {
+                return new MockResponse('', ['error' => 'connection reset']);
+            }
+
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+
+        self::assertCount(3, $responses);
+        self::assertSame(['token-1', 'token-2', 'token-3'], array_map(static fn ($r) => $r->getPushToken(), $responses));
+        self::assertTrue($responses[0]->isSuccessful());
+        self::assertTrue($responses[1]->isFailed());
+        self::assertSame(0, $responses[1]->getStatusCode());
+        self::assertStringContainsString('connection reset', (string) $responses[1]->getErrorReason());
+        self::assertTrue($responses[2]->isSuccessful());
+    }
+
+    public function testBatchEagerRequestFailureOnOneTokenDoesNotAbortBatch(): void
+    {
+        $httpClient = new MockHttpClient(static function ($method, $url) {
+            if (str_ends_with($url, '/token-2')) {
+                throw new \Symfony\Component\HttpClient\Exception\TransportException('DNS failure');
+            }
+
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+
+        self::assertCount(3, $responses);
+        self::assertTrue($responses[0]->isSuccessful());
+        self::assertSame(0, $responses[1]->getStatusCode());
+        self::assertStringContainsString('DNS failure', (string) $responses[1]->getErrorReason());
+        self::assertTrue($responses[2]->isSuccessful());
+    }
+
+    public function testTransportErrorDuringExpiredTokenRetryIsReportedPerToken(): void
+    {
+        $calls = 0;
+        $httpClient = new MockHttpClient(static function () use (&$calls) {
+            ++$calls;
+
+            if (1 === $calls) {
+                return new MockResponse('{"reason":"ExpiredProviderToken"}', ['http_code' => 403]);
+            }
+
+            return new MockResponse('', ['error' => 'connection reset']);
+        });
+
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('token-1', 'pass.com.example');
+
+        self::assertSame(2, $calls);
+        self::assertSame(0, $response->getStatusCode());
+        self::assertTrue($response->isFailed());
+    }
 }

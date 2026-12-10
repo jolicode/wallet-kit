@@ -115,6 +115,7 @@ use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformationEntryNormali
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\BoardingPass\BoardingPassAttributesNormalizer as SamsungBoardingPassAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardDataNormalizer as SamsungCardDataNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardNormalizer as SamsungCardNormalizer;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardTemplateNormalizer as SamsungCardTemplateNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Coupon\CouponAttributesNormalizer as SamsungCouponAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\DigitalId\DigitalIdAttributesNormalizer as SamsungDigitalIdAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\EventTicket\EventTicketAttributesNormalizer as SamsungEventTicketAttributesNormalizer;
@@ -260,6 +261,7 @@ final class WalletSerializerFactory
             new SamsungLocalizationNormalizer(),
             new SamsungCardDataNormalizer(),
             new SamsungCardNormalizer(),
+            new SamsungCardTemplateNormalizer(),
         ], [
             new JsonEncoder(),
         ]);

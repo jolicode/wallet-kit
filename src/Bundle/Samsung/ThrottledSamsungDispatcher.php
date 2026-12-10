@@ -8,7 +8,7 @@ use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
-use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -22,15 +22,17 @@ final class ThrottledSamsungDispatcher
     }
 
     /**
-     * @param Card[] $cards
+     * Queues card template creations (Partner "Template Management" API).
+     *
+     * @param CardTemplate[] $templates
      */
-    public function dispatchBulkCreate(array $cards): string
+    public function dispatchBulkCreate(array $templates): string
     {
         $payloads = [];
-        foreach ($cards as $card) {
+        foreach ($templates as $template) {
             $payloads[] = [
                 'operationType' => 'create',
-                'card' => $this->normalizer->normalize($card),
+                'cardTemplate' => $this->normalizer->normalize($template),
             ];
         }
 
@@ -38,16 +40,18 @@ final class ThrottledSamsungDispatcher
     }
 
     /**
-     * @param array<string, Card> $cards cardId => Card
+     * Queues card template updates.
+     *
+     * @param array<string, CardTemplate> $templates cardId => CardTemplate
      */
-    public function dispatchBulkUpdate(array $cards): string
+    public function dispatchBulkUpdate(array $templates): string
     {
         $payloads = [];
-        foreach ($cards as $cardId => $card) {
+        foreach ($templates as $cardId => $template) {
             $payloads[] = [
                 'operationType' => 'update',
-                'cardId' => $cardId,
-                'card' => $this->normalizer->normalize($card),
+                'cardId' => (string) $cardId,
+                'cardTemplate' => $this->normalizer->normalize($template),
             ];
         }
 
@@ -55,20 +59,17 @@ final class ThrottledSamsungDispatcher
     }
 
     /**
-     * Notifies Samsung that cards changed so it fetches their data again (see SamsungWalletClient::pushCardUpdate()).
+     * Notifies Samsung that cards changed so it fetches their data again (Update Notification,
+     * see SamsungWalletClient::updateNotification()). Each update needs either the "cc2" or the
+     * private "callback" domain received in Send Card State.
      *
-     * @param list<array{cardId: string, eventId: string, type: string}> $updates
+     * @param list<array{cardId: string, cardType: string, refId: string, state: string, fields?: list<string>, cc2?: string, callback?: string}> $updates
      */
     public function dispatchBulkPush(array $updates): string
     {
         $payloads = [];
         foreach ($updates as $update) {
-            $payloads[] = [
-                'operationType' => 'push',
-                'cardId' => $update['cardId'],
-                'eventId' => $update['eventId'],
-                'type' => $update['type'],
-            ];
+            $payloads[] = ['operationType' => 'push'] + $update;
         }
 
         return $this->enqueue($payloads);

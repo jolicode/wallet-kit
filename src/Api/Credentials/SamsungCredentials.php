@@ -14,10 +14,11 @@ final readonly class SamsungCredentials
      * @param string            $certificateId  Certificate identifier issued when the CSR/certificate
      *                                          is registered on the Samsung Partner site ("onboarding").
      *                                          Required in every Authorization JWS header.
-     * @param string|null       $publicKeyPath  Optional path to Samsung's public certificate (PEM).
-     *                                          Used to verify inbound notification signatures; when null,
+     * @param string|null       $publicKeyPath  Path to Samsung's public certificate (PEM). Required to
+     *                                          encrypt card data tokens ("cdata" / "ctemplate" JWE) and
+     *                                          used to verify inbound notification signatures; when null,
      *                                          bundle callbacks accept requests while logging a warning.
-     * @param SamsungRegionEnum $region         regional Partner API endpoint
+     * @param SamsungRegionEnum $region         partner region (every region uses the public service domain)
      */
     public function __construct(
         public string $partnerId,
