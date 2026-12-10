@@ -10,6 +10,11 @@ use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferClass;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferObject;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -104,12 +109,12 @@ final class GoogleSaveLinkGeneratorTest extends TestCase
             new \Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass(
                 id: 'issuer.loyaltyClass',
                 issuerName: 'Test Issuer',
-                reviewStatus: \Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum::DRAFT,
+                reviewStatus: ReviewStatusEnum::DRAFT,
             ),
             new \Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject(
                 id: 'issuer.loyaltyObject',
                 classId: 'issuer.loyaltyClass',
-                state: \Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum::ACTIVE,
+                state: StateEnum::ACTIVE,
             ),
         );
 
@@ -120,5 +125,45 @@ final class GoogleSaveLinkGeneratorTest extends TestCase
         $claims = json_decode(base64_decode(strtr($parts[1], '-_', '+/'), true), true);
         self::assertArrayHasKey('loyaltyClasses', $claims['payload']);
         self::assertArrayHasKey('loyaltyObjects', $claims['payload']);
+    }
+
+    public function testSignJwtSignsCustomPayloadWithOriginsAndVerifiableSignature(): void
+    {
+        $credentials = new GoogleCredentials($this->serviceAccountPath);
+        $generator = new GoogleSaveLinkGenerator($this->createStub(NormalizerInterface::class), $credentials);
+
+        $jwt = $generator->signJwt(['loyaltyObjects' => [['id' => 'issuer.a'], ['id' => 'issuer.b']]], ['https://acme.test']);
+
+        [$header, $claims, $signature] = explode('.', $jwt);
+        $decodedClaims = json_decode(base64_decode(strtr($claims, '-_', '+/'), true), true);
+
+        self::assertSame(['https://acme.test'], $decodedClaims['origins']);
+        self::assertCount(2, $decodedClaims['payload']['loyaltyObjects']);
+        self::assertGreaterThan($decodedClaims['iat'], $decodedClaims['exp']);
+
+        $privateKey = openssl_pkey_get_private($credentials->getServiceAccountData()['private_key']);
+        self::assertNotFalse($privateKey);
+        $publicKey = openssl_pkey_get_details($privateKey)['key'];
+        $rawSignature = base64_decode(strtr($signature, '-_', '+/') . str_repeat('=', (4 - \strlen($signature) % 4) % 4), true);
+        self::assertSame(1, openssl_verify($header . '.' . $claims, (string) $rawSignature, $publicKey, \OPENSSL_ALGO_SHA256));
+    }
+
+    public function testGenerateJwtIsTheSaveLinkToken(): void
+    {
+        $normalizer = $this->createStub(NormalizerInterface::class);
+        $normalizer->method('normalize')->willReturn(['id' => 'issuer.x']);
+        $generator = new GoogleSaveLinkGenerator($normalizer, new GoogleCredentials($this->serviceAccountPath));
+
+        $pair = new GoogleWalletPair(
+            GoogleVerticalEnum::OFFER,
+            new OfferClass(id: 'issuer.offerClass', issuerName: 'Acme', reviewStatus: ReviewStatusEnum::UNDER_REVIEW, title: 'Deal', redemptionChannel: RedemptionChannelEnum::ONLINE, provider: 'Acme'),
+            new OfferObject(id: 'issuer.offerObject', classId: 'issuer.offerClass', state: StateEnum::ACTIVE),
+        );
+
+        $claims = json_decode(base64_decode(strtr(explode('.', $generator->generateJwt($pair))[1], '-_', '+/'), true), true);
+
+        self::assertArrayHasKey('offerClasses', $claims['payload']);
+        self::assertArrayHasKey('offerObjects', $claims['payload']);
+        self::assertArrayNotHasKey('origins', $claims);
     }
 }

@@ -40,6 +40,10 @@ class CardDataNormalizer implements NormalizerInterface, NormalizerAwareInterfac
             $data['localization'] = $localization;
         }
 
+        if (null !== $object->state) {
+            $data['state'] = $object->state->value;
+        }
+
         return $data;
     }
 

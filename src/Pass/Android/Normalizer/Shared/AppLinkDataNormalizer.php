@@ -38,6 +38,10 @@ class AppLinkDataNormalizer implements NormalizerInterface, NormalizerAwareInter
             $data['webAppLinkInfo'] = $this->normalizer->normalize($object->webAppLinkInfo, $format, $context);
         }
 
+        if (null !== $object->displayText) {
+            $data['displayText'] = $this->normalizer->normalize($object->displayText, $format, $context);
+        }
+
         return $data;
     }
 

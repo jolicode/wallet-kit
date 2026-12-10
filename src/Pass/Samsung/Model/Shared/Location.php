@@ -16,6 +16,8 @@ class Location
         public string $name,
         public ?float $lat = null,
         public ?float $lng = null,
+        public ?string $geofenceType = null,
+        public ?string $message = null,
     ) {
     }
 }

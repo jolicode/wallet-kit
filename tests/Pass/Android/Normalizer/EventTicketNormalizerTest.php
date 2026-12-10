@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Pass\Android\Normalizer;
 
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\ConfirmationCodeLabelEnum;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\DoorsOpenLabelEnum;
@@ -13,9 +14,14 @@ use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventSeat;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventVenue;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\GateLabelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\RowLabelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\SeatLabelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\SectionLabelEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeRenderEncodingEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
@@ -35,63 +41,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventDateTimeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventVenueNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightHeaderNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FrequentFlyerInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\ReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\ExpiryNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\NotificationsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\UpcomingNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsBalanceNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppTargetNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\BarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\CallbackOptionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GoogleDateTimeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GroupingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageUriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LatLongPointNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LinksModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LocalizedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MessageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MoneyNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\PassConstraintsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\SecurityAnimationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TextModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TimeIntervalNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TranslatedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\UriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\ActivationStatusNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\PurchaseDetailsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketCostNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketLegNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
 use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
@@ -104,65 +53,7 @@ final class EventTicketNormalizerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->serializer = new Serializer([
-            new TranslatedStringNormalizer(),
-            new LocalizedStringNormalizer(),
-            new ImageUriNormalizer(),
-            new ImageNormalizer(),
-            new BarcodeNormalizer(),
-            new RotatingBarcodeNormalizer(),
-            new MoneyNormalizer(),
-            new GoogleDateTimeNormalizer(),
-            new TimeIntervalNormalizer(),
-            new MessageNormalizer(),
-            new LatLongPointNormalizer(),
-            new TextModuleDataNormalizer(),
-            new UriNormalizer(),
-            new LinksModuleDataNormalizer(),
-            new ImageModuleDataNormalizer(),
-            new GroupingInfoNormalizer(),
-            new PassConstraintsNormalizer(),
-            new CallbackOptionsNormalizer(),
-            new SecurityAnimationNormalizer(),
-            new AppTargetNormalizer(),
-            new AppLinkInfoNormalizer(),
-            new AppLinkDataNormalizer(),
-            new ExpiryNotificationNormalizer(),
-            new UpcomingNotificationNormalizer(),
-            new NotificationsNormalizer(),
-            new GenericClassNormalizer(),
-            new GenericObjectNormalizer(),
-            new LoyaltyPointsBalanceNormalizer(),
-            new LoyaltyPointsNormalizer(),
-            new LoyaltyClassNormalizer(),
-            new LoyaltyObjectNormalizer(),
-            new OfferClassNormalizer(),
-            new OfferObjectNormalizer(),
-            new GiftCardClassNormalizer(),
-            new GiftCardObjectNormalizer(),
-            new EventSeatNormalizer(),
-            new EventReservationInfoNormalizer(),
-            new EventVenueNormalizer(),
-            new EventDateTimeNormalizer(),
-            new EventTicketClassNormalizer(),
-            new EventTicketObjectNormalizer(),
-            new AirportInfoNormalizer(),
-            new FlightCarrierNormalizer(),
-            new FlightHeaderNormalizer(),
-            new FrequentFlyerInfoNormalizer(),
-            new ReservationInfoNormalizer(),
-            new BoardingAndSeatingInfoNormalizer(),
-            new FlightClassNormalizer(),
-            new FlightObjectNormalizer(),
-            new TicketSeatNormalizer(),
-            new TicketLegNormalizer(),
-            new TicketRestrictionsNormalizer(),
-            new TicketCostNormalizer(),
-            new PurchaseDetailsNormalizer(),
-            new ActivationStatusNormalizer(),
-            new TransitClassNormalizer(),
-            new TransitObjectNormalizer(),
-        ]);
+        $this->serializer = WalletSerializerFactory::create();
     }
 
     public function testEventTicketPass(): void
@@ -240,5 +131,28 @@ final class EventTicketNormalizerTest extends TestCase
         self::assertSame('John Doe', $objectData['ticketHolderName']);
         self::assertSame('15000000', $objectData['faceValue']['micros']);
         self::assertSame('QR_CODE', $objectData['barcode']['type']);
+    }
+
+    public function testEventTicketClassTemplateInfo(): void
+    {
+        $class = new EventTicketClass(
+            id: 'event-class-tpl',
+            issuerName: 'Venue',
+            eventName: new LocalizedString(new TranslatedString('en', 'Concert')),
+            reviewStatus: ReviewStatusEnum::APPROVED,
+            seatLabel: SeatLabelEnum::SEAT,
+            rowLabel: RowLabelEnum::ROW,
+            sectionLabel: SectionLabelEnum::THEATER,
+            gateLabel: GateLabelEnum::DOOR,
+            classTemplateInfo: new ClassTemplateInfo(),
+        );
+
+        $data = $this->serializer->normalize($class);
+
+        self::assertSame('SEAT', $data['seatLabel']);
+        self::assertSame('ROW', $data['rowLabel']);
+        self::assertSame('THEATER', $data['sectionLabel']);
+        self::assertSame('DOOR', $data['gateLabel']);
+        self::assertSame([], $data['classTemplateInfo']);
     }
 }

@@ -97,6 +97,82 @@ class EventTicketAttributesNormalizer implements NormalizerInterface, Normalizer
             $data['reactivatableYn'] = $object->reactivatable ? 'Y' : 'N';
         }
 
+        if (null !== $object->eventId) {
+            $data['eventId'] = $object->eventId;
+        }
+
+        if (null !== $object->groupingId) {
+            $data['groupingId'] = $object->groupingId;
+        }
+
+        if (null !== $object->orderId) {
+            $data['orderId'] = $object->orderId;
+        }
+
+        if (null !== $object->subtitle1) {
+            $data['subtitle1'] = $object->subtitle1;
+        }
+
+        if (null !== $object->wideImage) {
+            $data['wideImage'] = $object->wideImage;
+        }
+
+        if (null !== $object->classification) {
+            $data['classification'] = $object->classification;
+        }
+
+        if (null !== $object->idPhoto) {
+            $data['idPhoto'] = $object->idPhoto;
+        }
+
+        if (null !== $object->seatClass) {
+            $data['seatClass'] = $object->seatClass;
+        }
+
+        if (null !== $object->seatLayoutImage) {
+            $data['seatLayoutImage'] = $object->seatLayoutImage;
+        }
+
+        if (null !== $object->user) {
+            $data['user'] = $object->user;
+        }
+
+        if (null !== $object->certification) {
+            $data['certification'] = $object->certification;
+        }
+
+        if (null !== $object->displayRedeemButton) {
+            $data['displayRedeemButtonYn'] = $object->displayRedeemButton ? 'Y' : 'N';
+        }
+
+        if (null !== $object->person1) {
+            $data['person1'] = $object->person1;
+        }
+
+        if (null !== $object->extendedFields) {
+            $data['extendedFields'] = $object->extendedFields;
+        }
+
+        if (null !== $object->csInfo) {
+            $data['csInfo'] = $object->csInfo;
+        }
+
+        if (null !== $object->privacyMode) {
+            $data['privacyModeYn'] = $object->privacyMode ? 'Y' : 'N';
+        }
+
+        if (null !== $object->blinkColor) {
+            $data['blinkColor'] = $object->blinkColor->hex();
+        }
+
+        if (null !== $object->providerViewLink) {
+            $data['providerViewLink'] = $object->providerViewLink;
+        }
+
+        if (null !== $object->selectorId) {
+            $data['selectorId'] = $object->selectorId;
+        }
+
         return $data;
     }
 

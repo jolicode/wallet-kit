@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Controller\Apple;
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
+use Jolicode\WalletKit\Api\Apple\ApplePassPackagerRegistry;
+use Jolicode\WalletKit\Bundle\Apple\ApplePassLocalizationProviderInterface;
+use Jolicode\WalletKit\Bundle\Apple\ApplePassPersonalizationProviderInterface;
 use Jolicode\WalletKit\Bundle\Apple\ApplePassProviderInterface;
+use Jolicode\WalletKit\Bundle\Apple\ApplePersonalizationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Apple\AppleRegistrationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationOutcome;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
+use Jolicode\WalletKit\Exception\Api\UnknownPassTypeIdentifierException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,14 +30,22 @@ final class AppleWebServiceController
 
     private readonly LoggerInterface $logger;
 
+    private readonly ApplePassPackagerRegistry $packagers;
+
+    /**
+     * @param ApplePassPackager|ApplePassPackagerRegistry $passPackager a registry when several pass type identifiers
+     *                                                                  (hence signing certificates) are served
+     */
     public function __construct(
         private readonly PassRegistrationRepositoryInterface $registrationRepository,
         private readonly ApplePassProviderInterface $passProvider,
-        private readonly ApplePassPackager $passPackager,
+        ApplePassPackager|ApplePassPackagerRegistry $passPackager,
         private readonly ?AppleRegistrationHandlerInterface $registrationHandler = null,
         ?LoggerInterface $logger = null,
+        private readonly ?ApplePersonalizationHandlerInterface $personalizationHandler = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
+        $this->packagers = $passPackager instanceof ApplePassPackagerRegistry ? $passPackager : new ApplePassPackagerRegistry([], $passPackager);
     }
 
     public function registerDevice(Request $request, string $deviceId, string $passTypeId, string $serialNumber): Response
@@ -179,10 +192,24 @@ final class AppleWebServiceController
             }
         }
 
+        try {
+            $packager = $this->packagers->get($passTypeId);
+        } catch (UnknownPassTypeIdentifierException) {
+            return new Response('', Response::HTTP_NOT_FOUND);
+        }
+
         $builtPass = $this->passProvider->getPass($passTypeId, $serialNumber);
         $images = $this->passProvider->getPassImages($passTypeId, $serialNumber);
 
-        $pkpassContent = $this->passPackager->package($builtPass->apple(), $images);
+        $localizations = $this->passProvider instanceof ApplePassLocalizationProviderInterface
+            ? $this->passProvider->getPassLocalizations($passTypeId, $serialNumber)
+            : [];
+
+        $personalization = $this->passProvider instanceof ApplePassPersonalizationProviderInterface
+            ? $this->passProvider->getPassPersonalization($passTypeId, $serialNumber)
+            : null;
+
+        $pkpassContent = $packager->package($builtPass->apple(), $images, $localizations, $personalization);
 
         $headers = ['Content-Type' => 'application/vnd.apple.pkpass'];
         if (null !== $lastModified) {
@@ -190,6 +217,42 @@ final class AppleWebServiceController
         }
 
         return new Response($pkpassContent, Response::HTTP_OK, $headers);
+    }
+
+    /**
+     * Receives the sign-up data of a personalizable pass and answers with the signed
+     * personalization token. Apple does not authenticate this request.
+     */
+    public function personalizePass(Request $request, string $passTypeId, string $serialNumber): Response
+    {
+        if (null === $this->personalizationHandler || !$this->packagers->has($passTypeId)) {
+            return new Response('', Response::HTTP_NOT_FOUND);
+        }
+
+        try {
+            $body = json_decode($request->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!\is_array($body) || !\array_key_exists('personalizationToken', $body) || !\is_string($body['personalizationToken']) || '' === $body['personalizationToken']) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        $info = [];
+        if (\array_key_exists('requiredPersonalizationInfo', $body) && \is_array($body['requiredPersonalizationInfo'])) {
+            foreach (['emailAddress', 'familyName', 'fullName', 'givenName', 'ISOCountryCode', 'phoneNumber', 'postalCode'] as $key) {
+                if (\array_key_exists($key, $body['requiredPersonalizationInfo']) && \is_string($body['requiredPersonalizationInfo'][$key])) {
+                    $info[$key] = $body['requiredPersonalizationInfo'][$key];
+                }
+            }
+        }
+
+        $this->personalizationHandler->onPassPersonalized($passTypeId, $serialNumber, $info);
+
+        $signedToken = $this->packagers->get($passTypeId)->signPersonalizationToken($body['personalizationToken']);
+
+        return new Response($signedToken, Response::HTTP_OK, ['Content-Type' => 'application/octet-stream']);
     }
 
     public function log(Request $request): Response

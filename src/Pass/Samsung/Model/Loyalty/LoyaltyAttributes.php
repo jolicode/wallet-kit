@@ -49,6 +49,14 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     locations?: string,
  *     preventCaptureYn?: string,
  *     user?: string,
+ *     eventId?: string,
+ *     groupingId?: string,
+ *     orderId?: string,
+ *     subtitle1?: string,
+ *     extendedFields?: string,
+ *     level?: string,
+ *     idPhoto?: string,
+ *     selectorId?: string,
  * }
  */
 class LoyaltyAttributes
@@ -80,6 +88,14 @@ class LoyaltyAttributes
         public ?array $locations = null,
         public ?bool $preventCapture = null,
         public ?string $user = null,
+        public ?string $eventId = null,
+        public ?string $groupingId = null,
+        public ?string $orderId = null,
+        public ?string $subtitle1 = null,
+        public ?string $extendedFields = null,
+        public ?string $level = null,
+        public ?string $idPhoto = null,
+        public ?string $selectorId = null,
     ) {
     }
 }

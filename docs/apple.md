@@ -7,6 +7,9 @@ This page covers Apple-specific APIs: `.pkpass` packaging, APNS push notificatio
 ## Contents
 
 - [`.pkpass` packaging](#pkpass-packaging)
+  - [Personalizable passes](#personalizable-passes)
+  - [Several pass type identifiers](#several-pass-type-identifiers)
+- [Pass model coverage](#pass-model-coverage)
 - [Push notifications](#push-notifications)
 - [Credentials reference](#credentials-reference)
 - [Full example](#full-example)
@@ -42,11 +45,11 @@ $packager = new ApplePassPackager($serializer, $credentials);
 $pkpass = $packager->package($pass, [
     'icon.png'    => '/absolute/path/to/icon.png',
     'icon@2x.png' => '/absolute/path/to/icon@2x.png',
-    'logo.png'    => 'https://example.com/assets/logo.png',
+    'logo.png'    => '/absolute/path/to/logo.png',
 ]);
 ```
 
-The `$images` array maps filenames inside the `.pkpass` to local paths or URLs. The packager reads each file with `file_get_contents`, so both absolute paths and `https://` URLs work.
+The `$images` array maps filenames inside the `.pkpass` to local file paths. Remote URLs are intentionally not supported (SSRF safety): download remote assets yourself first. `icon.png` is mandatory.
 
 ### Localized resources
 
@@ -73,6 +76,107 @@ $images = [
     'logo.png'            => '/path/to/logo-en.png',
     'fr.lproj/logo.png'   => '/path/to/logo-fr.png',
 ];
+```
+
+### Personalizable passes
+
+Reward enrollment passes (store cards with NFC) ask the user for sign-up data when added. Pass a [`Personalization`](../src/Pass/Apple/Model/Personalization.php) as the fourth argument: the packager writes it as `personalization.json`. The pass must carry an `nfc` payload, the images must include `personalizationLogo.png`, and at least one required field must be listed — otherwise a `PackagingException` is thrown.
+
+```php
+use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
+use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
+
+$pkpass = $packager->package($pass, [
+    'icon.png'                => '/path/to/icon.png',
+    'personalizationLogo.png' => '/path/to/personalization-logo.png',
+], [], new Personalization(
+    requiredPersonalizationFields: [
+        PersonalizationFieldEnum::NAME,
+        PersonalizationFieldEnum::EMAIL_ADDRESS,
+    ],
+    description: 'Join Gold Rewards and earn points on every visit.',
+    termsAndConditions: 'https://example.com/terms',
+));
+```
+
+When the user completes the sign-up, Apple posts the data and a personalization token to your web service (`POST /v1/passes/{passTypeIdentifier}/{serialNumber}/personalize`) and expects the token signed with the pass certificate as the response body:
+
+```php
+$signedToken = $packager->signPersonalizationToken($personalizationToken); // DER PKCS#7 signature
+```
+
+The Symfony bundle serves this endpoint for you, see [bundle.md](bundle.md#personalizable-passes).
+
+### Several pass type identifiers
+
+Each Apple pass type identifier has its own signing certificate. [`ApplePassPackagerRegistry`](../src/Api/Apple/ApplePassPackagerRegistry.php) picks the packager matching a pass type identifier:
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
+use Jolicode\WalletKit\Api\Apple\ApplePassPackagerRegistry;
+use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+
+$registry = new ApplePassPackagerRegistry(
+    packagers: [
+        'pass.com.example.loyalty' => new ApplePassPackager($serializer, new AppleCredentials('/path/to/loyalty.p12', 'secret')),
+        'pass.com.example.events'  => new ApplePassPackager($serializer, new AppleCredentials('/path/to/events.p12', 'secret')),
+    ],
+    defaultPackager: $defaultPackager,                 // optional fallback
+    defaultPassTypeId: 'pass.com.example.app',         // null: the fallback signs any other identifier
+);
+
+$registry->has($pass->passTypeIdentifier);                       // bool
+$pkpass = $registry->get($pass->passTypeIdentifier)->package($pass, $images);
+```
+
+`get()` throws [`UnknownPassTypeIdentifierException`](../src/Exception/Api/UnknownPassTypeIdentifierException.php) when no packager matches.
+
+---
+
+## Pass model coverage
+
+Besides the classic `pass.json` keys, the [`Pass`](../src/Pass/Apple/Model/Pass.php) model covers:
+
+| Area | Keys |
+|------|------|
+| Poster event tickets (iOS 18+) | `eventLogoText`, `footerBackgroundColor` (`Color`), `suppressHeaderDarkening`, `useAutomaticColors`, `auxiliaryStoreIdentifiers` |
+| Event venue / services URLs | `accessibilityURL`, `addOnURL`, `bagPolicyURL`, `contactVenueEmail`, `contactVenuePhoneNumber`, `contactVenueWebsite`, `directionsInformationURL`, `merchandiseURL`, `orderFoodURL`, `parkingInformationURL`, `purchaseParkingURL`, `sellURL`, `transferURL`, `transitInformationURL` |
+| Boarding pass services (iOS 26+) | `changeSeatURL`, `entertainmentURL`, `purchaseAdditionalBaggageURL`, `purchaseLoungeAccessURL`, `purchaseWifiURL`, `upgradeURL`, `managementURL`, `registerServiceAnimalURL`, `reportLostBagURL`, `requestWheelchairURL`, `trackBagsURL`, `transitProviderEmail`, `transitProviderPhoneNumber`, `transitProviderWebsiteURL` |
+| Upcoming events (iOS 26+) | `upcomingPassInformation`: list of [`UpcomingPassInformationEntry`](../src/Pass/Apple/Model/UpcomingPassInformationEntry.php) (with `UpcomingPassDateInformation`, `UpcomingPassUrls`, `UpcomingPassImages` from [`UpcomingPassInformation/`](../src/Pass/Apple/Model/UpcomingPassInformation/)) |
+
+Other models:
+
+- [`Field`](../src/Pass/Apple/Model/Field.php): `dataDetectorTypes` (list of [`DataDetectorTypeEnum`](../src/Pass/Apple/Model/DataDetectorTypeEnum.php): phone number, link, address, calendar event) and `ignoresTimeZone`.
+- [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php): a single `date` or a `startDate` / `endDate` interval.
+- [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more.
+- Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL`.
+
+```php
+use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Apple\Model\DataDetectorTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\Field;
+use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformation\UpcomingPassDateInformation;
+use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformationEntry;
+
+$pass->eventLogoText = 'Indie Fest';
+$pass->footerBackgroundColor = Color::fromHex('#1a237e');
+$pass->useAutomaticColors = true;
+$pass->parkingInformationURL = 'https://example.com/parking';
+
+$pass->upcomingPassInformation = [
+    new UpcomingPassInformationEntry(
+        identifier: 'day-2',
+        name: 'Indie Fest — Day 2',
+        dateInformation: new UpcomingPassDateInformation(date: '2026-07-12T18:00:00+02:00'),
+    ),
+];
+
+$contact = new Field(
+    key: 'contact',
+    value: 'Call +33 1 23 45 67 89',
+    label: 'Contact',
+    dataDetectorTypes: [DataDetectorTypeEnum::PHONE_NUMBER],
+);
 ```
 
 ---
@@ -279,6 +383,7 @@ use Jolicode\WalletKit\Pass\Apple\Normalizer\LocationNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\NfcNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\PassNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\PassStructureNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\PersonalizationNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\RelevantDateNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagsNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType\CurrencyAmountNormalizer;
@@ -287,6 +392,12 @@ use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType\PersonNameComponent
 use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType\SeatNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType\SemanticLocationNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType\WifiNetworkNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation\UpcomingPassDateInformationNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation\UpcomingPassImageNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation\UpcomingPassImagesNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation\UpcomingPassImageUrlEntryNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation\UpcomingPassUrlsNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformationEntryNormalizer;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Serializer;
 
@@ -306,6 +417,13 @@ $serializer = new Serializer([
     new SemanticLocationNormalizer(),
     new EventDateInfoNormalizer(),
     new WifiNetworkNormalizer(),
+    new PersonalizationNormalizer(),
+    new UpcomingPassInformationEntryNormalizer(),
+    new UpcomingPassDateInformationNormalizer(),
+    new UpcomingPassUrlsNormalizer(),
+    new UpcomingPassImagesNormalizer(),
+    new UpcomingPassImageNormalizer(),
+    new UpcomingPassImageUrlEntryNormalizer(),
 ], [
     new JsonEncoder(),
 ]);

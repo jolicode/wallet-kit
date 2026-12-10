@@ -33,6 +33,30 @@ final class GoogleSaveLinkGenerator
      */
     public function generateSaveLink(GoogleWalletPair $pair): string
     {
+        return 'https://pay.google.com/gp/v/save/' . $this->generateJwt($pair);
+    }
+
+    /**
+     * Signed "savetowallet" JWT embedding the pair's class and object. Can be
+     * used in a save link or sent through GoogleWalletClient::insertJwt().
+     */
+    public function generateJwt(GoogleWalletPair $pair): string
+    {
+        return $this->signJwt([
+            self::classesPayloadKey($pair->vertical) => [$this->normalizer->normalize($pair->issuerClass)],
+            self::objectsPayloadKey($pair->vertical) => [$this->normalizer->normalize($pair->passObject)],
+        ]);
+    }
+
+    /**
+     * Signs an arbitrary "savetowallet" payload (e.g. several objects, or objects
+     * referencing already-inserted classes) with the service account key.
+     *
+     * @param array<string, mixed> $payload the JWT "payload" claim (genericObjects, loyaltyClasses…)
+     * @param list<string>         $origins domains allowed to render the save button (JS button only)
+     */
+    public function signJwt(array $payload, array $origins = []): string
+    {
         $serviceAccount = $this->credentials->getServiceAccountData();
 
         $clientEmail = $serviceAccount['client_email'] ?? null;
@@ -42,27 +66,23 @@ final class GoogleSaveLinkGenerator
             throw new AuthenticationException('Service account JSON must contain "client_email" and "private_key" fields.');
         }
 
-        $normalizedClass = $this->normalizer->normalize($pair->issuerClass);
-        $normalizedObject = $this->normalizer->normalize($pair->passObject);
-        $classesKey = self::classesPayloadKey($pair->vertical);
-        $objectsKey = self::objectsPayloadKey($pair->vertical);
-
         $now = time();
 
-        $header = self::base64UrlEncode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], \JSON_THROW_ON_ERROR));
-        $claims = self::base64UrlEncode(json_encode([
+        $claims = [
             'iss' => $clientEmail,
             'aud' => 'google',
             'typ' => 'savetowallet',
             'iat' => $now,
             'exp' => $now + self::LINK_TTL_SECONDS,
-            'payload' => [
-                $classesKey => [$normalizedClass],
-                $objectsKey => [$normalizedObject],
-            ],
-        ], \JSON_THROW_ON_ERROR));
+            'payload' => $payload,
+        ];
 
-        $signingInput = $header . '.' . $claims;
+        if ([] !== $origins) {
+            $claims['origins'] = $origins;
+        }
+
+        $header = self::base64UrlEncode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], \JSON_THROW_ON_ERROR));
+        $signingInput = $header . '.' . self::base64UrlEncode(json_encode($claims, \JSON_THROW_ON_ERROR));
 
         $key = openssl_pkey_get_private($privateKey);
 
@@ -76,9 +96,7 @@ final class GoogleSaveLinkGenerator
             throw new AuthenticationException(\sprintf('Failed to sign save link JWT: %s', openssl_error_string() ?: 'unknown error'));
         }
 
-        $jwt = $signingInput . '.' . self::base64UrlEncode($signature);
-
-        return 'https://pay.google.com/gp/v/save/' . $jwt;
+        return $signingInput . '.' . self::base64UrlEncode($signature);
     }
 
     private static function objectsPayloadKey(GoogleVerticalEnum $vertical): string

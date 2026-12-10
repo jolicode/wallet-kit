@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Loyalty;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
@@ -41,8 +42,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
+ * @phpstan-import-type DiscoverableProgramType from DiscoverableProgram
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
- * @phpstan-type LoyaltyClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, programName?: string, localizedProgramName?: LocalizedStringType, programLogo?: ImageType, wideProgramLogo?: ImageType, hexBackgroundColor?: string, localizedIssuerName?: LocalizedStringType, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType}
+ * @phpstan-type LoyaltyClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, programName?: string, localizedProgramName?: LocalizedStringType, programLogo?: ImageType, wideProgramLogo?: ImageType, hexBackgroundColor?: string, localizedIssuerName?: LocalizedStringType, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType, accountIdLabel?: string, accountNameLabel?: string, localizedAccountIdLabel?: LocalizedStringType, localizedAccountNameLabel?: LocalizedStringType, rewardsTier?: string, rewardsTierLabel?: string, localizedRewardsTier?: LocalizedStringType, localizedRewardsTierLabel?: LocalizedStringType, secondaryRewardsTier?: string, secondaryRewardsTierLabel?: string, localizedSecondaryRewardsTier?: LocalizedStringType, localizedSecondaryRewardsTierLabel?: LocalizedStringType, discoverableProgram?: DiscoverableProgramType, classTemplateInfo?: ClassTemplateInfoType}
  */
 class LoyaltyClass
 {
@@ -82,6 +85,20 @@ class LoyaltyClass
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
         public ?Review $review = null,
+        public ?string $accountIdLabel = null,
+        public ?string $accountNameLabel = null,
+        public ?LocalizedString $localizedAccountIdLabel = null,
+        public ?LocalizedString $localizedAccountNameLabel = null,
+        public ?string $rewardsTier = null,
+        public ?string $rewardsTierLabel = null,
+        public ?LocalizedString $localizedRewardsTier = null,
+        public ?LocalizedString $localizedRewardsTierLabel = null,
+        public ?string $secondaryRewardsTier = null,
+        public ?string $secondaryRewardsTierLabel = null,
+        public ?LocalizedString $localizedSecondaryRewardsTier = null,
+        public ?LocalizedString $localizedSecondaryRewardsTierLabel = null,
+        public ?DiscoverableProgram $discoverableProgram = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

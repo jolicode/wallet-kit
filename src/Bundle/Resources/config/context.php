@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
+use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
+use Jolicode\WalletKit\Api\IssuanceHelper;
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -25,4 +27,12 @@ return static function (ContainerConfigurator $container): void {
     ;
 
     $services->alias(WalletContextFactory::class, 'wallet_kit.context_factory');
+
+    // The Google save link generator only exists when the google platform is configured.
+    $services->set('wallet_kit.issuance_helper', IssuanceHelper::class)
+        ->args([
+            service(GoogleSaveLinkGenerator::class)->nullOnInvalid(),
+        ])
+    ;
+    $services->alias(IssuanceHelper::class, 'wallet_kit.issuance_helper');
 };

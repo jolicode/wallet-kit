@@ -9,6 +9,8 @@ use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -21,10 +23,21 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * - x-smcs-partner-id: the partner identifier;
  * - x-request-id: a random per-request identifier (<= 32 chars).
  *
- * @see https://developer.samsung.com/wallet/addtosamsungwallet/apiguidelines.html
+ * Partner-hosted endpoints that Samsung calls (Get Card Data, Send Card State, Request
+ * Action) are not part of this client: they must be served by the partner application.
+ *
+ * @see https://developer.samsung.com/wallet/ReferenceAndSupport/APIIndex.html
+ *
+ * @phpstan-type UpdateNotificationEntry array{refId: string, state: CardStateEnum|string, atwLink?: string, oldRefId?: string, fields?: string}
+ * @phpstan-type CancelNotificationEntry array{state?: CardStateEnum|string, eventId?: string, vehicleNumber?: string, estimatedOrActualStartDate?: int}
  */
 final class SamsungWalletClient
 {
+    /**
+     * Host of the "Check Service Availability" API (documented as a fixed URL, no JWT).
+     */
+    public const SERVICE_AVAILABILITY_URL = 'https://api-us3.mpay.samsung.com/wallet/cmn/v2.0/device/available';
+
     private readonly SamsungCardTokenizer $cardTokenizer;
 
     public function __construct(
@@ -59,6 +72,10 @@ final class SamsungWalletClient
     /**
      * Notify Samsung that card data changed for registered users, so devices pull fresh
      * card data from the partner server: POST /wltex/cards/{cardId}?eventId=…&type=….
+     *
+     * Note: this route is not listed in the current Samsung Wallet docs. The documented
+     * equivalents are {@see updateNotification()} (POST {cc2}/wltex/cards/{cardId}/updates)
+     * and {@see cancelNotification()} (POST {cc2}/wltex/cards/{cardId}/cancels).
      */
     public function pushCardUpdate(string $cardId, string $eventId, string $type): SamsungApiResponse
     {
@@ -95,6 +112,207 @@ final class SamsungWalletClient
     }
 
     /**
+     * Get Wallet Card Template: GET /partner/v1/card/template/{cardId}.
+     *
+     * The response data carries the "template" object.
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html
+     */
+    public function getCardTemplate(string $cardId): SamsungApiResponse
+    {
+        return $this->send('GET', \sprintf('/partner/v1/card/template/%s', rawurlencode($cardId)));
+    }
+
+    /**
+     * Get Wallet Card Templates: GET /partner/v1/card/templates[?offset=…&limit=…].
+     *
+     * Without offset/limit the full list is returned (no paging metadata); limit must be within 1–100.
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html
+     */
+    public function listCardTemplates(?int $offset = null, ?int $limit = null): SamsungApiResponse
+    {
+        if (null !== $offset && $offset < 0) {
+            throw new \InvalidArgumentException('The Samsung template list offset must not be negative.');
+        }
+
+        if (null !== $limit && ($limit < 1 || $limit > 100)) {
+            throw new \InvalidArgumentException('The Samsung template list limit must be between 1 and 100.');
+        }
+
+        $query = array_filter(['offset' => $offset, 'limit' => $limit], static fn (?int $value): bool => null !== $value);
+
+        return $this->send('GET', '/partner/v1/card/templates', query: $query);
+    }
+
+    /**
+     * Pushed Updating Wallet Card: POST /atw/v1/cards/{cardId}/updates with "cdata".
+     *
+     * Pushes new card data to wallet cards already added (matched by data[].refId).
+     * Requires administrator permission on the partner account.
+     *
+     * @param array<string, mixed> $cardData the "card" object (type, subType, data[])
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/ServerInitiatedCardProvisioning.html
+     */
+    public function updateCardForUser(string $cardId, array $cardData): SamsungApiResponse
+    {
+        return $this->request('POST', \sprintf('/atw/v1/cards/%s/updates', rawurlencode($cardId)), 'CARD', 'cdata', ['card' => $cardData]);
+    }
+
+    /**
+     * Update Notification: POST {cc2}/wltex/cards/{cardId}/updates.
+     *
+     * Tells Samsung Wallet that card instances changed; Samsung then calls the partner
+     * Get Card Data endpoint. Rate limited (HTTP 429 + Retry-After, surfaced as RateLimitException).
+     *
+     * @param list<UpdateNotificationEntry> $data
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/CardLifecycleAPIs.html
+     */
+    public function updateNotification(SamsungServerEndpoint $endpoint, string $cardId, CardTypeEnum $type, array $data): SamsungApiResponse
+    {
+        return $this->sendCardNotification($endpoint, \sprintf('/wltex/cards/%s/updates', rawurlencode($cardId)), $type, $data);
+    }
+
+    /**
+     * Cancel Notification: POST {cc2}/wltex/cards/{cardId}/cancels.
+     *
+     * Expires the card instances matching each entry (eventId for "ticket", vehicleNumber for
+     * "boardingpass"); state defaults to CANCELED.
+     *
+     * @param list<CancelNotificationEntry> $data
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/CardLifecycleAPIs.html
+     */
+    public function cancelNotification(SamsungServerEndpoint $endpoint, string $cardId, CardTypeEnum $type, array $data): SamsungApiResponse
+    {
+        $data = array_map(static fn (array $entry): array => $entry + ['state' => CardStateEnum::CANCELED], $data);
+
+        return $this->sendCardNotification($endpoint, \sprintf('/wltex/cards/%s/cancels', rawurlencode($cardId)), $type, $data);
+    }
+
+    /**
+     * Send Notification: POST /{cc2}/wltex/cards/{cardId}/notifications/{templateId}/send with "ndata".
+     *
+     * @param list<string>         $refIds    card instances to notify
+     * @param array<string, mixed> $variables name-value pairs for the {{ }} template variables
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function sendNotification(SamsungServerEndpoint $endpoint, string $cardId, string $templateId, array $refIds, array $variables = []): SamsungApiResponse
+    {
+        return $this->sendToServer(
+            $endpoint,
+            'POST',
+            \sprintf('/wltex/cards/%s/notifications/%s/send', rawurlencode($cardId), rawurlencode($templateId)),
+            ['ndata' => $this->cardTokenizer->tokenize('NOTIFICATION', [
+                'refIds' => $refIds,
+                'data' => (object) $variables,
+            ])],
+        );
+    }
+
+    /**
+     * Create Targeted Notification Job: POST /wltex/cards/{cardId}/notifications/{templateId}/jobs.
+     *
+     * The documented path has no cc2 prefix: use SamsungServerEndpoint::publicDomain(null) unless
+     * Samsung instructs otherwise.
+     *
+     * @param array<string, mixed>      $filter    targeting conditions (documented key: eventId)
+     * @param array<string, mixed>|null $variables name-value pairs for the template variables
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function createTargetedNotificationJob(SamsungServerEndpoint $endpoint, string $cardId, string $templateId, array $filter, ?array $variables = null): SamsungApiResponse
+    {
+        $body = ['filter' => (object) $filter];
+
+        if (null !== $variables) {
+            $body['data'] = (object) $variables;
+        }
+
+        return $this->sendToServer(
+            $endpoint,
+            'POST',
+            \sprintf('/wltex/cards/%s/notifications/%s/jobs', rawurlencode($cardId), rawurlencode($templateId)),
+            $body,
+        );
+    }
+
+    /**
+     * Get Targeted Notification Job: GET /wltex/cards/{cardId}/notifications/{templateId}/jobs/{jobId}.
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function getTargetedNotificationJob(SamsungServerEndpoint $endpoint, string $cardId, string $templateId, string $jobId): SamsungApiResponse
+    {
+        return $this->sendToServer(
+            $endpoint,
+            'GET',
+            \sprintf('/wltex/cards/%s/notifications/%s/jobs/%s', rawurlencode($cardId), rawurlencode($templateId), rawurlencode($jobId)),
+        );
+    }
+
+    /**
+     * Adding Notification Templates: POST /partner/v1/card/template/{cardId}/notification with "ntemplate".
+     *
+     * @param array<string, mixed> $template notification template object (type, messageType, messageDetails[], forceSaveYn)
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function createNotificationTemplate(string $cardId, array $template): SamsungApiResponse
+    {
+        return $this->request('POST', \sprintf('/partner/v1/card/template/%s/notification', rawurlencode($cardId)), 'CARD', 'ntemplate', $template);
+    }
+
+    /**
+     * Get Notification Templates: GET /partner/v1/card/template/{cardId}/notification.
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function getNotificationTemplates(string $cardId): SamsungApiResponse
+    {
+        return $this->send('GET', \sprintf('/partner/v1/card/template/%s/notification', rawurlencode($cardId)));
+    }
+
+    /**
+     * Get Notification Statistics: GET /partner/v1/card/template/{cardId}/stats/notifications.
+     *
+     * @param int    $start  start date, epoch milliseconds
+     * @param int    $end    end date, epoch milliseconds
+     * @param string $metric "impression" or "click"
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/Notifications.html
+     */
+    public function getNotificationStatistics(string $cardId, int $start, int $end, string $metric, ?string $notificationId = null): SamsungApiResponse
+    {
+        $query = [];
+
+        if (null !== $notificationId) {
+            $query['notificationId'] = $notificationId;
+        }
+
+        $query += ['start' => $start, 'end' => $end, 'metric' => $metric];
+
+        return $this->send('GET', \sprintf('/partner/v1/card/template/%s/stats/notifications', rawurlencode($cardId)), query: $query);
+    }
+
+    /**
+     * Check Service Availability: GET https://api-us3.mpay.samsung.com/wallet/cmn/v2.0/device/available.
+     *
+     * Unauthenticated (only the "partnerCode" header). Response: resultCode, resultMessage, available, supportKR.
+     *
+     * @see https://developer.samsung.com/wallet/TestAndGoLive/CheckServiceAvailability.html
+     */
+    public function checkServiceAvailability(string $modelName, string $serviceType = 'WALLET'): SamsungApiResponse
+    {
+        return $this->execute('GET', self::SERVICE_AVAILABILITY_URL . '?' . http_build_query(['modelName' => $modelName, 'serviceType' => $serviceType]), [
+            'headers' => ['partnerCode' => $this->credentials->partnerId],
+        ]);
+    }
+
+    /**
      * Builds a security token around $payload and sends the request.
      *
      * @param array<string, mixed> $payload
@@ -120,6 +338,55 @@ final class SamsungWalletClient
     }
 
     /**
+     * Samsung Server API (/wltex) call routed through the public or private domain.
+     *
+     * @param array<string, mixed>|null $body
+     */
+    private function sendToServer(SamsungServerEndpoint $endpoint, string $method, string $apiPath, ?array $body = null): SamsungApiResponse
+    {
+        $path = $endpoint->path($apiPath);
+
+        return $this->doRequest(
+            $method,
+            $endpoint->baseUrl . $path,
+            $this->authenticator->createAuthorizationToken($method, $path),
+            bodyKeys: $body,
+        );
+    }
+
+    /**
+     * Update/Cancel Notification body: {card: {type, data[]}} with CardStateEnum states serialized.
+     *
+     * @param list<array<string, mixed>> $entries
+     */
+    private function sendCardNotification(SamsungServerEndpoint $endpoint, string $apiPath, CardTypeEnum $type, array $entries): SamsungApiResponse
+    {
+        $data = [];
+        foreach ($entries as $entry) {
+            if (\array_key_exists('state', $entry) && $entry['state'] instanceof CardStateEnum) {
+                $entry['state'] = $entry['state']->value;
+            }
+            $data[] = $entry;
+        }
+
+        return $this->sendToServer($endpoint, 'POST', $apiPath, ['card' => ['type' => $type->value, 'data' => $data]]);
+    }
+
+    /**
+     * Authenticated Partner API request without tokenized body. The Authorization token binds the path only.
+     *
+     * @param array<string, scalar> $query
+     */
+    private function send(string $method, string $path, array $query = []): SamsungApiResponse
+    {
+        return $this->doRequest(
+            $method,
+            $this->credentials->region->getBaseUrl() . $path . ([] !== $query ? '?' . http_build_query($query) : ''),
+            $this->authenticator->createAuthorizationToken($method, $path),
+        );
+    }
+
+    /**
      * @param array<string, mixed>|null $bodyKeys
      * @param array<string, string>     $extraHeaders
      */
@@ -138,6 +405,14 @@ final class SamsungWalletClient
             $options['json'] = $bodyKeys;
         }
 
+        return $this->execute($method, $url, $options);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function execute(string $method, string $url, array $options): SamsungApiResponse
+    {
         try {
             $response = $this->httpClient->request($method, $url, $options);
             $statusCode = $response->getStatusCode();

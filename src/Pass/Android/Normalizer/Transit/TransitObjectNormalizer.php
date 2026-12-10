@@ -183,6 +183,10 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['notifyPreference'] = $object->notifyPreference->value;
         }
 
+        if (null !== $object->deviceContext) {
+            $data['deviceContext'] = $this->normalizer->normalize($object->deviceContext, $format, $context);
+        }
+
         return $data;
     }
 

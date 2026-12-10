@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Flight;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
@@ -19,6 +20,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Review;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 
@@ -43,8 +45,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
+ * @phpstan-import-type UriType from Uri
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
- * @phpstan-type FlightClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, origin: AirportInfoType, destination: AirportInfoType, flightHeader: FlightHeaderType, localScheduledDepartureDateTime?: string, localEstimatedOrActualDepartureDateTime?: string, localBoardingDateTime?: string, localScheduledArrivalDateTime?: string, localEstimatedOrActualArrivalDateTime?: string, localGateClosingDateTime?: string, flightStatus?: FlightStatus, boardingAndSeatingPolicy?: BoardingAndSeatingPolicyType, localizedIssuerName?: LocalizedStringType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, languageOverride?: string, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType}
+ * @phpstan-type FlightClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, origin: AirportInfoType, destination: AirportInfoType, flightHeader: FlightHeaderType, localScheduledDepartureDateTime?: string, localEstimatedOrActualDepartureDateTime?: string, localBoardingDateTime?: string, localScheduledArrivalDateTime?: string, localEstimatedOrActualArrivalDateTime?: string, localGateClosingDateTime?: string, flightStatus?: FlightStatus, boardingAndSeatingPolicy?: BoardingAndSeatingPolicyType, localizedIssuerName?: LocalizedStringType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, languageOverride?: string, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType, homepageUri?: UriType, classTemplateInfo?: ClassTemplateInfoType}
  */
 class FlightClass
 {
@@ -91,6 +95,8 @@ class FlightClass
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
         public ?Review $review = null,
+        public ?Uri $homepageUri = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

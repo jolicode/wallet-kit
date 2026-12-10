@@ -113,6 +113,18 @@ class GiftCardAttributesNormalizer implements NormalizerInterface, NormalizerAwa
             $data['preventCaptureYn'] = $object->preventCapture ? 'Y' : 'N';
         }
 
+        if (null !== $object->eventId) {
+            $data['eventId'] = $object->eventId;
+        }
+
+        if (null !== $object->orderId) {
+            $data['orderId'] = $object->orderId;
+        }
+
+        if (null !== $object->subtitle1) {
+            $data['subtitle1'] = $object->subtitle1;
+        }
+
         return $data;
     }
 

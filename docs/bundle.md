@@ -55,6 +55,12 @@ return static function (WalletKitConfig $config): void {
         ->pushBatchInterval(300)  // seconds between batches
     ;
 
+    // Optional: extra pass type identifiers, each signed with its own certificate
+    $config->apple()->passTypes('pass.com.example.events')
+        ->certificatePath('%kernel.project_dir%/var/credentials/events.p12')
+        ->certificatePassword('%env(APPLE_EVENTS_CERTIFICATE_PASSWORD)%') // may be empty
+    ;
+
     $config->google()
         ->serviceAccountJsonPath('%kernel.project_dir%/var/credentials/google-service-account.json')
         ->issuerId('%env(GOOGLE_ISSUER_ID)%') // required to accept signed save/delete callbacks
@@ -76,6 +82,10 @@ return static function (WalletKitConfig $config): void {
 
 Source: [`Configuration`](../src/Bundle/DependencyInjection/Configuration.php)
 
+### Several Apple pass type identifiers
+
+The top-level Apple certificate signs `passTypeIdentifier` — or any pass type identifier when `passTypeIdentifier` is null. Each entry of `passTypes` (pass type identifier => `certificatePath` / `certificatePassword`) registers an extra pass type identifier signed with its own certificate; the other Apple settings (WWDR, APNs, team identifier) are shared. All packagers are collected in `wallet_kit.apple.packager_registry` ([`ApplePassPackagerRegistry`](../src/Api/Apple/ApplePassPackagerRegistry.php)), which the Apple Web Service uses to sign each pass with the right certificate.
+
 ---
 
 ## Service registration
@@ -89,6 +99,7 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | Service ID | Class |
 |---|---|
 | `wallet_kit.context_factory` | [`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) |
+| `wallet_kit.issuance_helper` | [`IssuanceHelper`](../src/Api/IssuanceHelper.php) (Google save link generator injected when `google` is configured) |
 
 ### Apple (when `apple` node is present)
 
@@ -97,6 +108,9 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.credentials.apple` | `AppleCredentials` |
 | `wallet_kit.auth.apple_apns_jwt` | `AppleApnsJwtProvider` |
 | `wallet_kit.apple.packager` | `ApplePassPackager` |
+| `wallet_kit.apple.packager_registry` | `ApplePassPackagerRegistry` |
+| `wallet_kit.credentials.apple.<passTypeIdentifier>` | `AppleCredentials` (one per `passTypes` entry, no class alias) |
+| `wallet_kit.apple.packager.<passTypeIdentifier>` | `ApplePassPackager` (one per `passTypes` entry, no class alias) |
 | `wallet_kit.apple.push_notifier` | `ApplePushNotifier` |
 | `wallet_kit.controller.apple_web_service` | `AppleWebServiceController` |
 
@@ -133,7 +147,7 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.samsung.throttled_dispatcher` | `ThrottledSamsungDispatcher` |
 | `wallet_kit.pending_operation_repository` | `DoctrinePendingOperationRepository` |
 
-All services have class aliases registered, so you can type-hint the class directly for injection.
+All services have class aliases registered (except the per-pass-type Apple services), so you can type-hint the class directly for injection. Controller aliases are public: the routes reference the controllers by class name.
 
 Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php`](../src/Bundle/Resources/config/apple.php), [`google.php`](../src/Bundle/Resources/config/google.php), [`samsung.php`](../src/Bundle/Resources/config/samsung.php), [`throttling.php`](../src/Bundle/Resources/config/throttling.php)
 
@@ -184,7 +198,7 @@ The factory also exposes `getGoogleCredentials()`, `getSamsungCredentials()`, an
 
 ## Apple Web Service
 
-The bundle implements the 5 endpoints required by the [Apple Web Service protocol](https://developer.apple.com/documentation/walletpasses/adding-a-web-service-to-update-passes). Routes live in `Resources/config/routes/` — apps import the platform files they use (see [Routing](#routing) below).
+The bundle implements the 5 endpoints required by the [Apple Web Service protocol](https://developer.apple.com/documentation/walletpasses/adding-a-web-service-to-update-passes), plus the optional `personalize` endpoint for [personalizable passes](#personalizable-passes). Routes live in `Resources/config/routes/` — apps import the platform files they use (see [Routing](#routing) below).
 
 Source: [`AppleWebServiceController`](../src/Bundle/Controller/Apple/AppleWebServiceController.php)
 
@@ -212,9 +226,12 @@ makes its routes 500 on stray requests, so only import the platform files you us
 | `DELETE` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}/{serialNumber}` | `wallet_kit_apple_unregister_device` | Unregister device |
 | `GET` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}` | `wallet_kit_apple_serial_numbers` | List serial numbers (no auth, per Apple's protocol) |
 | `GET` | `{prefix}/apple/v1/passes/{passTypeId}/{serialNumber}` | `wallet_kit_apple_latest_pass` | Download latest pass |
+| `POST` | `{prefix}/apple/v1/passes/{passTypeId}/{serialNumber}/personalize` | `wallet_kit_apple_personalize_pass` | Personalize pass (optional, see [below](#personalizable-passes)) |
 | `POST` | `{prefix}/apple/v1/log` | `wallet_kit_apple_log` | Device logs |
 
 Source: [`routes/apple.php`](../src/Bundle/Resources/config/routes/apple.php)
+
+The latest pass is signed by the packager matching `{passTypeId}` (see [Several Apple pass type identifiers](#several-apple-pass-type-identifiers)); a pass type identifier with no configured certificate answers `404`.
 
 ### ApplePassProviderInterface
 
@@ -366,6 +383,56 @@ $services->set(AppleRegistrationHandlerInterface::class, MyRegistrationHandler::
 
 The hook is best-effort: every callback runs inside a try/catch — an exception is logged as a warning and the Apple Web Service contract is preserved (`201`/`200` on register, `200` on unregister). `onDeviceUnregistered` fires only when a registration row was actually removed; the stale-token pruning done by the APNs push processor does not go through this hook.
 
+### Localized passes
+
+Implement [`ApplePassLocalizationProviderInterface`](../src/Bundle/Apple/ApplePassLocalizationProviderInterface.php) **on the same service** as your `ApplePassProviderInterface` to ship `{locale}.lproj/pass.strings` files in the served passes. Localized images are returned by `getPassImages()` under `{locale}.lproj/{image}.png` keys.
+
+```php
+use Jolicode\WalletKit\Bundle\Apple\ApplePassLocalizationProviderInterface;
+use Jolicode\WalletKit\Bundle\Apple\ApplePassProviderInterface;
+
+final class MyApplePassProvider implements ApplePassProviderInterface, ApplePassLocalizationProviderInterface
+{
+    // ... ApplePassProviderInterface methods
+
+    public function getPassLocalizations(string $passTypeIdentifier, string $serialNumber): array
+    {
+        return [
+            'fr' => ['gate_label' => 'Porte'],
+            'de' => ['gate_label' => 'Gate'],
+        ];
+    }
+}
+```
+
+### Personalizable passes
+
+Reward enrollment passes ask the user for sign-up data (see [apple.md](apple.md#personalizable-passes)). Two optional interfaces wire them:
+
+- [`ApplePassPersonalizationProviderInterface`](../src/Bundle/Apple/ApplePassPersonalizationProviderInterface.php), implemented **on the same service** as your `ApplePassProviderInterface`: `getPassPersonalization()` returns the [`Personalization`](../src/Pass/Apple/Model/Personalization.php) packaged as `personalization.json`, or `null` once the pass has been personalized. The pass then needs an NFC payload and a `personalizationLogo.png` image.
+- [`ApplePersonalizationHandlerInterface`](../src/Bundle/Apple/ApplePersonalizationHandlerInterface.php), registered as its own service: receives the sign-up data on `POST {prefix}/apple/v1/passes/{passTypeId}/{serialNumber}/personalize`. The controller answers with the personalization token signed by the pass type certificate. Without a handler service (or for an unknown pass type identifier), the route answers `404`.
+
+```php
+use Jolicode\WalletKit\Bundle\Apple\ApplePersonalizationHandlerInterface;
+
+final class MyPersonalizationHandler implements ApplePersonalizationHandlerInterface
+{
+    public function onPassPersonalized(string $passTypeIdentifier, string $serialNumber, array $requiredPersonalizationInfo): void
+    {
+        // $requiredPersonalizationInfo: emailAddress, familyName, fullName, givenName,
+        // ISOCountryCode, phoneNumber, postalCode (only the keys the user filled in).
+        // Store it, update the pass (getPassPersonalization() now returns null)
+        // and push the update to the device.
+    }
+}
+```
+
+```php
+$services->set(ApplePersonalizationHandlerInterface::class, MyPersonalizationHandler::class);
+```
+
+> **Security:** Apple does not authenticate the `personalize` request. Treat the received data as untrusted user input.
+
 ---
 
 ## Google and Samsung callbacks
@@ -470,6 +537,8 @@ final class MySamsungCallbackHandler implements SamsungCallbackHandlerInterface
 }
 ```
 
+Store `$countryCode` and `$callbackUrl`: they build the [`SamsungServerEndpoint`](../src/Api/Samsung/SamsungServerEndpoint.php) for later update/cancel notifications (see [samsung.md](samsung.md#samsung-server-apis-card-lifecycle)).
+
 **Get Card Data** is answered by your
 [`SamsungCardDataProviderInterface`](../src/Bundle/Samsung/SamsungCardDataProviderInterface.php)
 implementation: return the `Card` for `$refId` (it is normalized and signed into
@@ -497,8 +566,6 @@ $services->set(SamsungCardDataProviderInterface::class, MySamsungCardDataProvide
 ```
 
 Source: [`SamsungCallbackController`](../src/Bundle/Controller/Samsung/SamsungCallbackController.php)
-
----
 
 ## Throttled bulk operations
 
@@ -543,12 +610,27 @@ Source: [`ThrottledPushDispatcher`](../src/Bundle/Push/ThrottledPushDispatcher.p
 **ThrottledGoogleDispatcher** -- batches Google Wallet API calls:
 
 ```php
+use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Google\ThrottledGoogleDispatcher;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 
 /** @var GoogleWalletPair[] $pairs */
 $batchGroupId = $googleDispatcher->dispatchBulkCreateOrUpdate($pairs);
+
+// Any single operation on many pairs
+$batchGroupId = $googleDispatcher->dispatchBulkOperation($pairs, 'patch_object');
+
+// Same message added to many objects (or classes with target "class")
+$batchGroupId = $googleDispatcher->dispatchBulkMessage(
+    GoogleVerticalEnum::EVENT_TICKET,
+    ['3388000000012345.ticket_001', '3388000000012345.ticket_002'],
+    new Message(header: 'Doors open at 7pm', body: 'See you soon!'),
+    target: 'object',
+);
 ```
+
+Operation types handled by [`GoogleApiProcessor`](../src/Bundle/Processor/GoogleApiProcessor.php): `create_or_update`, `create_class`, `update_class`, `patch_class`, `create_object`, `update_object`, `patch_object`, `add_message`.
 
 Source: [`ThrottledGoogleDispatcher`](../src/Bundle/Google/ThrottledGoogleDispatcher.php)
 
@@ -563,9 +645,27 @@ $batchGroupId = $samsungDispatcher->dispatchBulkCreate($cards);
 
 /** @var array<string, Card> $updates cardId => Card */
 $batchGroupId = $samsungDispatcher->dispatchBulkUpdate($updates);
+
+// SamsungWalletClient::pushCardUpdate() for many cards
+$batchGroupId = $samsungDispatcher->dispatchBulkPush([
+    ['cardId' => 'card-id-123', 'eventId' => 'event-1', 'type' => 'CARD_UPDATED'],
+]);
+
+// Server-initiated "Add to Samsung Wallet" (SamsungWalletClient::addCardForUser()) for many users
+$batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
+    ['cardId' => 'card-id-123', 'cardData' => $cardData, 'account' => $account], // account is optional
+]);
 ```
 
+Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create`, `update`, `push`, `add_card_for_user`.
+
 Source: [`ThrottledSamsungDispatcher`](../src/Bundle/Samsung/ThrottledSamsungDispatcher.php)
+
+### Failure handling
+
+Each operation is accounted individually: successes are removed, failures go back to pending with their error until the attempts cap marks them failed. A non-2xx Google or Samsung response is recorded as a **failure** (`ApiResponseException`).
+
+> **Behaviour change:** single Google operations (`create_class`, `update_object`…) and all Samsung operations used to be recorded as successes whatever the HTTP status. Refused calls are now retried and eventually marked failed.
 
 ### Messenger transport setup
 
@@ -604,12 +704,13 @@ The handler ([`ProcessPendingOperationsHandler`](../src/Bundle/Messenger/Process
 
 ## Issuance helpers
 
-[`IssuanceHelper`](../src/Api/IssuanceHelper.php) generates "Add to Wallet" URLs for each platform:
+[`IssuanceHelper`](../src/Api/IssuanceHelper.php) generates "Add to Wallet" URLs for each platform. The bundle always registers it as `wallet_kit.issuance_helper` (inject `IssuanceHelper`); the Google save link generator is injected when the `google` node is configured.
 
 ```php
 use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 
-$helper = new IssuanceHelper($googleSaveLinkGenerator);
+// $helper is the injected IssuanceHelper (standalone: new IssuanceHelper($googleSaveLinkGenerator))
 
 // Apple: pass through your own .pkpass download URL
 $appleUrl = $helper->appleAddToWalletUrl('https://example.com/passes/download/abc123');
@@ -617,8 +718,10 @@ $appleUrl = $helper->appleAddToWalletUrl('https://example.com/passes/download/ab
 // Google: generates a JWT-based save link
 $googleUrl = $helper->googleAddToWalletUrl($googleWalletPair);
 
-// Samsung: generates a deep link
-$samsungUrl = $helper->samsungAddToWalletUrl($cardId, $partnerId);
+// Samsung: "Data Transmit Link" carrying a signed card payload
+// ($tokenizer is the injected SamsungCardTokenizer, service wallet_kit.samsung.card_tokenizer)
+$cdata = $tokenizer->tokenize('CARD', ['card' => $normalizedCard]);
+$samsungUrl = $helper->samsungAddToWalletUrl($cardId, $cdata);
 ```
 
 ---

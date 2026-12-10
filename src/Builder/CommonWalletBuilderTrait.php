@@ -15,13 +15,17 @@ use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode as GoogleBarcode;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode as AppleBarcode;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -200,6 +204,75 @@ trait CommonWalletBuilderTrait
     }
 
     /**
+     * Adds a Google message, on the object (default: only this pass holder sees it)
+     * or on the class (every pass of the class shows it).
+     */
+    public function addGoogleMessage(Message $message, bool $onClass = false): static
+    {
+        if ($onClass) {
+            $this->common->googleClassMessages[] = $message;
+        } else {
+            $this->common->googleObjectMessages[] = $message;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Adds a Google image module, on the object (default) or on the class.
+     */
+    public function addGoogleImageModule(ImageModuleData $module, bool $onClass = false): static
+    {
+        if ($onClass) {
+            $this->common->googleClassImageModules[] = $module;
+        } else {
+            $this->common->googleObjectImageModules[] = $module;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Adds a Google text module, on the object (default) or on the class.
+     */
+    public function addGoogleTextModule(TextModuleData $module, bool $onClass = false): static
+    {
+        if ($onClass) {
+            $this->common->googleClassTextModules[] = $module;
+        } else {
+            $this->common->googleObjectTextModules[] = $module;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Customizes the layout of the Google pass (card rows, details and list views).
+     */
+    public function withGoogleClassTemplateInfo(?ClassTemplateInfo $classTemplateInfo): static
+    {
+        $this->common->googleClassTemplateInfo = $classTemplateInfo;
+
+        return $this;
+    }
+
+    /**
+     * Configures Google Smart Tap: the value the terminal reads from the object, and the
+     * redemption issuers (on the class) allowed to read it. Smart Tap gets enabled on the
+     * class when issuers are given, unless $enableSmartTap says otherwise.
+     *
+     * @param list<string> $redemptionIssuers
+     */
+    public function withGoogleSmartTap(?string $redemptionValue, array $redemptionIssuers = [], ?bool $enableSmartTap = null): static
+    {
+        $this->common->googleSmartTapRedemptionValue = $redemptionValue;
+        $this->common->googleRedemptionIssuers = $redemptionIssuers;
+        $this->common->googleEnableSmartTap = $enableSmartTap ?? ([] !== $redemptionIssuers ? true : null);
+
+        return $this;
+    }
+
+    /**
      * @param callable(Pass): void $mutator
      */
     public function mutateApple(callable $mutator): static
@@ -307,8 +380,36 @@ trait CommonWalletBuilderTrait
         return new GroupingInfo($this->common->groupingIdentifier, $this->common->groupingSortIndex);
     }
 
+    /**
+     * Applies the portable Google options (messages, modules, Smart Tap) to the
+     * vertical's class and object, then the {@see mutateGoogle()} callback.
+     */
     protected function finishGooglePair(GoogleWalletPair $pair): GoogleWalletPair
     {
+        $class = $pair->issuerClass;
+        $object = $pair->passObject;
+
+        $class->messages = self::appendGoogleItems($class->messages, $this->common->googleClassMessages);
+        $object->messages = self::appendGoogleItems($object->messages, $this->common->googleObjectMessages);
+        $class->imageModulesData = self::appendGoogleItems($class->imageModulesData, $this->common->googleClassImageModules);
+        $object->imageModulesData = self::appendGoogleItems($object->imageModulesData, $this->common->googleObjectImageModules);
+        $class->textModulesData = self::appendGoogleItems($class->textModulesData, $this->common->googleClassTextModules);
+        $object->textModulesData = self::appendGoogleItems($object->textModulesData, $this->common->googleObjectTextModules);
+
+        if (null !== $this->common->googleClassTemplateInfo) {
+            $class->classTemplateInfo = $this->common->googleClassTemplateInfo;
+        }
+
+        if (null !== $this->common->googleSmartTapRedemptionValue) {
+            $object->smartTapRedemptionValue = $this->common->googleSmartTapRedemptionValue;
+        }
+        if ([] !== $this->common->googleRedemptionIssuers) {
+            $class->redemptionIssuers = $this->common->googleRedemptionIssuers;
+        }
+        if (null !== $this->common->googleEnableSmartTap) {
+            $class->enableSmartTap = $this->common->googleEnableSmartTap;
+        }
+
         if (null !== $this->common->googlePairMutator) {
             ($this->common->googlePairMutator)($pair);
         }
@@ -335,6 +436,19 @@ trait CommonWalletBuilderTrait
     protected static function googleImage(?string $uri): ?Image
     {
         return null !== $uri ? new Image(new ImageUri($uri)) : null;
+    }
+
+    /**
+     * @template T
+     *
+     * @param list<T>|null $current
+     * @param list<T>      $added
+     *
+     * @return list<T>|null
+     */
+    private static function appendGoogleItems(?array $current, array $added): ?array
+    {
+        return [] === $added ? $current : [...$current ?? [], ...$added];
     }
 
     protected function finishApplePass(Pass $pass): Pass

@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\GiftCard;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
@@ -41,6 +42,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
  * @phpstan-type GiftCardClassType array{
  *     id: string,
@@ -77,6 +79,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  *     valueAddedModuleData?: list<ValueAddedModuleDataType>,
  *     notifyPreference?: NotifyPreference,
  *     review?: ReviewType,
+ *     classTemplateInfo?: ClassTemplateInfoType,
  * }
  */
 class GiftCardClass
@@ -124,6 +127,7 @@ class GiftCardClass
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
         public ?Review $review = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

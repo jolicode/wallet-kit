@@ -31,6 +31,14 @@ class SamsungBarcode
         public ?string $value2 = null,
         public ?string $generationType = null,
         public ?string $interval = null,
+        public ?int $visibleFrom = null,
+        public ?bool $antiFraudAnimation = null,
+        public ?string $secretKeyEncoding = null,
+        #[\SensitiveParameter]
+        public ?string $secretKey = null,
+        public ?string $totpAlgorithm = null,
+        public ?int $totpDigits = null,
+        public ?int $totpPeriodMillis = null,
     ) {
     }
 }

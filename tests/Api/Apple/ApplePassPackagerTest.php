@@ -7,9 +7,12 @@ namespace Jolicode\WalletKit\Tests\Api\Apple;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
+use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
+use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
 use PHPUnit\Framework\TestCase;
 
@@ -491,5 +494,126 @@ final class ApplePassPackagerTest extends TestCase
 
         $leftovers = array_diff(glob($tmpDir . '/wallet_kit_wwdr_pem_*') ?: [], $expectedLeftovers);
         self::assertEmpty($leftovers, 'WWDR temp PEM file was not cleaned up: ' . print_r($leftovers, true));
+    }
+
+    public function testPackageWithPersonalizationWritesPersonalizationJson(): void
+    {
+        $packager = $this->createPackager();
+        $pass = $this->createPass();
+        $pass->nfc = new Nfc('member-42', 'MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgAC');
+
+        $iconPath = $this->createTempImage('icon');
+        $logoPath = $this->createTempImage('logo');
+
+        try {
+            $pkpass = $packager->package(
+                $pass,
+                ['icon.png' => $iconPath, 'personalizationLogo.png' => $logoPath],
+                [],
+                new Personalization([PersonalizationFieldEnum::NAME, PersonalizationFieldEnum::EMAIL_ADDRESS], 'Join the club', 'Terms apply'),
+            );
+
+            $tmpZip = tempnam(sys_get_temp_dir(), 'wallet_kit_test_zip_');
+            self::assertNotFalse($tmpZip);
+            file_put_contents($tmpZip, $pkpass);
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open($tmpZip));
+
+            $personalizationJson = $zip->getFromName('personalization.json');
+            self::assertNotFalse($personalizationJson);
+            self::assertSame([
+                'requiredPersonalizationFields' => ['PKPassPersonalizationFieldName', 'PKPassPersonalizationFieldEmailAddress'],
+                'description' => 'Join the club',
+                'termsAndConditions' => 'Terms apply',
+            ], json_decode($personalizationJson, true, 512, \JSON_THROW_ON_ERROR));
+
+            $manifest = json_decode((string) $zip->getFromName('manifest.json'), true, 512, \JSON_THROW_ON_ERROR);
+            self::assertSame(sha1($personalizationJson), $manifest['personalization.json']);
+            self::assertArrayHasKey('personalizationLogo.png', $manifest);
+
+            $zip->close();
+            @unlink($tmpZip);
+        } finally {
+            @unlink($iconPath);
+            @unlink($logoPath);
+        }
+    }
+
+    public function testPersonalizationRequiresNfc(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $this->expectException(PackagingException::class);
+            $this->expectExceptionMessage('"nfc"');
+
+            $this->createPackager()->package(
+                $this->createPass(),
+                ['icon.png' => $iconPath, 'personalizationLogo.png' => $iconPath],
+                [],
+                new Personalization([PersonalizationFieldEnum::NAME], 'Join'),
+            );
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testPersonalizationRequiresLogo(): void
+    {
+        $pass = $this->createPass();
+        $pass->nfc = new Nfc('member-42', 'key');
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $this->expectException(PackagingException::class);
+            $this->expectExceptionMessage('personalizationLogo.png');
+
+            $this->createPackager()->package($pass, ['icon.png' => $iconPath], [], new Personalization([PersonalizationFieldEnum::NAME], 'Join'));
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testPersonalizationJsonCannotBeSmuggledAsImage(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $this->expectException(PackagingException::class);
+
+            $this->createPackager()->package($this->createPass(), ['icon.png' => $iconPath, 'personalization.json' => $iconPath]);
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testSignPersonalizationTokenIsVerifiable(): void
+    {
+        if (false === shell_exec('command -v openssl')) {
+            self::markTestSkipped('openssl CLI not available.');
+        }
+
+        $signature = $this->createPackager()->signPersonalizationToken('personalization-token-123');
+
+        $contentFile = tempnam(sys_get_temp_dir(), 'wallet_kit_token_');
+        $signatureFile = tempnam(sys_get_temp_dir(), 'wallet_kit_token_sig_');
+        self::assertNotFalse($contentFile);
+        self::assertNotFalse($signatureFile);
+        file_put_contents($contentFile, 'personalization-token-123');
+        file_put_contents($signatureFile, $signature);
+
+        try {
+            exec(\sprintf(
+                'openssl cms -verify -binary -inform DER -in %s -content %s -CAfile %s 2>&1',
+                escapeshellarg($signatureFile),
+                escapeshellarg($contentFile),
+                escapeshellarg($this->wwdrPath),
+            ), $outLines, $exitCode);
+
+            self::assertSame(0, $exitCode, implode("\n", $outLines));
+        } finally {
+            @unlink($contentFile);
+            @unlink($signatureFile);
+        }
     }
 }

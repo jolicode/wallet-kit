@@ -56,6 +56,34 @@ class SamsungBarcodeNormalizer implements NormalizerInterface
             $data['interval'] = $object->interval;
         }
 
+        if (null !== $object->visibleFrom) {
+            $data['visibleFrom'] = $object->visibleFrom;
+        }
+
+        if (null !== $object->antiFraudAnimation) {
+            $data['antiFraudAnimationYn'] = $object->antiFraudAnimation ? 'Y' : 'N';
+        }
+
+        if (null !== $object->secretKeyEncoding) {
+            $data['secretKeyEncoding'] = $object->secretKeyEncoding;
+        }
+
+        if (null !== $object->secretKey) {
+            $data['secretKey'] = $object->secretKey;
+        }
+
+        if (null !== $object->totpAlgorithm) {
+            $data['totpAlgorithm'] = $object->totpAlgorithm;
+        }
+
+        if (null !== $object->totpDigits) {
+            $data['totpDigits'] = $object->totpDigits;
+        }
+
+        if (null !== $object->totpPeriodMillis) {
+            $data['totpPeriodMillis'] = $object->totpPeriodMillis;
+        }
+
         return $data;
     }
 

@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jolicode\WalletKit\Tests\Bundle;
+
+use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
+use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
+
+final class InMemoryPendingOperationRepository implements PendingOperationRepositoryInterface
+{
+    /** @var list<PendingOperation> */
+    public array $enqueued = [];
+
+    public function enqueue(array $operations): void
+    {
+        foreach ($operations as $operation) {
+            $this->enqueued[] = $operation;
+        }
+    }
+
+    public function dequeue(string $batchGroupId, int $limit): array
+    {
+        return [];
+    }
+
+    public function markSuccess(array $operations): void
+    {
+    }
+
+    public function markFailed(array $operations, string $error, int $maxAttempts): void
+    {
+    }
+
+    public function resetStaleProcessing(\DateTimeImmutable $olderThan): int
+    {
+        return 0;
+    }
+
+    public function countPending(string $batchGroupId): int
+    {
+        return 0;
+    }
+}

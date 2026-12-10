@@ -46,6 +46,18 @@ class SeatNormalizer implements NormalizerInterface
             $data['seatType'] = $object->seatType;
         }
 
+        if (null !== $object->seatAisle) {
+            $data['seatAisle'] = $object->seatAisle;
+        }
+
+        if (null !== $object->seatLevel) {
+            $data['seatLevel'] = $object->seatLevel;
+        }
+
+        if (null !== $object->seatSectionColor) {
+            $data['seatSectionColor'] = $object->seatSectionColor->rgb();
+        }
+
         return $data;
     }
 

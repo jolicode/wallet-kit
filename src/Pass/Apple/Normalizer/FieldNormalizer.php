@@ -73,6 +73,18 @@ class FieldNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['semantics'] = $this->normalizer->normalize($object->semantics, $format, $context);
         }
 
+        if (null !== $object->dataDetectorTypes) {
+            $types = [];
+            foreach ($object->dataDetectorTypes as $type) {
+                $types[] = $type->value;
+            }
+            $data['dataDetectorTypes'] = $types;
+        }
+
+        if (null !== $object->ignoresTimeZone) {
+            $data['ignoresTimeZone'] = $object->ignoresTimeZone;
+        }
+
         return $data;
     }
 

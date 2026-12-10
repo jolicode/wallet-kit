@@ -146,6 +146,62 @@ class LoyaltyClassNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['review'] = $this->normalizer->normalize($object->review, $format, $context);
         }
 
+        if (null !== $object->accountIdLabel) {
+            $data['accountIdLabel'] = $object->accountIdLabel;
+        }
+
+        if (null !== $object->accountNameLabel) {
+            $data['accountNameLabel'] = $object->accountNameLabel;
+        }
+
+        if (null !== $object->localizedAccountIdLabel) {
+            $data['localizedAccountIdLabel'] = $this->normalizer->normalize($object->localizedAccountIdLabel, $format, $context);
+        }
+
+        if (null !== $object->localizedAccountNameLabel) {
+            $data['localizedAccountNameLabel'] = $this->normalizer->normalize($object->localizedAccountNameLabel, $format, $context);
+        }
+
+        if (null !== $object->rewardsTier) {
+            $data['rewardsTier'] = $object->rewardsTier;
+        }
+
+        if (null !== $object->rewardsTierLabel) {
+            $data['rewardsTierLabel'] = $object->rewardsTierLabel;
+        }
+
+        if (null !== $object->localizedRewardsTier) {
+            $data['localizedRewardsTier'] = $this->normalizer->normalize($object->localizedRewardsTier, $format, $context);
+        }
+
+        if (null !== $object->localizedRewardsTierLabel) {
+            $data['localizedRewardsTierLabel'] = $this->normalizer->normalize($object->localizedRewardsTierLabel, $format, $context);
+        }
+
+        if (null !== $object->secondaryRewardsTier) {
+            $data['secondaryRewardsTier'] = $object->secondaryRewardsTier;
+        }
+
+        if (null !== $object->secondaryRewardsTierLabel) {
+            $data['secondaryRewardsTierLabel'] = $object->secondaryRewardsTierLabel;
+        }
+
+        if (null !== $object->localizedSecondaryRewardsTier) {
+            $data['localizedSecondaryRewardsTier'] = $this->normalizer->normalize($object->localizedSecondaryRewardsTier, $format, $context);
+        }
+
+        if (null !== $object->localizedSecondaryRewardsTierLabel) {
+            $data['localizedSecondaryRewardsTierLabel'] = $this->normalizer->normalize($object->localizedSecondaryRewardsTierLabel, $format, $context);
+        }
+
+        if (null !== $object->discoverableProgram) {
+            $data['discoverableProgram'] = $this->normalizer->normalize($object->discoverableProgram, $format, $context);
+        }
+
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

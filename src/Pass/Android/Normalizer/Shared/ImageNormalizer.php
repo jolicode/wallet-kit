@@ -34,6 +34,10 @@ class ImageNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['contentDescription'] = $this->normalizer->normalize($object->contentDescription, $format, $context);
         }
 
+        if (null !== $object->privateImageId) {
+            $data['privateImageId'] = $object->privateImageId;
+        }
+
         return $data;
     }
 

@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
+
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardBarcodeSectionDetails;
+use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
+use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+
+/**
+ * @phpstan-import-type CardBarcodeSectionDetailsType from CardBarcodeSectionDetails
+ */
+class CardBarcodeSectionDetailsNormalizer implements NormalizerInterface, NormalizerAwareInterface
+{
+    use NormalizerAwareTrait;
+
+    /**
+     * @param CardBarcodeSectionDetails $object
+     * @param array<string, mixed>      $context
+     *
+     * @return CardBarcodeSectionDetailsType
+     */
+    public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
+    {
+        $data = [];
+
+        if (null !== $object->firstTopDetail) {
+            $data['firstTopDetail'] = $this->normalizer->normalize($object->firstTopDetail, $format, $context);
+        }
+
+        if (null !== $object->firstBottomDetail) {
+            $data['firstBottomDetail'] = $this->normalizer->normalize($object->firstBottomDetail, $format, $context);
+        }
+
+        if (null !== $object->secondTopDetail) {
+            $data['secondTopDetail'] = $this->normalizer->normalize($object->secondTopDetail, $format, $context);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
+    {
+        return $data instanceof CardBarcodeSectionDetails;
+    }
+
+    /** @return array<class-string, bool> */
+    public function getSupportedTypes(?string $format): array
+    {
+        return [CardBarcodeSectionDetails::class => true];
+    }
+}

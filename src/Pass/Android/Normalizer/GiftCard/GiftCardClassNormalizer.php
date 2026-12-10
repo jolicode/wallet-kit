@@ -174,6 +174,10 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['review'] = $this->normalizer->normalize($object->review, $format, $context);
         }
 
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

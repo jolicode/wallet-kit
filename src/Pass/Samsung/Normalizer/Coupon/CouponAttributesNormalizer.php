@@ -90,6 +90,54 @@ class CouponAttributesNormalizer implements NormalizerInterface, NormalizerAware
             $data['preventCaptureYn'] = $object->preventCapture ? 'Y' : 'N';
         }
 
+        if (null !== $object->subtitle) {
+            $data['subtitle'] = $object->subtitle;
+        }
+
+        if (null !== $object->orderId) {
+            $data['orderId'] = $object->orderId;
+        }
+
+        if (null !== $object->addressInputDeadline) {
+            $data['addressInputDeadline'] = $object->addressInputDeadline;
+        }
+
+        if (null !== $object->redeemDate) {
+            $data['redeemDate'] = $object->redeemDate;
+        }
+
+        if (null !== $object->redeem) {
+            $data['redeemYn'] = $object->redeem ? 'Y' : 'N';
+        }
+
+        if (null !== $object->extendedFields) {
+            $data['extendedFields'] = $object->extendedFields;
+        }
+
+        if (null !== $object->storeInfo) {
+            $data['storeInfo'] = $object->storeInfo;
+        }
+
+        if (null !== $object->providerName) {
+            $data['providerName'] = $object->providerName;
+        }
+
+        if (null !== $object->lastUpdatedAt) {
+            $data['lastUpdatedAt'] = $object->lastUpdatedAt;
+        }
+
+        if (null !== $object->userMessage) {
+            $data['userMessage'] = $object->userMessage;
+        }
+
+        if (null !== $object->sender) {
+            $data['sender'] = $object->sender;
+        }
+
+        if (null !== $object->redeemUrl) {
+            $data['redeemUrl'] = $object->redeemUrl;
+        }
+
         return $data;
     }
 

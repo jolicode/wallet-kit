@@ -103,6 +103,18 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
             $data['preventCaptureYn'] = $object->preventCapture ? 'Y' : 'N';
         }
 
+        if (null !== $object->authentication) {
+            $data['authentication'] = $object->authentication;
+        }
+
+        if (null !== $object->userVerificationValue) {
+            $data['userVerificationValue'] = $object->userVerificationValue;
+        }
+
+        if (null !== $object->transactions) {
+            $data['transactions'] = $object->transactions;
+        }
+
         return $data;
     }
 

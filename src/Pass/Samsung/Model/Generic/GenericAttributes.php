@@ -56,6 +56,20 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     preventCaptureYn?: string,
  *     noNetworkSupportYn?: string,
  *     privacyModeYn?: string,
+ *     extendedFields?: string,
+ *     text1?: string,
+ *     text2?: string,
+ *     text3?: string,
+ *     text4?: string,
+ *     text5?: string,
+ *     text6?: string,
+ *     text7?: string,
+ *     text8?: string,
+ *     text9?: string,
+ *     text10?: string,
+ *     text11?: string,
+ *     text12?: string,
+ *     image1?: string,
  * }
  */
 class GenericAttributes
@@ -90,6 +104,20 @@ class GenericAttributes
         public ?bool $preventCapture = null,
         public ?bool $noNetworkSupport = null,
         public ?bool $privacyMode = null,
+        public ?string $extendedFields = null,
+        public ?string $text1 = null,
+        public ?string $text2 = null,
+        public ?string $text3 = null,
+        public ?string $text4 = null,
+        public ?string $text5 = null,
+        public ?string $text6 = null,
+        public ?string $text7 = null,
+        public ?string $text8 = null,
+        public ?string $text9 = null,
+        public ?string $text10 = null,
+        public ?string $text11 = null,
+        public ?string $text12 = null,
+        public ?string $image1 = null,
     ) {
     }
 }

@@ -8,11 +8,12 @@ use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Symfony\Component\Serializer\SerializerInterface;
 
 final class ApplePassPackager
 {
-    private const RESERVED_FILENAMES = ['pass.json', 'manifest.json', 'signature'];
+    private const RESERVED_FILENAMES = ['pass.json', 'manifest.json', 'signature', 'personalization.json'];
 
     private readonly string $wwdrCertificatePath;
 
@@ -74,17 +75,24 @@ final class ApplePassPackager
     }
 
     /**
-     * @param Pass                                 $pass          The Apple pass model
-     * @param array<string, string>                $images        Filename => local file path.
-     *                                                            Remote URLs are intentionally NOT supported (SSRF safety).
-     * @param array<string, array<string, string>> $localizations Locale => [key => value] for .lproj/pass.strings
+     * @param Pass                                 $pass            The Apple pass model
+     * @param array<string, string>                $images          Filename => local file path.
+     *                                                              Remote URLs are intentionally NOT supported (SSRF safety).
+     * @param array<string, array<string, string>> $localizations   Locale => [key => value] for .lproj/pass.strings.
+     *                                                              Localized images go in $images as "{locale}.lproj/{image}.png".
+     * @param Personalization|null                 $personalization Writes personalization.json (reward enrollment). Requires
+     *                                                              an NFC payload on the pass and a "personalizationLogo.png" image.
      *
      * @return string Raw .pkpass binary (ZIP)
      */
-    public function package(Pass $pass, array $images, array $localizations = []): string
+    public function package(Pass $pass, array $images, array $localizations = [], ?Personalization $personalization = null): string
     {
         if (!\array_key_exists('icon.png', $images)) {
             throw new PackagingException('Apple requires at least "icon.png" in the pass bundle.');
+        }
+
+        if (null !== $personalization) {
+            $this->assertPersonalizable($pass, $personalization, $images);
         }
 
         // 1. Serialize pass to JSON
@@ -108,6 +116,10 @@ final class ApplePassPackager
             $files[$localizationFilename] = $stringsContent;
         }
 
+        if (null !== $personalization) {
+            $files['personalization.json'] = $this->serializer->serialize($personalization, 'json');
+        }
+
         // 4. Compute SHA1 hash of each file -> manifest.json
         $manifest = [];
         foreach ($files as $filename => $content) {
@@ -117,11 +129,29 @@ final class ApplePassPackager
         $files['manifest.json'] = $manifestJson;
 
         // 5. Sign manifest.json
-        $signature = $this->signManifest($manifestJson);
+        $signature = $this->signDetached($manifestJson);
         $files['signature'] = $signature;
 
         // 6. Create ZIP archive
         return $this->createZip($files);
+    }
+
+    /**
+     * @param array<string, string> $images
+     */
+    private function assertPersonalizable(Pass $pass, Personalization $personalization, array $images): void
+    {
+        if (null === $pass->nfc) {
+            throw new PackagingException('A personalizable pass requires an "nfc" payload.');
+        }
+
+        if (!\array_key_exists('personalizationLogo.png', $images)) {
+            throw new PackagingException('A personalizable pass requires a "personalizationLogo.png" image.');
+        }
+
+        if ([] === $personalization->requiredPersonalizationFields) {
+            throw new PackagingException('A personalizable pass requires at least one required personalization field.');
+        }
     }
 
     private function assertImageFilename(string $filename): void
@@ -165,7 +195,19 @@ final class ApplePassPackager
         ]);
     }
 
-    private function signManifest(string $manifestJson): string
+    /**
+     * Signs the personalization token Apple sends to the "personalize" web service
+     * endpoint; the DER signature is the response body Apple expects.
+     */
+    public function signPersonalizationToken(string $personalizationToken): string
+    {
+        return $this->signDetached($personalizationToken);
+    }
+
+    /**
+     * Detached PKCS#7 (DER) signature with the pass type certificate and the WWDR intermediate.
+     */
+    private function signDetached(string $data): string
     {
         // Load P12 certificate
         $p12Content = @file_get_contents($this->credentials->certificatePath);
@@ -191,7 +233,7 @@ final class ApplePassPackager
             throw new PackagingException('Unable to read the private key from the P12 file.');
         }
 
-        // Write manifest to temp file for openssl_pkcs7_sign
+        // Write the data to sign to a temp file for openssl_pkcs7_sign
         $manifestTmp = tempnam(sys_get_temp_dir(), 'wallet_kit_manifest_');
         $signatureTmp = tempnam(sys_get_temp_dir(), 'wallet_kit_signature_');
 
@@ -200,7 +242,7 @@ final class ApplePassPackager
         }
 
         try {
-            file_put_contents($manifestTmp, $manifestJson);
+            file_put_contents($manifestTmp, $data);
 
             $signed = openssl_pkcs7_sign(
                 $manifestTmp,
@@ -213,7 +255,7 @@ final class ApplePassPackager
             );
 
             if (!$signed) {
-                throw new PackagingException(\sprintf('Failed to sign manifest: %s', openssl_error_string() ?: 'unknown error'));
+                throw new PackagingException(\sprintf('Failed to sign pass data: %s', openssl_error_string() ?: 'unknown error'));
             }
 
             $signatureContent = file_get_contents($signatureTmp);

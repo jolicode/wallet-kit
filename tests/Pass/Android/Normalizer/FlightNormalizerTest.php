@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Pass\Android\Normalizer;
 
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
@@ -20,72 +21,33 @@ use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\SeatClassPolicyEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeRenderEncodingEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeSectionDetail;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardBarcodeSectionDetails;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowTemplateInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowThreeItems;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowTwoItems;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardTemplateOverride;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\DateFormatEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\DetailsItemInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\DetailsTemplateOverride;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\FieldReference;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\FieldSelector;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\FirstRowOption;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ListTemplateOverride;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\MessageTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\PredefinedItemEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TemplateItem;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingPolicyNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightHeaderNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FrequentFlyerInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\ReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\ExpiryNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\NotificationsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\UpcomingNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsBalanceNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppTargetNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\BarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\CallbackOptionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GoogleDateTimeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GroupingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageUriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LatLongPointNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LinksModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LocalizedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MessageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MoneyNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\PassConstraintsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\SecurityAnimationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TextModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TimeIntervalNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TranslatedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\UriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\ActivationStatusNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\PurchaseDetailsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketCostNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketLegNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
 use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
@@ -98,64 +60,7 @@ final class FlightNormalizerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->serializer = new Serializer([
-            new TranslatedStringNormalizer(),
-            new LocalizedStringNormalizer(),
-            new ImageUriNormalizer(),
-            new ImageNormalizer(),
-            new BarcodeNormalizer(),
-            new RotatingBarcodeNormalizer(),
-            new MoneyNormalizer(),
-            new GoogleDateTimeNormalizer(),
-            new TimeIntervalNormalizer(),
-            new MessageNormalizer(),
-            new LatLongPointNormalizer(),
-            new TextModuleDataNormalizer(),
-            new UriNormalizer(),
-            new LinksModuleDataNormalizer(),
-            new ImageModuleDataNormalizer(),
-            new GroupingInfoNormalizer(),
-            new PassConstraintsNormalizer(),
-            new CallbackOptionsNormalizer(),
-            new SecurityAnimationNormalizer(),
-            new AppTargetNormalizer(),
-            new AppLinkInfoNormalizer(),
-            new AppLinkDataNormalizer(),
-            new ExpiryNotificationNormalizer(),
-            new UpcomingNotificationNormalizer(),
-            new NotificationsNormalizer(),
-            new GenericClassNormalizer(),
-            new GenericObjectNormalizer(),
-            new LoyaltyPointsBalanceNormalizer(),
-            new LoyaltyPointsNormalizer(),
-            new LoyaltyClassNormalizer(),
-            new LoyaltyObjectNormalizer(),
-            new OfferClassNormalizer(),
-            new OfferObjectNormalizer(),
-            new GiftCardClassNormalizer(),
-            new GiftCardObjectNormalizer(),
-            new EventSeatNormalizer(),
-            new EventReservationInfoNormalizer(),
-            new EventTicketClassNormalizer(),
-            new EventTicketObjectNormalizer(),
-            new AirportInfoNormalizer(),
-            new FlightCarrierNormalizer(),
-            new FlightHeaderNormalizer(),
-            new FrequentFlyerInfoNormalizer(),
-            new ReservationInfoNormalizer(),
-            new BoardingAndSeatingInfoNormalizer(),
-            new BoardingAndSeatingPolicyNormalizer(),
-            new FlightClassNormalizer(),
-            new FlightObjectNormalizer(),
-            new TicketSeatNormalizer(),
-            new TicketLegNormalizer(),
-            new TicketRestrictionsNormalizer(),
-            new TicketCostNormalizer(),
-            new PurchaseDetailsNormalizer(),
-            new ActivationStatusNormalizer(),
-            new TransitClassNormalizer(),
-            new TransitObjectNormalizer(),
-        ]);
+        $this->serializer = WalletSerializerFactory::create();
     }
 
     public function testFlightPass(): void
@@ -259,5 +164,87 @@ final class FlightNormalizerTest extends TestCase
         self::assertSame('FB123456', $objectData['reservationInfo']['frequentFlyerInfo']['frequentFlyerNumber']);
         self::assertSame('14A', $objectData['boardingAndSeatingInfo']['seatNumber']);
         self::assertSame('FRONT', $objectData['boardingAndSeatingInfo']['boardingDoor']);
+    }
+
+    public function testFlightClassTemplateInfoAndNewFields(): void
+    {
+        $field = static fn (string $path, ?DateFormatEnum $format = null): FieldSelector => new FieldSelector([new FieldReference($path, $format)]);
+
+        $class = new FlightClass(
+            id: 'flight-class-tpl',
+            issuerName: 'Air France',
+            reviewStatus: ReviewStatusEnum::APPROVED,
+            origin: new AirportInfo(airportIataCode: 'CDG'),
+            destination: new AirportInfo(airportIataCode: 'JFK'),
+            flightHeader: new FlightHeader(
+                carrier: new FlightCarrier(carrierIataCode: 'AF', carrierIcaoCode: 'AFR'),
+                flightNumber: '123',
+            ),
+            homepageUri: new Uri('https://example.com'),
+            boardingAndSeatingPolicy: new BoardingAndSeatingPolicy(BoardingPolicyEnum::GROUP_BASED, SeatClassPolicyEnum::CLASS_BASED),
+            classTemplateInfo: new ClassTemplateInfo(
+                cardBarcodeSectionDetails: new CardBarcodeSectionDetails(
+                    firstTopDetail: new BarcodeSectionDetail($field('object.boardingAndSeatingInfo.seatNumber')),
+                    firstBottomDetail: new BarcodeSectionDetail($field('object.reservationInfo.confirmationCode')),
+                    secondTopDetail: new BarcodeSectionDetail($field('object.boardingAndSeatingInfo.boardingGroup')),
+                ),
+                cardTemplateOverride: new CardTemplateOverride([
+                    new CardRowTemplateInfo(twoItems: new CardRowTwoItems(
+                        new TemplateItem(predefinedItem: PredefinedItemEnum::FLIGHT_NUMBER_AND_OPERATING_FLIGHT_NUMBER),
+                        new TemplateItem($field('class.localBoardingDateTime', DateFormatEnum::TIME_ONLY)),
+                    )),
+                    new CardRowTemplateInfo(threeItems: new CardRowThreeItems(
+                        new TemplateItem($field('object.boardingAndSeatingInfo.seatClass')),
+                        new TemplateItem($field('class.origin.terminal'), $field('class.origin.gate')),
+                        new TemplateItem($field('object.boardingAndSeatingInfo.boardingGroup')),
+                    )),
+                ]),
+                detailsTemplateOverride: new DetailsTemplateOverride([
+                    new DetailsItemInfo(new TemplateItem(predefinedItem: PredefinedItemEnum::FREQUENT_FLYER_PROGRAM_NAME_AND_NUMBER)),
+                ]),
+                listTemplateOverride: new ListTemplateOverride(
+                    firstRowOption: new FirstRowOption(fieldOption: $field('class.flightHeader.flightNumber')),
+                    secondRowOption: $field('class.localScheduledDepartureDateTime', DateFormatEnum::DATE_TIME_YEAR),
+                ),
+            ),
+        );
+
+        $data = $this->serializer->normalize($class);
+
+        self::assertSame('AFR', $data['flightHeader']['carrier']['carrierIcaoCode']);
+        self::assertSame(['uri' => 'https://example.com'], $data['homepageUri']);
+        self::assertSame(['boardingPolicy' => 'GROUP_BASED', 'seatClassPolicy' => 'CLASS_BASED'], $data['boardingAndSeatingPolicy']);
+        self::assertSame([
+            'cardBarcodeSectionDetails' => [
+                'firstTopDetail' => ['fieldSelector' => ['fields' => [['fieldPath' => 'object.boardingAndSeatingInfo.seatNumber']]]],
+                'firstBottomDetail' => ['fieldSelector' => ['fields' => [['fieldPath' => 'object.reservationInfo.confirmationCode']]]],
+                'secondTopDetail' => ['fieldSelector' => ['fields' => [['fieldPath' => 'object.boardingAndSeatingInfo.boardingGroup']]]],
+            ],
+            'cardTemplateOverride' => [
+                'cardRowTemplateInfos' => [
+                    ['twoItems' => [
+                        'startItem' => ['predefinedItem' => 'FLIGHT_NUMBER_AND_OPERATING_FLIGHT_NUMBER'],
+                        'endItem' => ['firstValue' => ['fields' => [['fieldPath' => 'class.localBoardingDateTime', 'dateFormat' => 'TIME_ONLY']]]],
+                    ]],
+                    ['threeItems' => [
+                        'startItem' => ['firstValue' => ['fields' => [['fieldPath' => 'object.boardingAndSeatingInfo.seatClass']]]],
+                        'middleItem' => [
+                            'firstValue' => ['fields' => [['fieldPath' => 'class.origin.terminal']]],
+                            'secondValue' => ['fields' => [['fieldPath' => 'class.origin.gate']]],
+                        ],
+                        'endItem' => ['firstValue' => ['fields' => [['fieldPath' => 'object.boardingAndSeatingInfo.boardingGroup']]]],
+                    ]],
+                ],
+            ],
+            'detailsTemplateOverride' => [
+                'detailsItemInfos' => [
+                    ['item' => ['predefinedItem' => 'FREQUENT_FLYER_PROGRAM_NAME_AND_NUMBER']],
+                ],
+            ],
+            'listTemplateOverride' => [
+                'firstRowOption' => ['fieldOption' => ['fields' => [['fieldPath' => 'class.flightHeader.flightNumber']]]],
+                'secondRowOption' => ['fields' => [['fieldPath' => 'class.localScheduledDepartureDateTime', 'dateFormat' => 'DATE_TIME_YEAR']]],
+            ],
+        ], $data['classTemplateInfo']);
     }
 }

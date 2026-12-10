@@ -48,6 +48,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     summaryUrl?: string,
  *     locations?: string,
  *     preventCaptureYn?: string,
+ *     authentication?: string,
+ *     userVerificationValue?: string,
+ *     transactions?: string,
  * }
  */
 class PayAsYouGoAttributes
@@ -78,6 +81,9 @@ class PayAsYouGoAttributes
         public ?string $summaryUrl = null,
         public ?array $locations = null,
         public ?bool $preventCapture = null,
+        public ?string $authentication = null,
+        public ?string $userVerificationValue = null,
+        public ?string $transactions = null,
     ) {
     }
 }

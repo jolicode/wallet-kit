@@ -6,7 +6,11 @@
 
 - [Authentication](#authentication)
 - [CRUD operations](#crud-operations)
+- [Samsung Server APIs (card lifecycle)](#samsung-server-apis-card-lifecycle)
+- [Notifications](#notifications)
+- [Service availability](#service-availability)
 - [Card state management](#card-state-management)
+- [Card types](#card-types)
 - [Credentials reference](#credentials-reference)
 - [Full example](#full-example)
 - [Without the bundle](#without-the-bundle)
@@ -63,11 +67,31 @@ $response = $client->updateCard($card, 'card-id-123');
 
 Samsung implicitly pushes updated data to the user's device when you call `updateCard()`.
 
+### Read templates
+
+```php
+$response = $client->getCardTemplate('card-id-123'); // data carries the "template" object
+
+$response = $client->listCardTemplates();                       // full list, no paging metadata
+$response = $client->listCardTemplates(offset: 0, limit: 50);   // limit must be within 1–100
+```
+
+### Server-initiated provisioning
+
+Add a card to a user's wallet from your server, then push new data to wallet cards already added (matched by `data[].refId`; requires administrator permission on the partner account):
+
+```php
+$response = $client->addCardForUser('card-id-123', $cardData, $account); // $account is optional
+$response = $client->updateCardForUser('card-id-123', [
+    'type' => 'loyalty',
+    'subType' => 'others',
+    'data' => [/* normalized CardData entries */],
+]);
+```
+
 ### Card state
 
-Card state transitions are driven through card data updates (the normalized
-`Card` includes the state) — send them via `createCard()` / `updateCard()`.
-Consumer state changes then propagate by pushing new card data to devices:
+Card state transitions are driven through card data: set [`CardData::$state`](../src/Pass/Samsung/Model/CardData.php) ([`CardStateEnum`](../src/Pass/Samsung/Model/Shared/CardStateEnum.php): `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED`, `CANCELED`, `PENDING`, `SUSPENDED`, `MIGRATED`) and tell Samsung the card changed with [`updateNotification()` / `cancelNotification()`](#samsung-server-apis-card-lifecycle).
 
 ### Push card update
 
@@ -75,7 +99,7 @@ Consumer state changes then propagate by pushing new card data to devices:
 $response = $client->pushCardUpdate('card-id-123', 'event-1', 'CARD_UPDATED');
 ```
 
-Use `pushCardUpdate()` to explicitly re-push a card to the user's device without changing any data. This is useful when you need to trigger a refresh on the device after an external change.
+`pushCardUpdate()` (`POST /wltex/cards/{cardId}?eventId=…&type=…`) is kept for backward compatibility, but this route is not listed in the current Samsung Wallet docs: prefer the documented `updateNotification()` / `cancelNotification()` below.
 
 ### Response handling
 
@@ -91,14 +115,140 @@ A `429` status code throws a [`RateLimitException`](../src/Exception/Api/RateLim
 
 ---
 
+## Samsung Server APIs (card lifecycle)
+
+The `/wltex` APIs (update/cancel notifications, send notification…) are routed through a [`SamsungServerEndpoint`](../src/Api/Samsung/SamsungServerEndpoint.php), built from what Samsung sent to your **Send Card State** endpoint (see [bundle.md](bundle.md#samsung-partner-endpoints)):
+
+```php
+use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
+
+// Public domain: https://tsapi-card.walletsvc.samsung.com/{cc2}/wltex/…
+// cc2 is the country code from the Send Card State query
+$endpoint = SamsungServerEndpoint::publicDomain('FR');
+
+// Private domain: the "callback" URL of the Send Card State (ADDED) payload
+// (recommended when you allow-list static IPs)
+$endpoint = SamsungServerEndpoint::callback('https://callback.example.samsung.com/some/path');
+```
+
+### Update and cancel notifications
+
+`updateNotification()` tells Samsung that card instances changed: Samsung then calls your **Get Card Data** endpoint. `cancelNotification()` expires the matching card instances (`eventId` for `ticket`, `vehicleNumber` for `boardingpass`); `state` defaults to `CANCELED`. Both are rate limited (HTTP 429 → `RateLimitException`).
+
+```php
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+
+$client->updateNotification($endpoint, 'card-id-123', CardTypeEnum::LOYALTY, [
+    ['refId' => 'member-42', 'state' => CardStateEnum::UPDATED],
+    ['refId' => 'member-43', 'state' => CardStateEnum::EXPIRED, 'fields' => 'balance'],
+]);
+
+$client->cancelNotification($endpoint, 'card-id-123', CardTypeEnum::TICKET, [
+    ['eventId' => 'concert-2026-07-12'],
+]);
+```
+
+---
+
+## Notifications
+
+Notification templates are managed on the card template, then sent to card instances through the Server APIs:
+
+```php
+// Templates (Partner API)
+$client->createNotificationTemplate('card-id-123', [/* type, messageType, messageDetails[], forceSaveYn */]);
+$client->getNotificationTemplates('card-id-123');
+
+// Send to specific card instances; $variables fill the {{ }} template variables
+$client->sendNotification($endpoint, 'card-id-123', 'template-id', refIds: ['member-42'], variables: ['points' => 1250]);
+
+// Targeted job (documented without cc2: use SamsungServerEndpoint::publicDomain(null))
+$job = $client->createTargetedNotificationJob(
+    SamsungServerEndpoint::publicDomain(null),
+    'card-id-123',
+    'template-id',
+    filter: ['eventId' => 'concert-2026-07-12'],
+);
+$client->getTargetedNotificationJob(SamsungServerEndpoint::publicDomain(null), 'card-id-123', 'template-id', $jobId);
+
+// Statistics: start/end in epoch milliseconds, metric "impression" or "click"
+$client->getNotificationStatistics('card-id-123', $startMs, $endMs, 'impression', notificationId: null);
+```
+
+---
+
+## Service availability
+
+Checks whether Samsung Wallet is available on a device model (unauthenticated: only the `partnerCode` header is sent). Response data: `resultCode`, `resultMessage`, `available`, `supportKR`.
+
+```php
+$response = $client->checkServiceAvailability('SM-S928B'); // serviceType defaults to "WALLET"
+```
+
+---
+
 ## Card state management
 
-Samsung cards have a lifecycle driven by card data. Use `updateCard()` for data/state changes (Samsung delivers updates to devices implicitly) and `pushCardUpdate()` to force an immediate refresh.
+Samsung cards have a lifecycle driven by card data. Use `updateCard()` for template changes, set the instance state on `CardData::$state`, and notify Samsung through the Server APIs so devices fetch the new data.
 
 | Scenario | Method | Push behavior |
 |----------|--------|---------------|
-| Change card data/state (title, barcode, ...) | `updateCard()` | Implicit push |
-| Force refresh on device | `pushCardUpdate(cardId, eventId, type)` | Explicit pull notification |
+| Change the card template (title, design, ...) | `updateCard()` | Implicit push |
+| Push new data to added cards | `updateCardForUser(cardId, cardData)` | Explicit push |
+| Card instances changed (data or state) | `updateNotification(endpoint, cardId, type, data)` | Samsung calls Get Card Data |
+| Expire / cancel card instances | `cancelNotification(endpoint, cardId, type, data)` | Explicit |
+| Force refresh (legacy, undocumented route) | `pushCardUpdate(cardId, eventId, type)` | Explicit pull notification |
+
+---
+
+## Card types
+
+[`CardTypeEnum`](../src/Pass/Samsung/Model/Shared/CardTypeEnum.php) covers every Samsung card type; each has its attributes model under [`src/Pass/Samsung/Model/`](../src/Pass/Samsung/Model/):
+
+| Type | Value | Attributes |
+|------|-------|------------|
+| Boarding pass | `boardingpass` | `BoardingPassAttributes` |
+| Ticket | `ticket` | `EventTicketAttributes` |
+| Coupon | `coupon` | `CouponAttributes` |
+| Gift card | `giftcard` | `GiftCardAttributes` |
+| Loyalty | `loyalty` | `LoyaltyAttributes` |
+| ID card | `idcard` | `DigitalIdAttributes` |
+| Pay as you go | `payasyougo` | `PayAsYouGoAttributes` |
+| Generic | `generic` | `GenericAttributes` |
+| Digital key | `digitalkey` | [`DigitalKeyAttributes`](../src/Pass/Samsung/Model/DigitalKey/DigitalKeyAttributes.php) |
+| Reservation | `reservation` | [`ReservationAttributes`](../src/Pass/Samsung/Model/Reservation/ReservationAttributes.php) |
+| Transit card | `transitcard` | [`TransitCardAttributes`](../src/Pass/Samsung/Model/TransitCard/TransitCardAttributes.php) |
+| Clip | `clip` | [`ClipAttributes`](../src/Pass/Samsung/Model/Clip/ClipAttributes.php) |
+
+[`CardSubTypeEnum`](../src/Pass/Samsung/Model/Shared/CardSubTypeEnum.php) adds `doors`, `hotels`, `cars`, `rentalcars`, `restaurants`, `accommodations`, `etickets`, `taxis`, `activities`, `businesstrips` and `trips` (valid combinations per type are listed in the [Samsung card specifications](https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html)). The new types are not exposed by `WalletPass`: build the `Card` directly.
+
+```php
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
+use Jolicode\WalletKit\Pass\Samsung\Model\DigitalKey\DigitalKeyAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+
+$now = (int) (microtime(true) * 1000);
+
+$card = new Card(CardTypeEnum::DIGITAL_KEY, CardSubTypeEnum::HOTELS, [
+    new CardData(
+        refId: 'room-1204-guest-42',
+        createdAt: $now,
+        updatedAt: $now,
+        language: 'en',
+        attributes: new DigitalKeyAttributes(
+            title: 'Room 1204',
+            issueDate: $now,
+            providerName: 'Example Hotel',
+            csInfo: '{"call":"+33 1 23 45 67 89"}',
+        ),
+        state: CardStateEnum::ACTIVE,
+    ),
+]);
+```
 
 ---
 

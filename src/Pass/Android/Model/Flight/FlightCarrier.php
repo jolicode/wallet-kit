@@ -11,7 +11,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
  * @phpstan-import-type LocalizedStringType from LocalizedString
  * @phpstan-import-type ImageType from Image
  *
- * @phpstan-type FlightCarrierType array{carrierIataCode?: string, airlineName?: LocalizedStringType, airlineLogo?: ImageType, airlineAllianceLogo?: ImageType, wideAirlineLogo?: ImageType}
+ * @phpstan-type FlightCarrierType array{carrierIataCode?: string, airlineName?: LocalizedStringType, airlineLogo?: ImageType, airlineAllianceLogo?: ImageType, wideAirlineLogo?: ImageType, carrierIcaoCode?: string}
  */
 class FlightCarrier
 {
@@ -21,6 +21,7 @@ class FlightCarrier
         public ?Image $airlineLogo = null,
         public ?Image $airlineAllianceLogo = null,
         public ?Image $wideAirlineLogo = null,
+        public ?string $carrierIcaoCode = null,
     ) {
     }
 }

@@ -76,6 +76,115 @@ $response = $client->updateObject($pair);
 $response = $client->patchObject($pair);
 ```
 
+### Sparse updates
+
+`patchClass()` / `patchObject()` send the whole normalized model. To touch only a few properties and leave everything else on Google's side untouched, send an already normalized array with `patchClassFields()` / `patchObjectFields()`:
+
+```php
+$response = $client->patchObjectFields(GoogleVerticalEnum::LOYALTY, '3388000000012345.member_42', [
+    'loyaltyPoints' => ['balance' => ['int' => 1250]],
+]);
+
+$response = $client->patchClassFields(GoogleVerticalEnum::LOYALTY, '3388000000012345.gold', [
+    'hexBackgroundColor' => '#1a237e',
+]);
+```
+
+### Messages
+
+Add a message to a single object (its holder is notified) or to a class (every holder of an object of that class is notified). Pass a [`Message`](../src/Pass/Android/Model/Shared/Message.php) model or an already normalized array:
+
+```php
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MessageTypeEnum;
+
+$message = new Message(
+    header: 'Gate change',
+    body: 'Your gate is now B12.',
+    id: 'gate-change-1',
+    messageType: MessageTypeEnum::TEXT_AND_NOTIFY,
+);
+
+$client->addObjectMessage(GoogleVerticalEnum::FLIGHT, '3388000000012345.boarding_001', $message);
+$client->addClassMessage(GoogleVerticalEnum::FLIGHT, '3388000000012345.af123_2026_05_01', $message);
+```
+
+### Listing classes and objects
+
+Both list methods are paginated: pass the `nextPageToken` of the previous page as `$token`, and optionally `$maxResults`. The response data is `{resources: [...], pagination: {nextPageToken, resultsPerPage}}`.
+
+```php
+$token = null;
+
+do {
+    $response = $client->listObjects(GoogleVerticalEnum::GENERIC, '3388000000012345.my_class', $token, maxResults: 100);
+    $data = $response->getData();
+
+    foreach ($data['resources'] ?? [] as $object) {
+        // ...
+    }
+
+    $token = $data['pagination']['nextPageToken'] ?? null;
+} while (null !== $token);
+
+$response = $client->listClasses(GoogleVerticalEnum::GENERIC, issuerId: '3388000000012345');
+```
+
+### Linked offers
+
+Link or unlink offer objects to a loyalty or event ticket object (any other vertical throws `\InvalidArgumentException`):
+
+```php
+$client->modifyLinkedOfferObjects(
+    GoogleVerticalEnum::LOYALTY,
+    '3388000000012345.member_42',
+    addOfferObjectIds: ['3388000000012345.offer_summer'],
+    removeOfferObjectIds: ['3388000000012345.offer_spring'],
+);
+```
+
+### JWT insertion
+
+`insertJwt()` inserts every class and object of a signed "savetowallet" JWT in one call (response data: `{resources: {...}, saveUri: "https://pay.google.com/gp/v/save/..."}`); `validateJwt()` checks it without inserting anything. Sign the JWT with [`GoogleSaveLinkGenerator`](#save-links):
+
+```php
+$jwt = $generator->generateJwt($pair);
+
+if ($client->validateJwt($jwt)->isSuccessful()) {
+    $saveUri = $client->insertJwt($jwt)->getData()['saveUri'] ?? null;
+}
+```
+
+### Issuers, Smart Tap and permissions
+
+These endpoints take and return plain arrays (Google REST resources), no models:
+
+```php
+$client->listIssuers();                       // issuers the service account can access
+$client->getIssuer('3388000000012345');
+$client->insertIssuer(['name' => 'Example Gym', 'contactInfo' => ['email' => 'wallet@example.com']]);
+$client->updateIssuer('3388000000012345', $issuer); // full replace (PUT)
+$client->patchIssuer('3388000000012345', ['homepageUrl' => 'https://example.com']);
+
+$client->insertSmartTap(['id' => '...', 'merchantId' => '...', 'infos' => [/* ... */]]);
+
+$client->getPermissions('3388000000012345');
+// Replaces the complete permission list
+$client->updatePermissions('3388000000012345', [
+    ['emailAddress' => 'ops@example.com', 'role' => 'WRITER'],
+]);
+```
+
+### Private pass update notice
+
+Notify Google that a private pass has a pending update, so holding devices prompt the user:
+
+```php
+$client->setPassUpdateNotice($externalPassId, $updateUri, $updatedPassJwtSignature);
+```
+
+> Media upload is not wrapped: the Google Wallet discovery document (rev 20261209) exposes no media endpoint.
+
 ### Response handling
 
 Every method returns a [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse.php):
@@ -103,9 +212,28 @@ $url = $generator->generateSaveLink($pair);
 // https://pay.google.com/gp/v/save/{jwt}
 ```
 
-This is useful for distributing passes via email, QR codes, or web buttons without first creating the class/object through the REST API. The JWT is signed with the service-account private key using RS256.
+This is useful for distributing passes via email, QR codes, or web buttons without first creating the class/object through the REST API. The JWT is signed with the service-account private key using RS256 and expires after one hour.
 
 Requires the `openssl` PHP extension.
+
+### Raw JWTs and multi-object links
+
+`generateJwt($pair)` returns the signed JWT on its own (the save link is `https://pay.google.com/gp/v/save/` + this JWT), e.g. to send it through `GoogleWalletClient::insertJwt()`.
+
+`signJwt($payload, $origins)` signs any "savetowallet" payload — several objects in one link, or objects referencing classes already inserted through the REST API. `$origins` lists the domains allowed to render the JavaScript save button:
+
+```php
+$jwt = $generator->signJwt([
+    'eventTicketObjects' => [
+        $normalizer->normalize($firstTicket),
+        $normalizer->normalize($secondTicket),
+    ],
+], origins: ['https://tickets.example.com']);
+
+$url = 'https://pay.google.com/gp/v/save/' . $jwt;
+```
+
+Payload keys follow the Google naming: `{vertical}Classes` / `{vertical}Objects` (`genericObjects`, `loyaltyClasses`, `flightObjects`…).
 
 ---
 
@@ -120,6 +248,49 @@ A convenience method on `GoogleWalletClient` that handles the typical "ensure cl
 ```php
 $client->createOrUpdatePass($pair); // void — throws on failure
 ```
+
+---
+
+## Model coverage
+
+Besides the base fields, the Google models cover:
+
+| Model | Fields |
+|-------|--------|
+| Every `*Class` | `classTemplateInfo` ([`ClassTemplateInfo`](../src/Pass/Android/Model/Shared/ClassTemplateInfo.php)): card rows, details and list layout |
+| [`LoyaltyClass`](../src/Pass/Android/Model/Loyalty/LoyaltyClass.php) | `rewardsTier` / `rewardsTierLabel`, `secondaryRewardsTier` / `secondaryRewardsTierLabel` (+ `localized*` variants), `accountIdLabel` / `accountNameLabel`, `discoverableProgram` |
+| [`EventTicketClass`](../src/Pass/Android/Model/EventTicket/EventTicketClass.php) | `seatLabel`, `rowLabel`, `sectionLabel`, `gateLabel` |
+| [`TransitClass`](../src/Pass/Android/Model/Transit/TransitClass.php) | `custom*Label` (`customSeatLabel`, `customPlatformLabel`, `customZoneLabel`…), `watermark`, `activationOptions` ([`ActivationOptions`](../src/Pass/Android/Model/Transit/ActivationOptions.php)) |
+| [`TransitObject`](../src/Pass/Android/Model/Transit/TransitObject.php) | `deviceContext` ([`DeviceContext`](../src/Pass/Android/Model/Transit/DeviceContext.php)) |
+| [`FlightCarrier`](../src/Pass/Android/Model/Flight/FlightCarrier.php) | `carrierIcaoCode` |
+| [`FlightClass`](../src/Pass/Android/Model/Flight/FlightClass.php) | `homepageUri` |
+
+A class template shows object fields in the card rows by field path:
+
+```php
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowTemplateInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowTwoItems;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardTemplateOverride;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\FieldReference;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\FieldSelector;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TemplateItem;
+
+$templateInfo = new ClassTemplateInfo(
+    cardTemplateOverride: new CardTemplateOverride(cardRowTemplateInfos: [
+        new CardRowTemplateInfo(twoItems: new CardRowTwoItems(
+            startItem: new TemplateItem(firstValue: new FieldSelector([
+                new FieldReference("object.textModulesData['points']"),
+            ])),
+            endItem: new TemplateItem(firstValue: new FieldSelector([
+                new FieldReference("object.textModulesData['tier']"),
+            ])),
+        )),
+    ]),
+);
+```
+
+With the builder, use `withGoogleClassTemplateInfo($templateInfo)` (see [builder-examples.md](builder-examples.md#google-specific-options)).
 
 ---
 

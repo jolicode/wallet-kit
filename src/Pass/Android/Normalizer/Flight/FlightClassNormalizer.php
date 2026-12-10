@@ -165,6 +165,14 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
             $data['review'] = $this->normalizer->normalize($object->review, $format, $context);
         }
 
+        if (null !== $object->homepageUri) {
+            $data['homepageUri'] = $this->normalizer->normalize($object->homepageUri, $format, $context);
+        }
+
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

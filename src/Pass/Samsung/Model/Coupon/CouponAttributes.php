@@ -46,6 +46,18 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     displayRedeemButtonYn?: string,
  *     notificationYn?: string,
  *     preventCaptureYn?: string,
+ *     subtitle?: string,
+ *     orderId?: string,
+ *     addressInputDeadline?: string,
+ *     redeemDate?: int,
+ *     redeemYn?: string,
+ *     extendedFields?: string,
+ *     storeInfo?: string,
+ *     providerName?: string,
+ *     lastUpdatedAt?: int,
+ *     userMessage?: string,
+ *     sender?: string,
+ *     redeemUrl?: string,
  * }
  */
 class CouponAttributes
@@ -71,6 +83,18 @@ class CouponAttributes
         public ?bool $displayRedeemButton = null,
         public ?bool $notification = null,
         public ?bool $preventCapture = null,
+        public ?string $subtitle = null,
+        public ?string $orderId = null,
+        public ?string $addressInputDeadline = null,
+        public ?int $redeemDate = null,
+        public ?bool $redeem = null,
+        public ?string $extendedFields = null,
+        public ?string $storeInfo = null,
+        public ?string $providerName = null,
+        public ?int $lastUpdatedAt = null,
+        public ?string $userMessage = null,
+        public ?string $sender = null,
+        public ?string $redeemUrl = null,
     ) {
     }
 }

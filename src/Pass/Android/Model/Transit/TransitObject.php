@@ -49,8 +49,9 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type SaveRestrictionsType from SaveRestrictions
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
+ * @phpstan-import-type DeviceContextType from DeviceContext
  *
- * @phpstan-type TransitObjectType array{id: string, classId: string, state: State, tripType: TripType, ticketNumber?: string, passengerType?: PassengerType, passengerNames?: string, tripId?: string, ticketStatus?: TicketStatus, customTicketStatus?: LocalizedStringType, concessionCategory?: ConcessionCategory, customConcessionCategory?: LocalizedStringType, ticketRestrictions?: TicketRestrictionsType, purchaseDetails?: PurchaseDetailsType, ticketLeg?: TicketLegType, ticketLegs?: list<TicketLegType>, hexBackgroundColor?: string, barcode?: GoogleBarcodeType, messages?: list<GoogleMessageType>, validTimeInterval?: TimeIntervalType, smartTapRedemptionValue?: string, disableExpirationNotification?: bool, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, activationStatus?: ActivationStatusType, rotatingBarcode?: RotatingBarcodeType, heroImage?: ImageType, groupingInfo?: GroupingInfoType, passConstraints?: PassConstraintsType, linkedObjectIds?: list<string>, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, saveRestrictions?: SaveRestrictionsType, notifyPreference?: NotifyPreference}
+ * @phpstan-type TransitObjectType array{id: string, classId: string, state: State, tripType: TripType, ticketNumber?: string, passengerType?: PassengerType, passengerNames?: string, tripId?: string, ticketStatus?: TicketStatus, customTicketStatus?: LocalizedStringType, concessionCategory?: ConcessionCategory, customConcessionCategory?: LocalizedStringType, ticketRestrictions?: TicketRestrictionsType, purchaseDetails?: PurchaseDetailsType, ticketLeg?: TicketLegType, ticketLegs?: list<TicketLegType>, hexBackgroundColor?: string, barcode?: GoogleBarcodeType, messages?: list<GoogleMessageType>, validTimeInterval?: TimeIntervalType, smartTapRedemptionValue?: string, disableExpirationNotification?: bool, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, activationStatus?: ActivationStatusType, rotatingBarcode?: RotatingBarcodeType, heroImage?: ImageType, groupingInfo?: GroupingInfoType, passConstraints?: PassConstraintsType, linkedObjectIds?: list<string>, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, saveRestrictions?: SaveRestrictionsType, notifyPreference?: NotifyPreference, deviceContext?: DeviceContextType}
  */
 class TransitObject
 {
@@ -100,6 +101,7 @@ class TransitObject
         public ?array $valueAddedModuleData = null,
         public ?SaveRestrictions $saveRestrictions = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
+        public ?DeviceContext $deviceContext = null,
     ) {
     }
 }

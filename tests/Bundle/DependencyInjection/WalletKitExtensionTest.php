@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Bundle\DependencyInjection;
 
+use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
+use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Bundle\Controller\Apple\AppleWebServiceController;
+use Jolicode\WalletKit\Bundle\Controller\Google\GoogleCallbackController;
+use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
 use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -225,5 +230,63 @@ final class WalletKitExtensionTest extends TestCase
         ]);
 
         self::assertNull($container->getParameter('wallet_kit.google.secret_token'));
+    }
+
+    public function testIssuanceHelperIsAlwaysRegisteredWithOptionalGoogleGenerator(): void
+    {
+        $container = $this->createProcessedContainer();
+
+        self::assertTrue($container->hasDefinition('wallet_kit.issuance_helper'));
+        self::assertSame('wallet_kit.issuance_helper', (string) $container->getAlias(IssuanceHelper::class));
+
+        $generatorArgument = $container->getDefinition('wallet_kit.issuance_helper')->getArgument(0);
+        self::assertInstanceOf(Reference::class, $generatorArgument);
+        self::assertSame(GoogleSaveLinkGenerator::class, (string) $generatorArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $generatorArgument->getInvalidBehavior());
+    }
+
+    public function testControllersAreReachableByTheClassNameUsedInRoutes(): void
+    {
+        $container = $this->createProcessedContainer([
+            'apple' => ['certificatePath' => '/certs/pass.p12', 'certificatePassword' => ''],
+            'google' => ['serviceAccountJsonPath' => '/sa.json'],
+            'samsung' => ['partnerId' => 'partner-1', 'privateKeyPath' => '/key.pem', 'certificateId' => 'YMtt'],
+        ]);
+
+        foreach ([
+            AppleWebServiceController::class => 'wallet_kit.controller.apple_web_service',
+            GoogleCallbackController::class => 'wallet_kit.controller.google_callback',
+            SamsungCallbackController::class => 'wallet_kit.controller.samsung_callback',
+        ] as $class => $serviceId) {
+            $alias = $container->getAlias($class);
+            self::assertSame($serviceId, (string) $alias);
+            self::assertTrue($alias->isPublic(), $class);
+        }
+    }
+
+    public function testApplePassTypesGetOneSigningPackagerEach(): void
+    {
+        $container = $this->createProcessedContainer([
+            'apple' => [
+                'certificatePath' => '/certs/event.p12',
+                'certificatePassword' => 'secret',
+                'passTypeIdentifier' => 'pass.com.example.event',
+                'passTypes' => [
+                    'pass.com.example.loyalty-card' => ['certificatePath' => '/certs/loyalty.p12', 'certificatePassword' => ''],
+                ],
+            ],
+        ]);
+
+        $credentials = $container->getDefinition('wallet_kit.credentials.apple.pass.com.example.loyalty-card');
+        self::assertSame('/certs/loyalty.p12', $credentials->getArgument(0));
+        self::assertSame('pass.com.example.loyalty-card', $credentials->getArgument(7));
+
+        $registry = $container->getDefinition('wallet_kit.apple.packager_registry');
+        $packagers = $registry->getArgument(0);
+        self::assertSame(['pass.com.example.loyalty-card'], array_keys($packagers));
+        self::assertSame('wallet_kit.apple.packager.pass.com.example.loyalty-card', (string) $packagers['pass.com.example.loyalty-card']);
+        self::assertSame('wallet_kit.apple.packager', (string) $registry->getArgument(1));
+
+        self::assertSame('wallet_kit.apple.packager_registry', (string) $container->getDefinition('wallet_kit.controller.apple_web_service')->getArgument(2));
     }
 }

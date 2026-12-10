@@ -151,6 +151,94 @@ class TransitClassNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['review'] = $this->normalizer->normalize($object->review, $format, $context);
         }
 
+        if (null !== $object->customCarriageLabel) {
+            $data['customCarriageLabel'] = $this->normalizer->normalize($object->customCarriageLabel, $format, $context);
+        }
+
+        if (null !== $object->customCoachLabel) {
+            $data['customCoachLabel'] = $this->normalizer->normalize($object->customCoachLabel, $format, $context);
+        }
+
+        if (null !== $object->customConcessionCategoryLabel) {
+            $data['customConcessionCategoryLabel'] = $this->normalizer->normalize($object->customConcessionCategoryLabel, $format, $context);
+        }
+
+        if (null !== $object->customConfirmationCodeLabel) {
+            $data['customConfirmationCodeLabel'] = $this->normalizer->normalize($object->customConfirmationCodeLabel, $format, $context);
+        }
+
+        if (null !== $object->customDiscountMessageLabel) {
+            $data['customDiscountMessageLabel'] = $this->normalizer->normalize($object->customDiscountMessageLabel, $format, $context);
+        }
+
+        if (null !== $object->customFareClassLabel) {
+            $data['customFareClassLabel'] = $this->normalizer->normalize($object->customFareClassLabel, $format, $context);
+        }
+
+        if (null !== $object->customFareNameLabel) {
+            $data['customFareNameLabel'] = $this->normalizer->normalize($object->customFareNameLabel, $format, $context);
+        }
+
+        if (null !== $object->customOtherRestrictionsLabel) {
+            $data['customOtherRestrictionsLabel'] = $this->normalizer->normalize($object->customOtherRestrictionsLabel, $format, $context);
+        }
+
+        if (null !== $object->customPlatformLabel) {
+            $data['customPlatformLabel'] = $this->normalizer->normalize($object->customPlatformLabel, $format, $context);
+        }
+
+        if (null !== $object->customPurchaseFaceValueLabel) {
+            $data['customPurchaseFaceValueLabel'] = $this->normalizer->normalize($object->customPurchaseFaceValueLabel, $format, $context);
+        }
+
+        if (null !== $object->customPurchasePriceLabel) {
+            $data['customPurchasePriceLabel'] = $this->normalizer->normalize($object->customPurchasePriceLabel, $format, $context);
+        }
+
+        if (null !== $object->customPurchaseReceiptNumberLabel) {
+            $data['customPurchaseReceiptNumberLabel'] = $this->normalizer->normalize($object->customPurchaseReceiptNumberLabel, $format, $context);
+        }
+
+        if (null !== $object->customRouteRestrictionsDetailsLabel) {
+            $data['customRouteRestrictionsDetailsLabel'] = $this->normalizer->normalize($object->customRouteRestrictionsDetailsLabel, $format, $context);
+        }
+
+        if (null !== $object->customRouteRestrictionsLabel) {
+            $data['customRouteRestrictionsLabel'] = $this->normalizer->normalize($object->customRouteRestrictionsLabel, $format, $context);
+        }
+
+        if (null !== $object->customSeatLabel) {
+            $data['customSeatLabel'] = $this->normalizer->normalize($object->customSeatLabel, $format, $context);
+        }
+
+        if (null !== $object->customTicketNumberLabel) {
+            $data['customTicketNumberLabel'] = $this->normalizer->normalize($object->customTicketNumberLabel, $format, $context);
+        }
+
+        if (null !== $object->customTimeRestrictionsLabel) {
+            $data['customTimeRestrictionsLabel'] = $this->normalizer->normalize($object->customTimeRestrictionsLabel, $format, $context);
+        }
+
+        if (null !== $object->customTransitTerminusNameLabel) {
+            $data['customTransitTerminusNameLabel'] = $this->normalizer->normalize($object->customTransitTerminusNameLabel, $format, $context);
+        }
+
+        if (null !== $object->customZoneLabel) {
+            $data['customZoneLabel'] = $this->normalizer->normalize($object->customZoneLabel, $format, $context);
+        }
+
+        if (null !== $object->watermark) {
+            $data['watermark'] = $this->normalizer->normalize($object->watermark, $format, $context);
+        }
+
+        if (null !== $object->activationOptions) {
+            $data['activationOptions'] = $this->normalizer->normalize($object->activationOptions, $format, $context);
+        }
+
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

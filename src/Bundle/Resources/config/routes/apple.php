@@ -28,6 +28,11 @@ return static function (RoutingConfigurator $routes): void {
         ->methods(['GET'])
     ;
 
+    $routes->add('wallet_kit_apple_personalize_pass', $prefix . '/apple/v1/passes/{passTypeId}/{serialNumber}/personalize')
+        ->controller([AppleWebServiceController::class, 'personalizePass'])
+        ->methods(['POST'])
+    ;
+
     $routes->add('wallet_kit_apple_log', $prefix . '/apple/v1/log')
         ->controller([AppleWebServiceController::class, 'log'])
         ->methods(['POST'])

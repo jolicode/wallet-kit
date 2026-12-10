@@ -146,6 +146,82 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
             $data['locations'] = SamsungFlatKeys::locations($locations);
         }
 
+        if (null !== $object->groupingId) {
+            $data['groupingId'] = $object->groupingId;
+        }
+
+        if (null !== $object->orderId) {
+            $data['orderId'] = $object->orderId;
+        }
+
+        if (null !== $object->userType) {
+            $data['userType'] = $object->userType;
+        }
+
+        if (null !== $object->transitOperator) {
+            $data['transitOperator'] = $object->transitOperator;
+        }
+
+        if (null !== $object->transitClass) {
+            $data['transitClass'] = $object->transitClass;
+        }
+
+        if (null !== $object->transitFare) {
+            $data['transitFare'] = $object->transitFare;
+        }
+
+        if (null !== $object->coachNumber) {
+            $data['coachNumber'] = $object->coachNumber;
+        }
+
+        if (null !== $object->seatFacing) {
+            $data['seatFacing'] = $object->seatFacing;
+        }
+
+        if (null !== $object->boardingPriority) {
+            $data['boardingPriority'] = $object->boardingPriority;
+        }
+
+        if (null !== $object->extraInfo) {
+            $data['extraInfo'] = $object->extraInfo;
+        }
+
+        if (null !== $object->csInfo) {
+            $data['csInfo'] = $object->csInfo;
+        }
+
+        if (null !== $object->displayTSAPreCheck) {
+            $data['displayTSAPreCheckYn'] = $object->displayTSAPreCheck ? 'Y' : 'N';
+        }
+
+        if (null !== $object->tsaPreCheckType) {
+            $data['tsaPreCheckType'] = $object->tsaPreCheckType;
+        }
+
+        if (null !== $object->membershipStatusLevel) {
+            $data['membershipStatusLevel'] = $object->membershipStatusLevel;
+        }
+
+        if (null !== $object->membershipStatusText) {
+            $data['membershipStatusText'] = $object->membershipStatusText;
+        }
+
+        if (null !== $object->membershipNumber) {
+            $data['membershipNumber'] = $object->membershipNumber;
+        }
+
+        if (null !== $object->boardingStatus) {
+            $data['boardingStatus'] = $object->boardingStatus;
+        }
+
+        if (null !== $object->withInfant) {
+            $data['withInfantYn'] = $object->withInfant ? 'Y' : 'N';
+        }
+
+        if (null !== $object->itineraryInformation) {
+            $data['itineraryInformation'] = $object->itineraryInformation;
+        }
+
         return $data;
     }
 

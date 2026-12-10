@@ -56,6 +56,12 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     appLinkData?: string,
  *     preventCaptureYn?: string,
  *     privacyModeYn?: string,
+ *     placeOfLocation?: string,
+ *     idPhoto?: string,
+ *     contacts?: string,
+ *     logoText?: string,
+ *     locations?: string,
+ *     authentication?: string,
  * }
  */
 class DigitalIdAttributes
@@ -91,6 +97,12 @@ class DigitalIdAttributes
         public ?string $appLinkData = null,
         public ?bool $preventCapture = null,
         public ?bool $privacyMode = null,
+        public ?string $placeOfLocation = null,
+        public ?string $idPhoto = null,
+        public ?string $contacts = null,
+        public ?string $logoText = null,
+        public ?array $locations = null,
+        public ?string $authentication = null,
     ) {
     }
 }

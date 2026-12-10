@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Processor;
 
+use Jolicode\WalletKit\Api\Google\GoogleApiResponse;
 use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
+use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -56,22 +59,78 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
     {
         $payload = $operation->payload;
 
-        if (!\array_key_exists('operationType', $payload) || !\array_key_exists('pair', $payload)) {
-            throw new \InvalidArgumentException('Missing "operationType" or "pair" in Google operation payload.');
+        if (!\array_key_exists('operationType', $payload)) {
+            throw new \InvalidArgumentException('Missing "operationType" in Google operation payload.');
         }
 
         $operationType = (string) $payload['operationType'];
 
+        if ('add_message' === $operationType) {
+            $this->processAddMessage($payload);
+
+            return;
+        }
+
+        if (!\array_key_exists('pair', $payload)) {
+            throw new \InvalidArgumentException('Missing "pair" in Google operation payload.');
+        }
+
         /** @var GoogleWalletPair $pair */
         $pair = $this->denormalizer->denormalize($payload['pair'], GoogleWalletPair::class);
 
-        match ($operationType) {
-            'create_or_update' => $this->client->createOrUpdatePass($pair),
+        if ('create_or_update' === $operationType) {
+            // Throws ApiResponseException itself when Google refuses the class or object.
+            $this->client->createOrUpdatePass($pair);
+
+            return;
+        }
+
+        $response = match ($operationType) {
             'create_class' => $this->client->createClass($pair),
             'update_class' => $this->client->updateClass($pair),
+            'patch_class' => $this->client->patchClass($pair),
             'create_object' => $this->client->createObject($pair),
             'update_object' => $this->client->updateObject($pair),
+            'patch_object' => $this->client->patchObject($pair),
             default => throw new UnknownOperationTypeException($operationType),
         };
+
+        self::assertSuccessful($response, $operationType);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function processAddMessage(array $payload): void
+    {
+        foreach (['vertical', 'target', 'resourceId', 'message'] as $key) {
+            if (!\array_key_exists($key, $payload)) {
+                throw new \InvalidArgumentException(\sprintf('Missing "%s" in Google "add_message" operation payload.', $key));
+            }
+        }
+
+        if (!\is_array($payload['message'])) {
+            throw new \InvalidArgumentException('The "message" of a Google "add_message" operation must be a normalized message array.');
+        }
+
+        $vertical = GoogleVerticalEnum::from((string) $payload['vertical']);
+        $resourceId = (string) $payload['resourceId'];
+        /** @var array<string, mixed> $message */
+        $message = $payload['message'];
+
+        $response = match ((string) $payload['target']) {
+            'class' => $this->client->addClassMessage($vertical, $resourceId, $message),
+            'object' => $this->client->addObjectMessage($vertical, $resourceId, $message),
+            default => throw new \InvalidArgumentException(\sprintf('Invalid "target" "%s" in Google "add_message" operation payload, expected "class" or "object".', (string) $payload['target'])),
+        };
+
+        self::assertSuccessful($response, 'add_message');
+    }
+
+    private static function assertSuccessful(GoogleApiResponse $response, string $operationType): void
+    {
+        if (!$response->isSuccessful()) {
+            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Google Wallet API rejected the "%s" operation (HTTP %d).', $operationType, $response->getStatusCode()));
+        }
     }
 }

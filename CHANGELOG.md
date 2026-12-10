@@ -7,6 +7,19 @@
 - **Samsung Wallet support** — 8 card types (BoardingPass, EventTicket, Coupon, GiftCard, Loyalty, Generic, DigitalId, PayAsYouGo) with unified JSON envelope model, normalizers, and builder integration for all 7 cross-platform verticals.
 - **`Color` value object** — unified color handling with `Color::fromRgb()`, `Color::fromHex()`, `Color::fromRgbString()` factory methods and `->rgb()` / `->hex()` output, replacing raw string color values across all platforms.
 - **Apple registration lifecycle hardening (bundle)** — idempotent re-registrations on the Apple Web Service (unchanged device + token writes nothing), in-place push token rotation with hashed-token logging (`PassRegistrationOutcome` + `RegistrationResult` on `PassRegistrationRepositoryInterface::register()`), tolerant unregister that always answers `200` on authenticated requests (Apple's contract — error answers leave zombie registrations), and an optional `AppleRegistrationHandlerInterface` hook for application-side cleanup of external push resources on register / rotation / unregister (best-effort: handler failures are logged and never break the device contract).
+- **Google Wallet API coverage** — `GoogleWalletClient` gains `addClassMessage()` / `addObjectMessage()`, `listClasses()` / `listObjects()`, sparse `patchClassFields()` / `patchObjectFields()`, `modifyLinkedOfferObjects()`, `insertJwt()` / `validateJwt()`, issuer CRUD, `insertSmartTap()`, `getPermissions()` / `updatePermissions()` and `setPassUpdateNotice()`. `GoogleSaveLinkGenerator` exposes `generateJwt()` and `signJwt()`.
+- **Google Wallet models** — `classTemplateInfo` on every class, loyalty rewards tiers and account labels, transit `custom*Label` fields, `activationOptions`, `watermark` and object `deviceContext`, flight `carrierIcaoCode` and class `homepageUri`, loyalty `discoverableProgram`.
+- **Builder** — `addGoogleMessage()`, `addGoogleImageModule()`, `addGoogleTextModule()` (object or class), `withGoogleSmartTap()` and `withGoogleClassTemplateInfo()`.
+- **Apple Wallet models** — iOS 17/18 pass keys (poster event tickets: `eventLogoText`, `footerBackgroundColor`, `useAutomaticColors`, venue URLs and contacts, `upcomingPassInformation`…), field `dataDetectorTypes` / `ignoresTimeZone`, new seat and semantic tags.
+- **Apple personalization** — `Personalization` model packaged as `personalization.json`, `ApplePassPackager::signPersonalizationToken()`, and a bundle `personalize` web service endpoint with `ApplePersonalizationHandlerInterface`.
+- **Apple bundle** — optional `ApplePassLocalizationProviderInterface` / `ApplePassPersonalizationProviderInterface`; several pass type identifiers, each with its own certificate (`wallet_kit.apple.passTypes`, `ApplePassPackagerRegistry`).
+- **Samsung Wallet** — card types `digitalkey`, `reservation`, `transitcard`, `clip`, new sub-types, missing attributes on existing card types, `CardData::$state`; `SamsungWalletClient` template, update/cancel notification, notification and service availability endpoints (`SamsungServerEndpoint`).
+- **Bundle** — `IssuanceHelper` service, Samsung bulk push / add-card-for-user dispatch, Google bulk messages.
+
+### Changed
+
+- **Throttled operations** — Google and Samsung processors now record a non-2xx API response as a failure (it was silently counted as a success). Google adds `patch_class`, `patch_object` and `add_message` operations; Samsung adds `add_card_for_user`.
+- **Bundle controllers** — public aliases by class name, so the shipped route files resolve them.
 
 ### Fixed — payloads now match what Apple, Google and Samsung accept
 
