@@ -65,6 +65,8 @@ return static function (WalletKitConfig $config): void {
         ->serviceAccountJsonPath('%kernel.project_dir%/var/credentials/google-service-account.json')
         ->issuerId('%env(GOOGLE_ISSUER_ID)%') // required to accept signed save/delete callbacks
         ->secretToken(null)                   // optional: extra ?token= guard on the callback URL
+        ->saveLinkOrigins(['https://www.example.com']) // optional: "origins" claim of save links
+        ->saveLinkTtl(null)                            // optional: seconds, adds an "exp" claim (default: none)
         ->apiBatchSize(50)
         ->apiBatchInterval(60)
     ;
@@ -715,14 +717,20 @@ use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 // Apple: pass through your own .pkpass download URL
 $appleUrl = $helper->appleAddToWalletUrl('https://example.com/passes/download/abc123');
 
-// Google: generates a JWT-based save link
+// Google: generates a JWT-based save link (class + object)
 $googleUrl = $helper->googleAddToWalletUrl($googleWalletPair);
 
-// Samsung: "Data Transmit Link" carrying a signed card payload
+// Samsung "Data Transmit Link": card data in a short-lived "cdata" token (~30 s) — build it on click
 // ($tokenizer is the injected SamsungCardTokenizer, service wallet_kit.samsung.card_tokenizer)
 $cdata = $tokenizer->tokenize('CARD', ['card' => $normalizedCard]);
-$samsungUrl = $helper->samsungAddToWalletUrl($cardId, $cdata);
+$samsungUrl = $helper->samsungAddToWalletUrl($cardTemplateId, $cdata);
+
+// Samsung "Data Fetch Link": Samsung Wallet fetches the card from the bundle's Get Card Data
+// endpoint (implement SamsungCardDataProviderInterface)
+$samsungUrl = $helper->samsungDataFetchUrl($cardTemplateId, $refId, $samsungCredentials->certificateId);
 ```
+
+For object-only, ID-only or multi-pass Google links, see [Google save links](google.md#save-links); for the Samsung link types, see [Add to Samsung Wallet links](samsung.md#add-to-samsung-wallet-links).
 
 ---
 

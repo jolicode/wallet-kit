@@ -122,6 +122,7 @@ Required keys:
 
 - `SAMSUNG_PARTNER_ID` — from Step 4
 - `SAMSUNG_PRIVATE_KEY_PATH` — absolute path to `samsung-private.pem`
+- `SAMSUNG_CERTIFICATE_ID` — the 4-character certificate ID shown in the portal
 - `SAMSUNG_REGION` — `US`, `EU`, or `KR` (matches Step 2)
 - `SAMSUNG_SERVICE_ID` — optional (from Step 4)
 - `SAMSUNG_CARD_ID` — needed only by `test-push.php`, populated after Step 6
@@ -150,8 +151,10 @@ Expected output:
    (copy this into your .env.local to use test-push.php)
 
 === Add-to-Wallet URL ===
-https://a.wallet.samsung.com/wallet/card?cardId=01HX...&partnerId=...
+https://a.swallet.link/atw/v3/YMtt/01HX...#Clip?pdata=samsung-offer-20261210-101500
 ```
+
+This is a **Data Fetch Link**: when it is opened, Samsung Wallet calls your partner server's "Get Card Data" endpoint (`/cards/{cardId}/{refId}`) to fetch the card. See [Add to Samsung Wallet links](../samsung.md#add-to-samsung-wallet-links) for the alternative Data Transmit Link.
 
 ---
 

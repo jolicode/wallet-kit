@@ -15,11 +15,17 @@
 - **Apple bundle** — optional `ApplePassLocalizationProviderInterface` / `ApplePassPersonalizationProviderInterface`; several pass type identifiers, each with its own certificate (`wallet_kit.apple.passTypes`, `ApplePassPackagerRegistry`).
 - **Samsung Wallet** — card types `digitalkey`, `reservation`, `transitcard`, `clip`, new sub-types, missing attributes on existing card types, `CardData::$state`; `SamsungWalletClient` template, update/cancel notification, notification and service availability endpoints (`SamsungServerEndpoint`).
 - **Bundle** — `IssuanceHelper` service, Samsung bulk push / add-card-for-user dispatch, Google bulk messages.
+- **Samsung Data Fetch Link** — `IssuanceHelper::samsungDataFetchUrl($cardId, $refId, $certificateId)` builds `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?pdata={refId}`.
+- **Google save link modes** — `GoogleSaveLinkPayload` plus `generate()`, `generateObjectOnlySaveLink()` and `generateSaveLinkForObjectIds()` on `GoogleSaveLinkGenerator`: object-only and ID-only ("skinny") payloads, several passes per link across verticals, shared classes sent once.
+- **Google save link `origins` claim** — new `origins` constructor argument (bundle: `google.saveLinkOrigins`); the claim is always sent.
+- **Google save link length check** — links above 1800 characters throw `SaveLinkTooLongException`.
 
 ### Changed
 
 - **Throttled operations** — Google and Samsung processors now record a non-2xx API response as a failure (it was silently counted as a success). Google adds `patch_class`, `patch_object` and `add_message` operations; Samsung adds `add_card_for_user`.
 - **Bundle controllers** — public aliases by class name, so the shipped route files resolve them.
+- **Samsung Add to Wallet link (BC break)** — `IssuanceHelper::samsungAddToWalletUrl()` now builds the documented Data Transmit Link `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` (the former `a.wallet.samsung.com` host is dead) and URL-encodes the token. Invalid card IDs (empty or over 32 characters) and empty tokens throw `\ValueError`.
+- **Google save links no longer expire by default (behaviour change)** — the hard-coded `exp = iat + 3600` claim is gone from save links, `generateJwt()` and `signJwt()`, matching Google's JWT spec, so links in emails and QR codes keep working. Opt in with the `linkTtlSeconds` constructor argument (bundle: `google.saveLinkTtl`).
 
 ### Fixed — payloads now match what Apple, Google and Samsung accept
 
