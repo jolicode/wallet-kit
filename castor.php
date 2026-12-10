@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+defined('CASTOR_USE_CHDIR') || define('CASTOR_USE_CHDIR', true);
+
 use Castor\Attribute\AsTask;
 
 use function Castor\PHPQa\php_cs_fixer;
@@ -56,7 +58,7 @@ function qa_test(): void
     run([__DIR__ . '/vendor/bin/phpunit']);
 }
 
-#[AsTask('check:apple', namespace: 'spec', description: 'Compare Apple pass phpstan keyset to tools/spec/apple-pass-keyset.json')]
+#[AsTask('check:apple', namespace: 'spec', description: 'Compare live Apple pass.json spec to Apple Model phpstan shapes and the upstream snapshot')]
 function spec_check_apple(): void
 {
     run([spec_tools_php(), __DIR__ . '/tools/spec/apple-pass-keyset.php', 'check']);
@@ -68,7 +70,7 @@ function spec_check_google(): void
     run([spec_tools_php(), __DIR__ . '/tools/spec/google-wallet-spec.php', 'check']);
 }
 
-#[AsTask('baseline:apple', namespace: 'spec', description: 'Regenerate tools/spec/apple-pass-keyset.json from Apple Model phpstan types')]
+#[AsTask('baseline:apple', namespace: 'spec', description: 'Snapshot live Apple pass.json spec keys into tools/spec/apple-pass-keyset.json')]
 function spec_baseline_apple(): void
 {
     run([spec_tools_php(), __DIR__ . '/tools/spec/apple-pass-keyset.php', 'baseline']);
@@ -80,7 +82,7 @@ function spec_baseline_google(): void
     run([spec_tools_php(), __DIR__ . '/tools/spec/google-wallet-spec.php', 'baseline']);
 }
 
-#[AsTask('diff:google', namespace: 'spec', description: 'Diff live Google Wallet discovery enums/properties against PHP models')]
+#[AsTask('diff:google', namespace: 'spec', description: 'Diff live Google Wallet discovery enums (and --properties) against PHP models')]
 function spec_diff_google(bool $properties = false): void
 {
     $args = [spec_tools_php(), __DIR__ . '/tools/spec/google-wallet-diff.php'];
@@ -90,13 +92,13 @@ function spec_diff_google(bool $properties = false): void
     run($args);
 }
 
-#[AsTask('check:samsung', namespace: 'spec', description: 'Compare Samsung Wallet phpstan keyset to tools/spec/samsung-wallet-keyset.json')]
+#[AsTask('check:samsung', namespace: 'spec', description: 'Compare live Samsung card specifications to Samsung Model phpstan shapes and the upstream snapshot')]
 function spec_check_samsung(): void
 {
     run([spec_tools_php(), __DIR__ . '/tools/spec/samsung-wallet-keyset.php', 'check']);
 }
 
-#[AsTask('baseline:samsung', namespace: 'spec', description: 'Regenerate tools/spec/samsung-wallet-keyset.json from Samsung Model phpstan types')]
+#[AsTask('baseline:samsung', namespace: 'spec', description: 'Snapshot live Samsung card specification keys into tools/spec/samsung-wallet-keyset.json')]
 function spec_baseline_samsung(): void
 {
     run([spec_tools_php(), __DIR__ . '/tools/spec/samsung-wallet-keyset.php', 'baseline']);

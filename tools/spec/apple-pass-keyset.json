@@ -1,4 +1,71 @@
 {
+    "sources": {
+        "barcode": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/barcodes-data.dictionary.json"
+        ],
+        "beacon": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/beacons-data.dictionary.json"
+        ],
+        "currencyAmount": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/currencyamount-data.dictionary.json"
+        ],
+        "eventDateInfo": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/eventdateinfo-data.dictionary.json"
+        ],
+        "field": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/passfieldcontent.json",
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/passfields/auxiliaryfields-data.dictionary.json"
+        ],
+        "location": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/locations-data.dictionary.json"
+        ],
+        "nfc": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/nfc-data.dictionary.json"
+        ],
+        "pass": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass.json"
+        ],
+        "passStructure": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/boardingpass-data.dictionary.json",
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/passfields.json"
+        ],
+        "personNameComponents": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/personnamecomponents-data.dictionary.json"
+        ],
+        "relevantDate": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/pass/relevantdates-data.dictionary.json"
+        ],
+        "seat": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/seat-data.dictionary.json"
+        ],
+        "semanticLocation": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/location-data.dictionary.json"
+        ],
+        "semanticTags": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictags.json"
+        ],
+        "upcomingPassDateInformation": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentry/dateinformation-data.dictionary.json"
+        ],
+        "upcomingPassImage": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentrytype/image-data.dictionary.json"
+        ],
+        "upcomingPassImageUrlEntry": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentrytype/imageurlentry-data.dictionary.json"
+        ],
+        "upcomingPassImages": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentry/images-data.dictionary.json"
+        ],
+        "upcomingPassInformationEntry": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentry.json"
+        ],
+        "upcomingPassUrls": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/upcomingpassinformationentry/urls-data.dictionary.json"
+        ],
+        "wifiNetwork": [
+            "https://developer.apple.com/tutorials/data/documentation/walletpasses/semantictagtype/wifinetwork-data.dictionary.json"
+        ]
+    },
     "entities": {
         "barcode": [
             "altText",
@@ -35,7 +102,6 @@
             "label",
             "numberStyle",
             "row",
-            "semantics",
             "textAlignment",
             "timeStyle",
             "value"
@@ -60,6 +126,7 @@
             "auxiliaryStoreIdentifiers",
             "backgroundColor",
             "bagPolicyURL",
+            "barcode",
             "barcodes",
             "beacons",
             "boardingPass",
@@ -321,6 +388,11 @@
             "captiveTokenAuthURL",
             "password",
             "ssid"
+        ]
+    },
+    "deprecated": {
+        "pass": [
+            "barcode"
         ]
     }
 }

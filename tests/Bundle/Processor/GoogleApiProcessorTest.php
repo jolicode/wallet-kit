@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\GoogleApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -192,5 +193,20 @@ final class GoogleApiProcessorTest extends TestCase
         yield 'message not an array' => [['message' => 'x'] + $valid];
         yield 'invalid target' => [['target' => 'issuer'] + $valid];
         yield 'invalid vertical' => [['vertical' => 'nope'] + $valid];
+    }
+
+    public function testUnknownOperationTypeIsRecordedAsFailure(): void
+    {
+        $unknown = self::operation(['operationType' => 'delete_everything', 'pair' => []]);
+        $valid = self::operation(['operationType' => 'update_object', 'pair' => []]);
+
+        // UnknownOperationTypeException is caught by the processor, not thrown.
+        $result = $this->createProcessor([200])->process([$unknown, $valid]);
+
+        self::assertSame([$valid], $result->getSuccesses());
+        self::assertCount(1, $result->getFailures());
+        self::assertSame($unknown, $result->getFailures()[0]['operation']);
+        self::assertSame((new UnknownOperationTypeException('delete_everything'))->getMessage(), $result->getFailures()[0]['error']);
+        self::assertCount(1, $this->requests, 'Only the valid operation reaches the API.');
     }
 }

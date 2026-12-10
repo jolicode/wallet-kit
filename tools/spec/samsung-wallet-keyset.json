@@ -1,4 +1,51 @@
 {
+    "sources": {
+        "boardingPassAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/BoardingPass.html"
+        ],
+        "card": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html"
+        ],
+        "cardData": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html"
+        ],
+        "clipAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Clip.html"
+        ],
+        "couponAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Coupon.html"
+        ],
+        "digitalIdAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/DigitalIDs.html"
+        ],
+        "digitalKeyAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/DigitalKeys.html"
+        ],
+        "eventTicketAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/EventTicket.html"
+        ],
+        "genericAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/GenericCard.html"
+        ],
+        "giftCardAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/GiftCard.html"
+        ],
+        "localization": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html"
+        ],
+        "loyaltyAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Loyalty.html"
+        ],
+        "payAsYouGoAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/PayAsYouGo.html"
+        ],
+        "reservationAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Reservation.html"
+        ],
+        "transitCardAttributes": [
+            "https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/TransitCard.html"
+        ]
+    },
     "entities": {
         "boardingPassAttributes": [
             "appLinkData",
@@ -9,6 +56,7 @@
             "arriveName",
             "arriveTerminal",
             "baggageAllowance",
+            "barcode.antiFraudAnimationYn",
             "barcode.errorCorrectionLevel",
             "barcode.ptFormat",
             "barcode.ptSubFormat",
@@ -21,6 +69,7 @@
             "boardingSeqNo",
             "boardingStatus",
             "boardingTime",
+            "boardingTime.utcOffset",
             "coachNumber",
             "csInfo",
             "departCode",
@@ -29,10 +78,13 @@
             "departTerminal",
             "displayTSAPreCheckYn",
             "estimatedOrActualEndDate",
+            "estimatedOrActualEndDate.utcOffset",
             "estimatedOrActualStartDate",
+            "estimatedOrActualStartDate.utcOffset",
             "extraInfo",
             "fontColor",
             "gateClosingTime",
+            "gateClosingTime.utcOffset",
             "groupingId",
             "itineraryInformation",
             "locations",
@@ -54,6 +106,7 @@
             "transitClass",
             "transitFare",
             "transitOperator",
+            "transitType",
             "tsaPreCheckType",
             "user",
             "userType",
@@ -61,9 +114,9 @@
             "withInfantYn"
         ],
         "card": [
-            "card",
             "data",
-            "subType"
+            "subType",
+            "type"
         ],
         "cardData": [
             "attributes",
@@ -71,7 +124,6 @@
             "language",
             "localization",
             "refId",
-            "state",
             "updatedAt"
         ],
         "clipAttributes": [
@@ -161,13 +213,18 @@
             "contacts",
             "coverImage",
             "csInfo",
+            "document.format",
+            "document.status",
+            "document{i}.format",
+            "document{i}.status",
             "expiry",
             "extraInfo",
             "fontColor",
             "gender",
             "holderName",
             "idNumber",
-            "idPhoto",
+            "idPhoto.format",
+            "idPhoto.status",
             "identifier",
             "issueDate",
             "issuerName",
@@ -183,6 +240,8 @@
             "preventCaptureYn",
             "privacyModeYn",
             "providerName",
+            "provision.data",
+            "provision.interval",
             "secondHolderName",
             "title"
         ],
@@ -193,6 +252,7 @@
             "appLinkName",
             "authentication",
             "barcode.errorCorrectionLevel",
+            "barcode.interval",
             "barcode.ptFormat",
             "barcode.ptSubFormat",
             "barcode.serialType",
@@ -221,6 +281,8 @@
             "preventCaptureYn",
             "privacyModeYn",
             "providerName",
+            "provision.data",
+            "provision.interval",
             "title",
             "userGroup"
         ],
@@ -234,21 +296,31 @@
             "barcode.ptSubFormat",
             "barcode.serialType",
             "barcode.value",
+            "barcode.visibleFrom",
             "bgColor",
             "blinkColor",
+            "category",
             "certification",
             "classification",
             "csInfo",
             "displayRedeemButtonYn",
             "endDate",
+            "endDate.address",
+            "endDate.literalValue",
+            "endDate.utcOffset",
+            "endDate.zoneId",
             "entrance",
             "eventId",
             "extendedFields",
             "fontColor",
             "grade",
+            "groupInfo1",
+            "groupInfo2",
+            "groupInfo3",
             "groupingId",
             "holderName",
-            "idPhoto",
+            "idPhoto.format",
+            "idPhoto.status",
             "issueDate",
             "locations",
             "logoImage",
@@ -263,13 +335,30 @@
             "privacyModeYn",
             "providerName",
             "providerViewLink",
+            "provision.data",
+            "provision.interval",
             "reactivatableYn",
+            "relCoupon{i}.errorCorrectionLevel",
+            "relCoupon{i}.imageFileSrc",
+            "relCoupon{i}.noticeDescription",
+            "relCoupon{i}.notificationTime",
+            "relCoupon{i}.providerName",
+            "relCoupon{i}.ptFormat",
+            "relCoupon{i}.ptSubFormat",
+            "relCoupon{i}.serialType",
+            "relCoupon{i}.subtitle",
+            "relCoupon{i}.title",
+            "relCoupon{i}.value",
             "reservationNumber",
             "seatClass",
             "seatLayoutImage",
             "seatNumber",
             "selectorId",
             "startDate",
+            "startDate.address",
+            "startDate.literalValue",
+            "startDate.utcOffset",
+            "startDate.zoneId",
             "subtitle1",
             "title",
             "user",
@@ -281,15 +370,19 @@
             "appLinkName",
             "bgColor",
             "bgImage",
-            "blinkColor",
-            "coverImage",
             "csInfo",
             "endDate",
+            "endDate.address",
+            "endDate.literalValue",
+            "endDate.relativeNotiTime",
+            "endDate.zoneId",
             "eventId",
             "extendedFields",
             "fontColor",
             "groupingId",
-            "image1",
+            "image1.darkUrl",
+            "image1.lightUrl",
+            "image1.status",
             "locations",
             "logoImage",
             "logoImage.darkUrl",
@@ -297,34 +390,20 @@
             "mainImg",
             "noNetworkSupportYn",
             "noticeDesc",
-            "preventCaptureYn",
             "privacyModeYn",
             "providerName",
             "providerViewLink",
-            "serial1.errorCorrectionLevel",
-            "serial1.ptFormat",
-            "serial1.ptSubFormat",
-            "serial1.serialType",
-            "serial1.value",
-            "serial2.errorCorrectionLevel",
-            "serial2.ptFormat",
-            "serial2.ptSubFormat",
-            "serial2.serialType",
-            "serial2.value",
+            "serial{i}.errorCorrectionLevel",
+            "serial{i}.ptFormat",
+            "serial{i}.ptSubFormat",
+            "serial{i}.serialType",
+            "serial{i}.value",
             "startDate",
-            "subtitle",
-            "text1",
-            "text10",
-            "text11",
-            "text12",
-            "text2",
-            "text3",
-            "text4",
-            "text5",
-            "text6",
-            "text7",
-            "text8",
-            "text9",
+            "startDate.address",
+            "startDate.literalValue",
+            "startDate.relativeNotiTime",
+            "startDate.zoneId",
+            "text{i}",
             "title"
         ],
         "giftCardAttributes": [
@@ -364,14 +443,7 @@
             "user"
         ],
         "localization": [
-            "attributes",
             "language"
-        ],
-        "location": [
-            "address",
-            "lat",
-            "lng",
-            "name"
         ],
         "loyaltyAttributes": [
             "amount",
@@ -393,7 +465,8 @@
             "extendedFields",
             "fontColor",
             "groupingId",
-            "idPhoto",
+            "idPhoto.format",
+            "idPhoto.status",
             "level",
             "locations",
             "logoImage",
@@ -405,6 +478,8 @@
             "orderId",
             "preventCaptureYn",
             "providerName",
+            "provision.data",
+            "provision.interval",
             "selectorId",
             "startDate",
             "subtitle1",
@@ -417,11 +492,6 @@
             "appLinkLogo",
             "appLinkName",
             "authentication",
-            "barcode.errorCorrectionLevel",
-            "barcode.ptFormat",
-            "barcode.ptSubFormat",
-            "barcode.serialType",
-            "barcode.value",
             "bgColor",
             "bgImage",
             "blinkColor",
@@ -438,6 +508,8 @@
             "noticeDesc",
             "preventCaptureYn",
             "providerName",
+            "provision.data",
+            "provision.interval",
             "startDate",
             "subtitle1",
             "summaryUrl",
@@ -452,7 +524,12 @@
             "appLinkData",
             "appLinkLogo",
             "appLinkName",
+            "arrival.address",
+            "arrival.literalValue",
+            "arrival.time",
+            "arrival.zoneId",
             "barcode.errorCorrectionLevel",
+            "barcode.interval",
             "barcode.ptFormat",
             "barcode.ptSubFormat",
             "barcode.serialType",
@@ -467,6 +544,10 @@
             "dropOff",
             "email",
             "endDate",
+            "endDate.address",
+            "endDate.literalValue",
+            "endDate.utcOffset",
+            "endDate.zoneId",
             "extraInfo",
             "firstName",
             "fontColor",
@@ -475,6 +556,7 @@
             "inclusion",
             "issuranceStatus",
             "itinerary",
+            "itineraryInformation",
             "itineraryInformationList",
             "lastName",
             "linkingId",
@@ -504,27 +586,15 @@
             "reservationNumber",
             "roomType",
             "startDate",
+            "startDate.address",
+            "startDate.literalValue",
+            "startDate.utcOffset",
+            "startDate.zoneId",
             "subtitle",
             "summaryUrl",
             "title",
             "vehicleNumber",
             "vehicleType"
-        ],
-        "samsungBarcode": [
-            "errorCorrectionLevel",
-            "generationType",
-            "interval",
-            "pin",
-            "ptFormat",
-            "ptSubFormat",
-            "serialType",
-            "value",
-            "value2"
-        ],
-        "samsungImage": [
-            "darkUrl",
-            "lightUrl",
-            "url"
         ],
         "transitCardAttributes": [
             "appLinkData",
@@ -533,9 +603,16 @@
             "arrivalName",
             "balance",
             "barcode.errorCorrectionLevel",
+            "barcode.generationType",
+            "barcode.interval",
             "barcode.ptFormat",
             "barcode.ptSubFormat",
+            "barcode.secretKey",
+            "barcode.secretKeyEncoding",
             "barcode.serialType",
+            "barcode.totpAlgorithm",
+            "barcode.totpDigits",
+            "barcode.totpPeriodMillis",
             "barcode.value",
             "bgColor",
             "bgImage",
@@ -570,6 +647,29 @@
             "transitFare",
             "user",
             "userType"
+        ]
+    },
+    "deprecated": {
+        "boardingPassAttributes": [
+            "blinkColor",
+            "transitType"
+        ],
+        "digitalIdAttributes": [
+            "document.format",
+            "document.status"
+        ],
+        "eventTicketAttributes": [
+            "category",
+            "endDate.utcOffset",
+            "groupInfo1",
+            "groupInfo2",
+            "groupInfo3",
+            "startDate.utcOffset"
+        ],
+        "reservationAttributes": [
+            "endDate.utcOffset",
+            "itineraryInformation",
+            "startDate.utcOffset"
         ]
     }
 }
