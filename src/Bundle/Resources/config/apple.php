@@ -44,7 +44,7 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set('wallet_kit.apple.packager', ApplePassPackager::class)
         ->args([
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('wallet_kit.credentials.apple'),
         ])
     ;

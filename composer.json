@@ -29,6 +29,7 @@
         "symfony/framework-bundle": "^7.4 || ^8.0",
         "symfony/routing": "^7.4 || ^8.0",
         "symfony/messenger": "^7.4 || ^8.0",
+        "symfony/console": "^7.4 || ^8.0",
         "doctrine/orm": "^3.0"
     },
     "suggest": {
@@ -36,6 +37,7 @@
         "symfony/framework-bundle": "Required for the Symfony bundle (routes, DI, controllers)",
         "symfony/routing": "Required for the Symfony bundle route generation",
         "symfony/messenger": "Required for throttled bulk operations",
+        "symfony/console": "Required for the wallet-kit:pending-operations:recover command",
         "doctrine/orm": "Required for default PassRegistration and PendingOperation Doctrine repositories",
         "ext-openssl": "Required for Apple .pkpass signing and JWT generation",
         "ext-zip": "Required for Apple .pkpass packaging"

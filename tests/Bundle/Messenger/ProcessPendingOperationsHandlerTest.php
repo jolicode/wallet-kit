@@ -93,7 +93,8 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
 
         self::assertSame([[$op1, $op3]], $this->repository->successCalls);
-        self::assertSame([[[$op2], 'rate-limited', \PHP_INT_MAX]], $this->repository->failedCalls);
+        self::assertSame([], $this->repository->failedCalls, 'throttling must not burn attempts');
+        self::assertSame([[$op2]], $this->repository->releaseCalls);
 
         self::assertCount(1, $this->dispatched);
         $delay = $this->dispatched[0]->last(DelayStamp::class);
@@ -129,7 +130,8 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
 
         self::assertSame([], $this->repository->successCalls);
-        self::assertSame([[[$op1, $op2], 'rate-limited', \PHP_INT_MAX]], $this->repository->failedCalls);
+        self::assertSame([], $this->repository->failedCalls);
+        self::assertSame([[$op1, $op2]], $this->repository->releaseCalls);
         self::assertSame(5000, $this->dispatched[0]->last(DelayStamp::class)?->getDelay());
     }
 
@@ -250,6 +252,42 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         self::assertSame('group-42', $message->batchGroupId);
         self::assertSame(3000, $this->dispatched[0]->last(DelayStamp::class)?->getDelay());
     }
+
+    public function testUnexpectedProcessorExceptionFailsTheBatchInsteadOfOrphaningIt(): void
+    {
+        [$op1, $op2] = [self::operation('1'), self::operation('2')];
+        $this->repository->queue = [$op1, $op2];
+
+        $handler = $this->handler(self::processor(static fn (): ProcessResult => throw new \RuntimeException('JWT minting failed')));
+
+        // Must not throw: Messenger would retry the message while the rows stay "processing".
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertSame([[[$op1, $op2], 'JWT minting failed', 5]], $this->repository->failedCalls);
+        self::assertSame([], $this->repository->releaseCalls);
+
+        // The failed operations are pending again (attempts left): the group keeps moving.
+        self::assertCount(1, $this->dispatched);
+        self::assertSame(7000, $this->dispatched[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    public function testOperationsWithoutOutcomeAreMarkedFailed(): void
+    {
+        [$op1, $op2] = [self::operation('1'), self::operation('2')];
+        $this->repository->queue = [$op1, $op2];
+
+        $handler = $this->handler(self::processor(static function () use ($op1): ProcessResult {
+            $result = new ProcessResult();
+            $result->addSuccess($op1);
+
+            return $result; // $op2 forgotten
+        }));
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertSame([[$op1]], $this->repository->successCalls);
+        self::assertSame([[[$op2], 'Not accounted for by processor.', 5]], $this->repository->failedCalls);
+    }
 }
 
 /**
@@ -273,6 +311,9 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
 
     /** When set, countPending() returns this value instead of the derived count. */
     public ?int $pendingOverride = null;
+
+    /** @var list<list<PendingOperation>> */
+    public array $releaseCalls = [];
 
     public function enqueue(array $operations): void
     {
@@ -298,6 +339,11 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
         $this->failedCalls[] = [array_values($operations), $error, $maxAttempts];
     }
 
+    public function release(array $operations): void
+    {
+        $this->releaseCalls[] = array_values($operations);
+    }
+
     public function resetStaleProcessing(\DateTimeImmutable $olderThan): int
     {
         ++$this->resetStaleCalls;
@@ -311,7 +357,12 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
             return $this->pendingOverride;
         }
 
-        // Operations handed back via markFailed() would be pending again in a real store.
-        return \count($this->queue) + \count($this->failedCalls);
+        // Operations handed back via markFailed()/release() would be pending again in a real store.
+        return \count($this->queue) + \count($this->failedCalls) + \count($this->releaseCalls);
+    }
+
+    public function findPendingBatchGroups(): array
+    {
+        return [];
     }
 }

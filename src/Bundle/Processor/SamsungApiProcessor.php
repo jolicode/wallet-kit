@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
+use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -38,10 +39,21 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
     {
         $result = new ProcessResult();
 
-        foreach ($operations as $operation) {
+        $operations = array_values($operations);
+
+        foreach ($operations as $index => $operation) {
             try {
                 $this->processOperation($operation);
                 $result->addSuccess($operation);
+            } catch (RateLimitException $e) {
+                // The platform throttles the whole account: this operation and every
+                // one not sent yet go back to the queue, while the operations already
+                // sent keep their outcome (they are never replayed).
+                foreach (\array_slice($operations, $index) as $remaining) {
+                    $result->addRateLimited($remaining, $e->retryAfterSeconds);
+                }
+
+                break;
             } catch (\Throwable $e) {
                 // Poison pills stay visible: corrupt payloads / typo'd operation
                 // types are recorded as failures, never silently dropped.

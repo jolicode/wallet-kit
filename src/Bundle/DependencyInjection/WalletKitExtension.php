@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Symfony\Component\Config\FileLocator;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -22,10 +23,13 @@ final class WalletKitExtension extends Extension
         $config = $this->processConfiguration($configuration, $configs);
 
         $container->setParameter('wallet_kit.route_prefix', $config['route_prefix']);
+        // Read by the always-loaded context factory, overridden below when Apple is configured.
+        $container->setParameter('wallet_kit.apple.web_service_url', null);
 
         $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
 
         $loader->load('context.php');
+        $loader->load('serializer.php');
 
         $batchConfig = [];
 
@@ -40,6 +44,7 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.apple.team_identifier', $appleConfig['teamIdentifier']);
             $container->setParameter('wallet_kit.apple.pass_type_identifier', $appleConfig['passTypeIdentifier']);
             $container->setParameter('wallet_kit.apple.apns_sandbox', $appleConfig['apnsSandbox']);
+            $container->setParameter('wallet_kit.apple.web_service_url', $appleConfig['webServiceUrl']);
 
             $loader->load('apple.php');
 
@@ -95,10 +100,6 @@ final class WalletKitExtension extends Extension
         // The throttling stack is only loadable when every hard dependency is present:
         // the pending-operation repository needs Doctrine, the handler needs Messenger
         // and at least one platform processor must exist (they are gated per platform).
-        // NOTE: doctrine is checked through the DoctrineBundle class, because the
-        // bare EntityManagerInterface also exists when only doctrine/orm is installed
-        // (the "service doctrine.orm.entity_manager" would then be missing at runtime).
-        $anyPlatform = [] !== $batchConfig;
         $messengerAvailable = ContainerBuilder::willBeAvailable('symfony/messenger', MessageBusInterface::class, ['jolicode/wallet-kit']);
 
         // NOTE: doctrine is checked through the DoctrineBundle class, because the
@@ -109,8 +110,36 @@ final class WalletKitExtension extends Extension
         $doctrineBundleClass = 'Doctrine\\Bundle\\DoctrineBundle\\DoctrineBundle';
         $doctrineAvailable = ContainerBuilder::willBeAvailable('doctrine/doctrine-bundle', $doctrineBundleClass, ['jolicode/wallet-kit']);
 
-        if ($anyPlatform && $messengerAvailable && $doctrineAvailable) {
-            $loader->load('throttling.php');
+        if ($messengerAvailable && $doctrineAvailable) {
+            $consoleAvailable = ContainerBuilder::willBeAvailable('symfony/console', Command::class, ['jolicode/wallet-kit']);
+
+            $this->loadThrottling($loader, $batchConfig, $consoleAvailable);
+        }
+    }
+
+    /**
+     * Loads the throttling core, then one dispatcher per configured platform: a
+     * dispatcher of a platform that is not configured would reference services
+     * (processor, client…) that do not exist.
+     *
+     * @param array<string, array<string, int>> $batchConfig keyed by configured platform
+     */
+    private function loadThrottling(PhpFileLoader $loader, array $batchConfig, bool $consoleAvailable): void
+    {
+        if ([] === $batchConfig) {
+            return;
+        }
+
+        $loader->load('throttling.php');
+
+        foreach (['apple', 'google', 'samsung'] as $platform) {
+            if (\array_key_exists($platform, $batchConfig)) {
+                $loader->load(\sprintf('throttling_%s.php', $platform));
+            }
+        }
+
+        if ($consoleAvailable) {
+            $loader->load('throttling_command.php');
         }
     }
 
@@ -139,7 +168,7 @@ final class WalletKitExtension extends Extension
             ]));
 
             $container->setDefinition('wallet_kit.apple.packager' . $suffix, new Definition(ApplePassPackager::class, [
-                new Reference('serializer'),
+                new Reference('wallet_kit.serializer'),
                 new Reference('wallet_kit.credentials.apple' . $suffix),
             ]));
 

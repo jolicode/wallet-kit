@@ -7,39 +7,41 @@ namespace Jolicode\WalletKit\Bundle\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 
+// Column names are explicit: the raw SQL of DoctrinePendingOperationRepository
+// relies on them, whatever naming strategy the application configures.
 #[ORM\Entity]
 #[ORM\Table(name: 'wallet_kit_pending_operation')]
-#[ORM\Index(columns: ['batch_group_id', 'status', 'id'])]
-#[ORM\Index(columns: ['status', 'processing_started_at'])]
+#[ORM\Index(name: 'wallet_kit_pending_operation_claim_idx', columns: ['batch_group_id', 'status', 'id'])]
+#[ORM\Index(name: 'wallet_kit_pending_operation_stale_idx', columns: ['status', 'processing_started_at'])]
 final class PendingOperation
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(name: 'id', type: 'integer')]
     public ?int $id = null;
 
-    #[ORM\Column(type: 'string', length: 20, enumType: WalletPlatformEnum::class)]
+    #[ORM\Column(name: 'platform', type: 'string', length: 20, enumType: WalletPlatformEnum::class)]
     public WalletPlatformEnum $platform;
 
-    #[ORM\Column(type: 'string', length: 255)]
+    #[ORM\Column(name: 'batch_group_id', type: 'string', length: 255)]
     public string $batchGroupId;
 
-    #[ORM\Column(type: 'json')]
+    #[ORM\Column(name: 'payload', type: 'json')]
     public array $payload;
 
-    #[ORM\Column(type: 'datetime_immutable')]
+    #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
     public \DateTimeImmutable $createdAt;
 
-    #[ORM\Column(type: 'string', length: 20, enumType: PendingOperationStatusEnum::class)]
+    #[ORM\Column(name: 'status', type: 'string', length: 20, enumType: PendingOperationStatusEnum::class)]
     public PendingOperationStatusEnum $status;
 
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(name: 'attempts', type: 'integer')]
     public int $attempts = 0;
 
-    #[ORM\Column(type: 'text', nullable: true)]
+    #[ORM\Column(name: 'last_error', type: 'text', nullable: true)]
     public ?string $lastError = null;
 
-    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[ORM\Column(name: 'processing_started_at', type: 'datetime_immutable', nullable: true)]
     public ?\DateTimeImmutable $processingStartedAt = null;
 
     /**

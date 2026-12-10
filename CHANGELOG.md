@@ -66,6 +66,23 @@ Builder and normalizer output is now checked against each platform's reference: 
 - `GoogleWalletClient::patchClass()` / `patchObject()` now take a required `array $fields` and only send `id` plus those fields. Bundle `patch_class` / `patch_object` operations need a `fields` list (`ThrottledGoogleDispatcher::dispatchBulkOperation(…, fields: […])`).
 - Bundle: Samsung pending-operation payloads are now `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}` and `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an Update Notification). `ThrottledSamsungDispatcher` takes `CardTemplate` objects. Operations already queued with the old payloads will fail.
 
+### Fixed — Symfony bundle queue and DI wiring
+
+- **Wallet serializer** — bundle services now use a dedicated `wallet_kit.serializer` (`WalletSerializerFactory::create()`) instead of the application's `serializer`, which doesn't carry the wallet-kit normalizers and produced payloads the platforms rejected.
+- **Google bulk operations** — `GoogleWalletPair` had no normalizer, so queued Google pairs could neither be stored nor read back. The new `GoogleWalletPairNormalizer` stores `{vertical, issuerClass, passObject}`; the processor reads it back as a `NormalizedGoogleWalletPair`, sent as is (`GoogleWalletClient` pair methods accept both).
+- **Throttled dispatchers** — only registered for configured platforms (a Google-only app no longer gets an Apple dispatcher referencing missing services).
+- **`WalletContextFactory`** — the router is optional, a missing Apple route or a non-HTTPS generated URL (`http://localhost` in CLI) no longer breaks context creation, and `apple.webServiceUrl` sets the URL explicitly.
+- **Entities** — explicit snake_case column names and named indexes: no underscore naming strategy required anymore.
+- **Rate limits** — Google and Samsung `RateLimitException` no longer become failures: the current and unsent operations of the batch are re-queued, earlier ones keep their outcome. Re-queuing after throttling no longer uses up an attempt (`PendingOperationRepositoryInterface::release()`).
+- **No orphaned operations** — duplicate Apple push tokens share the outcome of their push, an unexpected processor exception counts as a failed attempt instead of leaving the batch `processing`, and operations without an outcome are marked failed.
+- **Pending-operation repository** — `dequeue()` no longer clears the whole entity manager (it refreshes the claimed rows only), and `SKIP LOCKED` is only used where supported (PostgreSQL, MySQL 8.0+, MariaDB 10.6+; `FOR UPDATE` on older MySQL/MariaDB).
+
+### Added — Symfony bundle
+
+- `wallet-kit:pending-operations:recover` command: resets stale `processing` operations and re-dispatches every pending batch group (run it from cron or the Scheduler).
+- `apple.webServiceUrl` bundle option.
+- `PendingOperationRepositoryInterface::release()` and `findPendingBatchGroups()` (**BC break** for custom implementations).
+
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 
 ### Added

@@ -51,6 +51,7 @@ return static function (WalletKitConfig $config): void {
         ->teamIdentifier('%env(APPLE_TEAM_ID)%')
         ->passTypeIdentifier('pass.com.example.mypass')
         ->apnsSandbox(false)
+        ->webServiceUrl(null)     // optional https:// base URL of the Apple Web Service, see WalletContextFactory
         ->pushBatchSize(500)      // max push notifications per batch
         ->pushBatchInterval(300)  // seconds between batches
     ;
@@ -116,7 +117,10 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | Service ID | Class |
 |---|---|
 | `wallet_kit.context_factory` | [`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) |
+| `wallet_kit.serializer` | `Serializer` built by [`WalletSerializerFactory::create()`](../src/Builder/WalletSerializerFactory.php) |
 | `wallet_kit.issuance_helper` | [`IssuanceHelper`](../src/Api/IssuanceHelper.php) (Google save link generator injected when `google` is configured) |
+
+Every bundle service that serializes wallet payloads (packagers, API clients, processors, dispatchers, the Samsung callback controller) uses `wallet_kit.serializer`, never the application's `serializer` service: that one does not carry the wallet-kit normalizers.
 
 ### Apple (when `apple` node is present)
 
@@ -166,21 +170,22 @@ The Apple Web Service controller and the push processor depend on two services t
 |---|---|
 | `wallet_kit.pending_operation_repository` | `DoctrinePendingOperationRepository` (aliased as `PendingOperationRepositoryInterface`) |
 | `wallet_kit.messenger.handler.process_pending_operations` | `ProcessPendingOperationsHandler` (tagged `messenger.message_handler`) |
-| `wallet_kit.push.throttled_dispatcher` | `ThrottledPushDispatcher` |
-| `wallet_kit.google.throttled_dispatcher` | `ThrottledGoogleDispatcher` |
-| `wallet_kit.samsung.throttled_dispatcher` | `ThrottledSamsungDispatcher` |
+| `wallet_kit.push.throttled_dispatcher` | `ThrottledPushDispatcher` (only when `apple` is configured) |
+| `wallet_kit.google.throttled_dispatcher` | `ThrottledGoogleDispatcher` (only when `google` is configured) |
+| `wallet_kit.samsung.throttled_dispatcher` | `ThrottledSamsungDispatcher` (only when `samsung` is configured) |
+| `wallet_kit.command.recover_pending_operations` | `RecoverPendingOperationsCommand` (only when `symfony/console` is installed, see [Recovery](#recovery)) |
 
-The handler and the dispatchers use the `messenger.default_bus` service. `ThrottledPushDispatcher` also needs your `PassRegistrationRepositoryInterface` service.
+The handler, the dispatchers and the command use the `messenger.default_bus` service. `ThrottledPushDispatcher` also needs your `PassRegistrationRepositoryInterface` service.
 
 The public API services (credentials, authenticators, clients, packagers, push notifier, save link generator, card tokenizer, issuance helper, context factory, dispatchers, repositories) have class or interface aliases, so you can type-hint them directly for injection. The per-pass-type Apple services, processors, callback verifiers, nonce store and Messenger handler are only available by service ID. Controller aliases are public: the routes reference the controllers by class name.
 
-Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php`](../src/Bundle/Resources/config/apple.php), [`google.php`](../src/Bundle/Resources/config/google.php), [`samsung.php`](../src/Bundle/Resources/config/samsung.php), [`throttling.php`](../src/Bundle/Resources/config/throttling.php)
+Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php`](../src/Bundle/Resources/config/apple.php), [`google.php`](../src/Bundle/Resources/config/google.php), [`samsung.php`](../src/Bundle/Resources/config/samsung.php), [`throttling.php`](../src/Bundle/Resources/config/throttling.php) (+ `throttling_{apple,google,samsung,command}.php`)
 
 ---
 
 ## WalletContextFactory
 
-[`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) creates a `WalletPlatformContext` pre-filled with Apple defaults (team identifier, pass type identifier, web service URL) derived from your bundle configuration and route generation.
+[`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) creates a `WalletPlatformContext` pre-filled with Apple defaults (team identifier, pass type identifier, web service URL) derived from your bundle configuration. It is only filled when both `teamIdentifier` and `passTypeIdentifier` are configured.
 
 ```php
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
@@ -200,7 +205,7 @@ final class PassController
         // $context already contains:
         //   - teamIdentifier from config
         //   - passTypeIdentifier from config
-        //   - webServiceURL generated from the registered Apple routes
+        //   - webServiceURL (see below), or none
         //
         // Use it with the builder:
         // $builder->build($context);
@@ -210,7 +215,13 @@ final class PassController
 }
 ```
 
-The context's `webServiceURL` reaches `pass.json`, but the authentication token is per pass, so give it to each builder with `withAppleAuthenticationToken()`. It must be the token your [`ApplePassProviderInterface::getAuthenticationToken()`](../src/Bundle/Apple/ApplePassProviderInterface.php) returns for that serial number. Apple requires the URL and the token together, so `build()` throws an [`InvalidAppleWebServiceException`](../src/Exception/InvalidAppleWebServiceException.php) when the token is missing or shorter than 16 characters.
+The web service URL is resolved in this order:
+
+1. `apple.webServiceUrl` when configured. It must be an `https://` URL; Apple appends `v1/devices/…` to it, so end it with a slash (for example `https://example.com/wallet-kit/apple/`). Set it when passes are built from the CLI or a worker, where the router has no request to derive the host from.
+2. Otherwise the URL generated, as an absolute URL, from the imported [Apple routes](#routing).
+3. Otherwise none: the factory needs no router, and when there is none, the Apple routes are not imported, or the generated URL is not HTTPS (typically `http://localhost` in a command without a configured [request context](https://symfony.com/doc/current/routing.html#generating-urls-in-commands)), `webServiceURL` is left out. Such passes are valid but can't be updated.
+
+When a `webServiceURL` is set, it reaches `pass.json`, but the authentication token is per pass, so give it to each builder with `withAppleAuthenticationToken()`. It must be the token your [`ApplePassProviderInterface::getAuthenticationToken()`](../src/Bundle/Apple/ApplePassProviderInterface.php) returns for that serial number. Apple requires the URL and the token together, so `build()` throws an [`InvalidAppleWebServiceException`](../src/Exception/InvalidAppleWebServiceException.php) when the token is missing or shorter than 16 characters.
 
 ```php
 $built = WalletPass::loyalty($this->contextFactory->createContext()->withApple(/* serial, organization, description */), 'Rewards')
@@ -365,7 +376,6 @@ The bundle does **not** register a Doctrine mapping for its entities ([`PassRegi
 # config/packages/doctrine.yaml
 doctrine:
     orm:
-        naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
         mappings:
             WalletKit:
                 type: attribute
@@ -377,7 +387,9 @@ doctrine:
 
 Adjust `dir` if the library is installed somewhere else.
 
-The entities don't set explicit column names: their indexes and unique constraints refer to snake_case columns (`device_id`, `batch_group_id`, `processing_started_at`, ...). They require an underscore naming strategy such as `underscore_number_aware`, which is the DoctrineBundle recipe default. With Doctrine's plain default strategy, the columns would be named `deviceId`, `batchGroupId`, ... and the index definitions would fail.
+The entities set explicit snake_case column names (`device_id`, `batch_group_id`, `processing_started_at`, ...), which the indexes and the repositories' SQL rely on, so they work with any Doctrine naming strategy.
+
+> **Upgrading:** earlier versions relied on an underscore naming strategy instead. If your app used one (such as `underscore_number_aware`, the DoctrineBundle recipe default), the schema is unchanged, except that the two `wallet_kit_pending_operation` indexes now have explicit names, so a migration diff renames them. If it didn't, generate a migration: the columns are renamed from camelCase to snake_case.
 
 Then create the tables. Generate a migration (`php bin/console doctrine:migrations:diff`) rather than using `doctrine:schema:update` in production.
 
@@ -630,7 +642,7 @@ Throttling is loaded only when all of these are true:
 - `doctrine/doctrine-bundle` is installed (`doctrine/orm` alone is not enough), for the `wallet_kit_pending_operation` table — see [Doctrine mapping](#doctrine-mapping);
 - at least one platform is configured.
 
-All three dispatchers are always registered, but processors exist only for configured platforms. The handler silently ignores operations of any other platform, which then stay pending forever, so only queue operations for configured platforms.
+A dispatcher is registered only for the platforms you configured, next to that platform's processor.
 
 ### Configuration
 
@@ -718,15 +730,51 @@ $batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
 
 Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), and `add_card_for_user`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
 
-**Rate limiting.** When a platform throttles a single operation (for example, APNs answers `429` for one push token), only that operation goes back to the queue. It is retried after the delay and does not use up an attempt. Operations that the platform already accepted are never sent again. When a whole batch is throttled (`RateLimitException` from the Google or Samsung clients), the whole batch is re-queued.
+**Rate limiting.** Throttling never uses up an attempt, and operations that the platform already accepted are never sent again:
+
+- When APNs answers `429` for one push token, only that operation goes back to the queue.
+- When the Google or Samsung API answers `429` (`RateLimitException`), the operation and the rest of the batch, which has not been sent yet, go back to the queue. The operations sent before keep their outcome.
+
+They are retried after the platform's `Retry-After` when given, otherwise after the batch interval.
 
 Source: [`ThrottledSamsungDispatcher`](../src/Bundle/Samsung/ThrottledSamsungDispatcher.php)
 
 ### Failure handling
 
-Each operation is accounted individually: successes are removed, failures go back to pending with their error until the attempts cap marks them failed. A non-2xx Google or Samsung response is recorded as a **failure** (`ApiResponseException`).
+Each operation is accounted individually: successes are removed, failures go back to pending with their error until the attempts cap (5) marks them failed. A non-2xx Google or Samsung response is recorded as a **failure** (`ApiResponseException`).
 
 > **Behaviour change:** single Google operations (`create_class`, `update_object`…) and all Samsung operations used to be recorded as successes whatever the HTTP status. Refused calls are now retried and eventually marked failed.
+
+No claimed operation is left in `processing`:
+
+- operations sharing an Apple push token are pushed once and share the outcome;
+- when a processor throws unexpectedly (for example the APNs provider token can't be minted), the whole batch counts as a failed attempt and the batch group keeps being processed;
+- an operation a processor reports no outcome for is recorded as failed ("Not accounted for by processor").
+
+### Recovery
+
+When a worker crashes mid-batch, or a processing message is lost, its operations stay `processing` (or `pending`) with no message left to drive them. Run the recovery command periodically:
+
+```bash
+php bin/console wallet-kit:pending-operations:recover               # operations "processing" for more than 10 minutes
+php bin/console wallet-kit:pending-operations:recover --older-than=30
+php bin/console wallet-kit:pending-operations:recover --dry-run     # lists the pending batch groups, changes nothing
+```
+
+It puts the stale `processing` operations back to `pending` (the interrupted attempt stays counted), then dispatches one `ProcessPendingOperationsMessage` per batch group that still has pending operations. Dispatching a group that is already being processed is harmless: rows are claimed atomically. Schedule it with cron, or with the Symfony Scheduler:
+
+```php
+use Symfony\Component\Console\Messenger\RunCommandMessage;
+use Symfony\Component\Scheduler\RecurringMessage;
+
+RecurringMessage::every('10 minutes', new RunCommandMessage('wallet-kit:pending-operations:recover'));
+```
+
+The command is registered only when `symfony/console` is installed. Choose an `--older-than` longer than your longest batch.
+
+### Database locking
+
+Workers claim operations with `SELECT … FOR UPDATE SKIP LOCKED` on PostgreSQL, MySQL 8.0+ and MariaDB 10.6+. On older MySQL and MariaDB servers, which don't support `SKIP LOCKED`, they use `FOR UPDATE`, so concurrent workers of the same batch group wait for each other instead of skipping rows. SQLite relies on its serialized write transactions. Configure the server version (`serverVersion` in the DSN) so Doctrine picks the right platform.
 
 ### Messenger transport setup
 
