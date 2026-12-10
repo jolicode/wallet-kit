@@ -1,6 +1,6 @@
 # Symfony Bundle
 
-The `WalletKitBundle` integrates wallet-kit into Symfony with conditional service loading, automatic route registration, and throttled bulk operations via Messenger.
+The `WalletKitBundle` integrates wallet-kit into Symfony with conditional service loading, importable platform routes (see [Routing](#routing)), and throttled bulk operations via Messenger.
 
 ## Contents
 
@@ -76,11 +76,26 @@ return static function (WalletKitConfig $config): void {
         ->privateKeyPath('%kernel.project_dir%/var/credentials/samsung-private.pem')
         ->certificateId('%env(SAMSUNG_CERTIFICATE_ID)%')
         ->publicKeyPath(null) // optional: verify inbound notification signatures
+        ->region('eu')        // us | eu | kr
         ->apiBatchSize(100)
         ->apiBatchInterval(30)
     ;
 };
 ```
+
+Defaults of the optional keys (batch defaults are listed under [Throttled bulk operations](#configuration)):
+
+| Node | Key | Default |
+|---|---|---|
+| root | `route_prefix` | `/wallet-kit` |
+| `apple` | `wwdrCertificatePath`, `apnsKeyPath`, `apnsKeyId`, `apnsTeamId`, `teamIdentifier`, `passTypeIdentifier` | `null` |
+| `apple` | `apnsSandbox` | `false` |
+| `google` | `issuerId` | `null` (callbacks are rejected) |
+| `google` | `callbackKeysUrl` | `https://pay.google.com/gp/m/issuer/keys` |
+| `google` | `secretToken` | `null` (no `?token=` check) |
+| `google` | `saveLinkOrigins` / `saveLinkTtl` | `[]` / `null` |
+| `samsung` | `publicKeyPath` | `null` (signature verification disabled) |
+| `samsung` | `region` | `eu` (one of `us`, `eu`, `kr`) |
 
 Source: [`Configuration`](../src/Bundle/DependencyInjection/Configuration.php)
 
@@ -92,7 +107,7 @@ The top-level Apple certificate signs `passTypeIdentifier` — or any pass type 
 
 ## Service registration
 
-Services are registered explicitly (no autowiring). Each platform node in the config triggers loading of its corresponding service definition file. Routes are loaded conditionally based on which platform parameters exist.
+Services are registered explicitly (no autowiring). Each platform node in the config triggers loading of its corresponding service definition file. Routes are **not** registered automatically: import the route file of each platform you configured (see [Routing](#routing)).
 
 Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtension.php), [`WalletKitBundle`](../src/Bundle/WalletKitBundle.php)
 
@@ -114,7 +129,10 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.credentials.apple.<passTypeIdentifier>` | `AppleCredentials` (one per `passTypes` entry, no class alias) |
 | `wallet_kit.apple.packager.<passTypeIdentifier>` | `ApplePassPackager` (one per `passTypes` entry, no class alias) |
 | `wallet_kit.apple.push_notifier` | `ApplePushNotifier` |
+| `wallet_kit.processor.apple_push` | `ApplePushProcessor` (tagged `wallet_kit.pending_operation_processor`) |
 | `wallet_kit.controller.apple_web_service` | `AppleWebServiceController` |
+
+The Apple Web Service controller and the push processor depend on two services the bundle does **not** define: you must register `PassRegistrationRepositoryInterface` and `ApplePassProviderInterface` (see [Apple Web Service](#apple-web-service)).
 
 ### Google (when `google` node is present)
 
@@ -124,7 +142,8 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.auth.google_oauth2` | `GoogleOAuth2Authenticator` |
 | `wallet_kit.google.client` | `GoogleWalletClient` |
 | `wallet_kit.google.save_link_generator` | `GoogleSaveLinkGenerator` |
-| `wallet_kit.google.signing_key_provider` | `HttpGoogleSigningKeyProvider` |
+| `wallet_kit.processor.google_api` | `GoogleApiProcessor` (tagged `wallet_kit.pending_operation_processor`) |
+| `wallet_kit.google.signing_key_provider` | `HttpGoogleSigningKeyProvider` (aliased as `GoogleSigningKeyProviderInterface`) |
 | `wallet_kit.google.callback_verifier` | `GoogleCallbackVerifier` (only when `issuerId` is set) |
 | `wallet_kit.google.callback_nonce_store` | `GoogleCallbackNonceStore` |
 | `wallet_kit.controller.google_callback` | `GoogleCallbackController` |
@@ -136,20 +155,24 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.credentials.samsung` | `SamsungCredentials` |
 | `wallet_kit.auth.samsung_request` | `SamsungRequestAuthenticator` |
 | `wallet_kit.samsung.client` | `SamsungWalletClient` |
+| `wallet_kit.processor.samsung_api` | `SamsungApiProcessor` (tagged `wallet_kit.pending_operation_processor`) |
 | `wallet_kit.samsung.card_tokenizer` | `SamsungCardTokenizer` |
 | `wallet_kit.samsung.notification_verifier` | `SamsungNotificationVerifier` |
 | `wallet_kit.controller.samsung_callback` | `SamsungCallbackController` |
 
-### Throttling (when `symfony/messenger` is available)
+### Throttling (when `symfony/messenger` and `doctrine/doctrine-bundle` are installed and at least one platform is configured)
 
 | Service ID | Class |
 |---|---|
+| `wallet_kit.pending_operation_repository` | `DoctrinePendingOperationRepository` (aliased as `PendingOperationRepositoryInterface`) |
+| `wallet_kit.messenger.handler.process_pending_operations` | `ProcessPendingOperationsHandler` (tagged `messenger.message_handler`) |
 | `wallet_kit.push.throttled_dispatcher` | `ThrottledPushDispatcher` |
 | `wallet_kit.google.throttled_dispatcher` | `ThrottledGoogleDispatcher` |
 | `wallet_kit.samsung.throttled_dispatcher` | `ThrottledSamsungDispatcher` |
-| `wallet_kit.pending_operation_repository` | `DoctrinePendingOperationRepository` |
 
-All services have class aliases registered (except the per-pass-type Apple services), so you can type-hint the class directly for injection. Controller aliases are public: the routes reference the controllers by class name.
+The handler and the dispatchers use the `messenger.default_bus` service. `ThrottledPushDispatcher` also needs your `PassRegistrationRepositoryInterface` service.
+
+The public API services (credentials, authenticators, clients, packagers, push notifier, save link generator, card tokenizer, issuance helper, context factory, dispatchers, repositories) have class or interface aliases, so you can type-hint them directly for injection. The per-pass-type Apple services, processors, callback verifiers, nonce store and Messenger handler are only available by service ID. Controller aliases are public: the routes reference the controllers by class name.
 
 Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php`](../src/Bundle/Resources/config/apple.php), [`google.php`](../src/Bundle/Resources/config/google.php), [`samsung.php`](../src/Bundle/Resources/config/samsung.php), [`throttling.php`](../src/Bundle/Resources/config/throttling.php)
 
@@ -161,6 +184,7 @@ Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php
 
 ```php
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
+use Symfony\Component\HttpFoundation\Response;
 
 final class PassController
 {
@@ -204,10 +228,6 @@ The bundle implements the 5 endpoints required by the [Apple Web Service protoco
 
 Source: [`AppleWebServiceController`](../src/Bundle/Controller/Apple/AppleWebServiceController.php)
 
-### Endpoints
-
-All routes use the configured `route_prefix` (default: `/wallet-kit`).
-
 ### Routing
 
 Symfony does not auto-register bundle routes — you import the platform file(s) you
@@ -216,11 +236,20 @@ configured. Add to `config/routes.yaml`:
 ```yaml
 wallet_kit_apple:
     resource: '@WalletKitBundle/Resources/config/routes/apple.php'
+
+wallet_kit_google:
+    resource: '@WalletKitBundle/Resources/config/routes/google.php'
+
+wallet_kit_samsung:
+    resource: '@WalletKitBundle/Resources/config/routes/samsung.php'
 ```
 
-For Google/Samsung callbacks, similarly import `routes/google.php` / `routes/samsung.php`
-when those platforms are configured. Importing a file whose platform is not configured
-makes its routes 500 on stray requests, so only import the platform files you use.
+Only import the files of the platforms you configured. Importing a file whose platform
+is not configured makes its routes answer 500 on stray requests.
+
+### Endpoints
+
+All routes use the configured `route_prefix` (default: `/wallet-kit`).
 
 | Method | Path | Route name | Action |
 |---|---|---|---|
@@ -253,7 +282,7 @@ final class MyApplePassProvider implements ApplePassProviderInterface
     }
 
     /**
-     * @return array<string, string> filename => local file path
+     * @return array<string, string> filename => local path or URL
      */
     public function getPassImages(string $passTypeIdentifier, string $serialNumber): array
     {
@@ -328,7 +357,29 @@ The [`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) Doctrine ent
 
 Columns: `id`, `device_id`, `pass_type_id`, `serial_number`, `push_token`, `registered_at`.
 
-Run `php bin/console doctrine:schema:update` (or create a migration) to create the table.
+#### Doctrine mapping
+
+The bundle does **not** register a Doctrine mapping for its entities ([`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) and [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php)), so add one to your Doctrine configuration. For example, with a regular Composer install:
+
+```yaml
+# config/packages/doctrine.yaml
+doctrine:
+    orm:
+        naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+        mappings:
+            WalletKit:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/vendor/jolicode/wallet-kit/src/Bundle/Entity'
+                prefix: 'Jolicode\WalletKit\Bundle\Entity'
+                alias: WalletKit
+```
+
+Adjust `dir` if the library is installed somewhere else.
+
+The entities don't set explicit column names: their indexes and unique constraints refer to snake_case columns (`device_id`, `batch_group_id`, `processing_started_at`, ...). They require an underscore naming strategy such as `underscore_number_aware`, which is the DoctrineBundle recipe default. With Doctrine's plain default strategy, the columns would be named `deviceId`, `batchGroupId`, ... and the index definitions would fail.
+
+Then create the tables. Generate a migration (`php bin/console doctrine:migrations:diff`) rather than using `doctrine:schema:update` in production.
 
 ### Registration lifecycle
 
@@ -340,7 +391,7 @@ The web service is resilient to iOS re-registration behaviors:
 
 **Unregistration always answers `200`**, even when no matching registration row exists (device mismatch, row pruned by a previous APNs 410, ...). Apple's protocol expects a 2xx on DELETE: answering an error status leaves zombie registrations — the device keeps retrying while the row keeps receiving pushes. When the pass itself is unknown (or the authentication token does not match the pass' configured token), the controller still answers `401`; the tolerant 2xx applies to authenticated requests whose registration data does not match. A warning is logged whenever a device mismatch or pruned registration is detected.
 
-The default [`DoctrinePassRegistrationRepository`](../src/Bundle/Repository/DoctrinePassRegistrationRepository.php) reports what a `register()` call actually did through a `RegistrationResult` (created / push token rotated / unchanged). Custom implementations of [`PassRegistrationRepositoryInterface`](../src/Bundle/Repository/PassRegistrationRepositoryInterface.php) should return the same value object.
+The default [`DoctrinePassRegistrationRepository`](../src/Bundle/Repository/DoctrinePassRegistrationRepository.php) reports what a `register()` call actually did through a [`RegistrationResult`](../src/Bundle/Repository/RegistrationResult.php): `RegistrationResult::created()`, `RegistrationResult::rotated($previousPushToken)` or `RegistrationResult::unchanged()`. Custom implementations of [`PassRegistrationRepositoryInterface`](../src/Bundle/Repository/PassRegistrationRepositoryInterface.php) must return the same value object (see [Custom repository implementations](#custom-repository-implementations)).
 
 ### AppleRegistrationHandlerInterface (optional hook)
 
@@ -571,9 +622,15 @@ Source: [`SamsungCallbackController`](../src/Bundle/Controller/Samsung/SamsungCa
 
 ## Throttled bulk operations
 
-When `symfony/messenger` is available, the bundle registers three dispatchers that queue operations as [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php) entities in the database and process them in batches through Messenger. This prevents hitting platform API rate limits.
+The bundle registers three dispatchers that queue operations as [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php) entities in the database and process them in batches through Messenger. This prevents hitting platform API rate limits.
 
-Throttling requires Doctrine (for the `wallet_kit_pending_operation` table) and `symfony/messenger`.
+Throttling is loaded only when all of these are true:
+
+- `symfony/messenger` is installed (the dispatchers and the handler use `messenger.default_bus`);
+- `doctrine/doctrine-bundle` is installed (`doctrine/orm` alone is not enough), for the `wallet_kit_pending_operation` table — see [Doctrine mapping](#doctrine-mapping);
+- at least one platform is configured.
+
+All three dispatchers are always registered, but processors exist only for configured platforms. The handler silently ignores operations of any other platform, which then stay pending forever, so only queue operations for configured platforms.
 
 ### Configuration
 
@@ -742,17 +799,31 @@ To replace the default Doctrine implementations, implement the interface and reg
 
 ```php
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
+use Jolicode\WalletKit\Bundle\Repository\RegistrationResult;
 
 final class RedisPassRegistrationRepository implements PassRegistrationRepositoryInterface
 {
-    public function register(string $deviceId, string $passTypeId, string $serialNumber, string $pushToken): void
+    public function register(string $deviceId, string $passTypeId, string $serialNumber, string $pushToken): RegistrationResult
     {
-        // ...
+        $existingToken = /* look up the current registration's push token, or null */;
+
+        if (null === $existingToken) {
+            // store the new registration
+            return RegistrationResult::created();
+        }
+
+        if ($existingToken !== $pushToken) {
+            // update the push token in place
+            return RegistrationResult::rotated($existingToken);
+        }
+
+        return RegistrationResult::unchanged();
     }
 
-    public function unregister(string $deviceId, string $passTypeId, string $serialNumber): void
+    public function unregister(string $deviceId, string $passTypeId, string $serialNumber): bool
     {
-        // ...
+        // Return true only when a registration was actually removed:
+        // AppleRegistrationHandlerInterface::onDeviceUnregistered() fires only then.
     }
 
     public function findPushTokens(string $passTypeId, string $serialNumber): array
@@ -802,6 +873,8 @@ use Jolicode\WalletKit\Bundle\Google\ThrottledGoogleDispatcher;
 use Jolicode\WalletKit\Bundle\Push\ThrottledPushDispatcher;
 use Jolicode\WalletKit\Bundle\Samsung\ThrottledSamsungDispatcher;
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
+use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
