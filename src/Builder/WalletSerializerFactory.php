@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder;
 
+use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventDateTimeNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventVenueNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingPolicyNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightHeaderNormalizer;
@@ -42,15 +45,23 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageUriNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LatLongPointNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LinksModuleDataNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LocalizedStringNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MerchantLocationNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MessageNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ModuleViewConstraintsNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MoneyNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\PassConstraintsNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ReviewNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeTotpDetailsNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeTotpDetailsTotpParametersNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeValuesNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\SaveRestrictionsNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\SecurityAnimationNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TextModuleDataNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TimeIntervalNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TranslatedStringNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\UriNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ValueAddedModuleDataNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\ActivationStatusNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\PurchaseDetailsNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketCostNormalizer;
@@ -117,6 +128,9 @@ final class WalletSerializerFactory
             new ImageNormalizer(),
             new GoogleBarcodeNormalizer(),
             new RotatingBarcodeNormalizer(),
+            new RotatingBarcodeTotpDetailsNormalizer(),
+            new RotatingBarcodeTotpDetailsTotpParametersNormalizer(),
+            new RotatingBarcodeValuesNormalizer(),
             new MoneyNormalizer(),
             new GoogleDateTimeNormalizer(),
             new TimeIntervalNormalizer(),
@@ -128,6 +142,11 @@ final class WalletSerializerFactory
             new ImageModuleDataNormalizer(),
             new GroupingInfoNormalizer(),
             new PassConstraintsNormalizer(),
+            new MerchantLocationNormalizer(),
+            new ModuleViewConstraintsNormalizer(),
+            new ValueAddedModuleDataNormalizer(),
+            new SaveRestrictionsNormalizer(),
+            new ReviewNormalizer(),
             new CallbackOptionsNormalizer(),
             new SecurityAnimationNormalizer(),
             new AppTargetNormalizer(),
@@ -148,6 +167,8 @@ final class WalletSerializerFactory
             new GiftCardObjectNormalizer(),
             new EventSeatNormalizer(),
             new EventReservationInfoNormalizer(),
+            new EventVenueNormalizer(),
+            new EventDateTimeNormalizer(),
             new EventTicketClassNormalizer(),
             new EventTicketObjectNormalizer(),
             new AirportInfoNormalizer(),
@@ -156,6 +177,7 @@ final class WalletSerializerFactory
             new FrequentFlyerInfoNormalizer(),
             new ReservationInfoNormalizer(),
             new BoardingAndSeatingInfoNormalizer(),
+            new BoardingAndSeatingPolicyNormalizer(),
             new FlightClassNormalizer(),
             new FlightObjectNormalizer(),
             new TicketSeatNormalizer(),

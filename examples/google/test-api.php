@@ -9,8 +9,6 @@ use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
-use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
-use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Symfony\Component\HttpClient\HttpClient;
@@ -37,14 +35,9 @@ $context = (new WalletPlatformContext())
     );
 
 $built = WalletPass::loyalty($context, programName: 'API Test Loyalty')
+    ->withProgramLogo('https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png') // required by Google
     ->withAccount(accountName: 'Jane Doe', accountId: 'USER-42')
     ->build();
-
-// Google requires a programLogo on LoyaltyClass. The cross-platform builder does not
-// expose it, so we set it on the underlying model before sending.
-$built->google()->issuerClass->programLogo = new Image(
-    sourceUri: new ImageUri('https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png'),
-);
 
 // === API client ===
 $http = HttpClient::create();

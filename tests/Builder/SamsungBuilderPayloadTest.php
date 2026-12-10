@@ -1,0 +1,341 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jolicode\WalletKit\Tests\Builder;
+
+use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightHeader;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Serializer\Serializer;
+
+/**
+ * Builder output for Samsung Wallet, checked against the Card Specifications (required keys included).
+ */
+final class SamsungBuilderPayloadTest extends TestCase
+{
+    use PayloadAssertTrait;
+
+    private const string LOGO = 'https://example.com/logo.png';
+
+    private const string MAIN_IMG = 'https://example.com/main.png';
+
+    private Serializer $serializer;
+
+    protected function setUp(): void
+    {
+        $this->serializer = BuilderTestSerializerFactory::create();
+    }
+
+    private function context(?string $providerName = 'Example Provider'): WalletPlatformContext
+    {
+        return (new WalletPlatformContext())->withSamsung(
+            refId: 'ref-1',
+            appLinkLogo: self::LOGO,
+            appLinkName: 'Example App',
+            appLinkData: 'https://example.com/app',
+            providerName: $providerName,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function attributes(Card $card, string $cardType): array
+    {
+        $json = $this->serializer->normalize($card);
+        self::assertIsArray($json);
+        $attributes = $json['card']['data'][0]['attributes'];
+        self::assertSamsungConforms($cardType, $attributes);
+
+        return $attributes;
+    }
+
+    private function flight(WalletPlatformContext $ctx): \Jolicode\WalletKit\Builder\Flight\FlightWalletBuilder
+    {
+        return WalletPass::flight(
+            $ctx,
+            'Pat Lee',
+            new ReservationInfo(confirmationCode: 'ABC123'),
+            new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'ZZ'), flightNumber: '101'),
+            new AirportInfo(airportIataCode: 'SFO', airportNameOverride: new LocalizedString(new TranslatedString('en', 'San Francisco')), terminal: '2', gate: 'A1'),
+            new AirportInfo(airportIataCode: 'LAX', airportNameOverride: new LocalizedString(new TranslatedString('en', 'Los Angeles')), terminal: '4', gate: 'B9'),
+        );
+    }
+
+    public function testGiftCardMapsCardNumberPinAndTitle(): void
+    {
+        $built = WalletPass::giftCard($this->context(), '6034932523842700')
+            ->withPin('1234')
+            ->withForegroundColor(Color::fromHex('#ffffff'))
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'giftcard');
+        self::assertSame('6034932523842700', $attrs['barcode.value']);
+        self::assertSame('1234', $attrs['barcode.pin']);
+        self::assertArrayNotHasKey('amount', $attrs);
+        self::assertSame('Example Provider', $attrs['title']);
+        self::assertSame('Example Provider', $attrs['providerName']);
+        self::assertSame('light', $attrs['fontColor']);
+    }
+
+    public function testGiftCardKeepsAppleBarcodeAndAddsPin(): void
+    {
+        $built = WalletPass::giftCard($this->context(), '6034')
+            ->withPin('9999')
+            ->addAppleBarcode(new Barcode(null, BarcodeFormatEnum::CODE_128, '6034', 'iso-8859-1'))
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'giftcard');
+        self::assertSame('BARCODE', $attrs['barcode.serialType']);
+        self::assertSame('CODE_128', $attrs['barcode.ptSubFormat']);
+        self::assertSame('9999', $attrs['barcode.pin']);
+    }
+
+    public function testProviderNameFallsBackToAppleOrganization(): void
+    {
+        $ctx = $this->context(null)->withApple('T', 'pass.x', 'SN', 'Apple Org', 'Apple description');
+
+        $attrs = $this->attributes(WalletPass::giftCard($ctx, '1')->build()->samsung(), 'giftcard');
+        self::assertSame('Apple Org', $attrs['providerName']);
+    }
+
+    public function testMissingProviderNameThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('providerName');
+
+        WalletPass::giftCard($this->context(null), '1')->build();
+    }
+
+    public function testMissingAppLinkThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('appLinkLogo');
+
+        WalletPass::giftCard((new WalletPlatformContext())->withSamsung(refId: 'r', providerName: 'P'), '1')->build();
+    }
+
+    public function testBarcodeMappingSetsPresentationFormats(): void
+    {
+        $cases = [
+            [BarcodeFormatEnum::QR, 'QRCODE', 'QRCODE', 'QR_CODE'],
+            [BarcodeFormatEnum::PDF417, 'BARCODE', 'BARCODE', 'PDF_417'],
+            [BarcodeFormatEnum::AZTEC, 'BARCODE', 'BARCODE', 'AZTEC'],
+            [BarcodeFormatEnum::CODE_128, 'BARCODE', 'BARCODE', 'CODE_128'],
+        ];
+
+        foreach ($cases as [$format, $serialType, $ptFormat, $ptSubFormat]) {
+            $built = WalletPass::loyalty($this->context(), 'Rewards')
+                ->addAppleBarcode(new Barcode(null, $format, 'M', 'iso-8859-1'))
+                ->build();
+            $attrs = $this->attributes($built->samsung(), 'loyalty');
+            self::assertSame($serialType, $attrs['barcode.serialType'], $format->value);
+            self::assertSame($ptFormat, $attrs['barcode.ptFormat'], $format->value);
+            self::assertSame($ptSubFormat, $attrs['barcode.ptSubFormat'], $format->value);
+        }
+    }
+
+    public function testLoyaltyMapsAccount(): void
+    {
+        $built = WalletPass::loyalty($this->context(), 'Rewards')
+            ->withAccount('Jane Doe', 'ACC-9')
+            ->withProgramLogo(self::LOGO)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'loyalty');
+        self::assertSame('Rewards', $attrs['title']);
+        self::assertSame('Jane Doe', $attrs['user']);
+        self::assertSame('ACC-9', $attrs['barcode.value']);
+        self::assertSame('SERIALNUMBER', $attrs['barcode.serialType']);
+        self::assertSame(self::LOGO, $attrs['logoImage']);
+    }
+
+    public function testEventTicketMapsSchedule(): void
+    {
+        $start = new \DateTimeImmutable('2026-07-20T20:00:00+02:00');
+        $end = new \DateTimeImmutable('2026-07-20T23:00:00+02:00');
+
+        $built = WalletPass::eventTicket($this->context(), 'Big Concert')
+            ->withEventDateTime($start, $end)
+            ->withTicketNumber('T-1')
+            ->withTicketHolderName('Alex')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungLogo(self::LOGO)
+            ->withSamsungNotice('Doors open at 19:00')
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'ticket');
+        self::assertSame($start->getTimestamp() * 1000, $attrs['startDate']);
+        self::assertSame($end->getTimestamp() * 1000, $attrs['endDate']);
+        self::assertSame('T-1', $attrs['reservationNumber']);
+        self::assertSame('Doors open at 19:00', $attrs['noticeDesc']);
+        self::assertSame(self::LOGO, $attrs['logoImage.darkUrl']);
+    }
+
+    public function testEventTicketStartFallsBackToValidity(): void
+    {
+        $built = WalletPass::eventTicket($this->context(), 'Big Concert')
+            ->withGoogleValidityWindow('2026-07-20T20:00:00Z', '2026-07-21T00:00:00Z')
+            ->withTicketNumber('T-1')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungLogo(self::LOGO)
+            ->withSamsungNotice('Notice')
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'ticket');
+        self::assertSame(strtotime('2026-07-20T20:00:00Z') * 1000, $attrs['startDate']);
+        self::assertSame(strtotime('2026-07-21T00:00:00Z') * 1000, $attrs['endDate']);
+    }
+
+    public function testEventTicketWithoutReservationNumberThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('reservationNumber');
+
+        WalletPass::eventTicket($this->context(), 'Big Concert')
+            ->withEventDateTime(new \DateTimeImmutable('2026-07-20T20:00:00Z'))
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungLogo(self::LOGO)
+            ->withSamsungNotice('Notice')
+            ->build();
+    }
+
+    public function testEventTicketWithoutStartThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('startDate');
+
+        WalletPass::eventTicket($this->context(), 'Big Concert')
+            ->withTicketNumber('T-1')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungLogo(self::LOGO)
+            ->withSamsungNotice('Notice')
+            ->build();
+    }
+
+    public function testCouponHasRequiredFlagsAndValidityExpiry(): void
+    {
+        $built = WalletPass::offer($this->context(), 'Summer sale', 'Shop', RedemptionChannelEnum::BOTH)
+            ->withGoogleValidityWindow('2026-06-01T00:00:00Z', '2026-09-01T00:00:00Z')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'coupon');
+        self::assertSame(strtotime('2026-09-01T00:00:00Z') * 1000, $attrs['expiry']);
+        self::assertSame('N', $attrs['editableYn']);
+        self::assertSame('Y', $attrs['deletableYn']);
+        self::assertContains($attrs['displayRedeemButtonYn'], ['Y', 'N']);
+        self::assertContains($attrs['notificationYn'], ['Y', 'N']);
+    }
+
+    public function testCouponWithoutExpiryThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('expiry');
+
+        WalletPass::offer($this->context(), 'Summer sale', 'Shop', RedemptionChannelEnum::BOTH)
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->build();
+    }
+
+    public function testFlightMapsSeatingAndAirports(): void
+    {
+        $built = $this->flight($this->context())
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(boardingGroup: 'B', seatNumber: '14A', seatClass: 'Economy', sequenceNumber: '42'))
+            ->withSamsungLogo(self::LOGO)
+            ->withForegroundColor(Color::fromHex('#000000'))
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame('14A', $attrs['seatNumber']);
+        self::assertSame('Economy', $attrs['seatClass']);
+        self::assertSame('B', $attrs['boardingGroup']);
+        self::assertSame('42', $attrs['boardingSeqNo']);
+        self::assertSame('San Francisco', $attrs['departName']);
+        self::assertSame('Los Angeles', $attrs['arriveName']);
+        self::assertSame('A1', $attrs['departGate']);
+        self::assertSame('B9', $attrs['arriveGate']);
+        self::assertSame('ABC123', $attrs['reservationNumber']);
+        self::assertSame(self::LOGO, $attrs['providerLogo.lightUrl']);
+        self::assertSame('dark', $attrs['fontColor']);
+        self::assertArrayNotHasKey('gate', $attrs);
+    }
+
+    public function testFlightWithoutSeatThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('seatNumber');
+
+        $this->flight($this->context())->withSamsungLogo(self::LOGO)->build();
+    }
+
+    public function testTransitMapsTitleRouteSeatAndLogo(): void
+    {
+        $built = WalletPass::transit($this->context(), TransitTypeEnum::RAIL, TripTypeEnum::ONE_WAY)
+            ->withTitle('Paris → Lyon')
+            ->withRoute('Paris Gare de Lyon', 'Lyon Part-Dieu')
+            ->withSeatNumber('12')
+            ->withTicketNumber('TGV-1')
+            ->withLogo(self::LOGO)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame('Paris → Lyon', $attrs['title']);
+        self::assertSame('Paris Gare de Lyon', $attrs['departName']);
+        self::assertSame('Lyon Part-Dieu', $attrs['arriveName']);
+        self::assertSame('12', $attrs['seatNumber']);
+        self::assertSame(self::LOGO, $attrs['providerLogo']);
+    }
+
+    public function testGenericUsesValidityStartAndNotice(): void
+    {
+        $built = WalletPass::generic($this->context())
+            ->withGoogleCardTitle('Membership')
+            ->withGoogleValidityWindow('2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungNotice('Valid for one year')
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'generic');
+        self::assertSame(strtotime('2026-01-01T00:00:00Z') * 1000, $attrs['startDate']);
+        self::assertSame(strtotime('2026-12-31T00:00:00Z') * 1000, $attrs['endDate']);
+        self::assertSame('Valid for one year', $attrs['noticeDesc']);
+    }
+
+    public function testGenericWithoutNoticeThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('noticeDesc');
+
+        WalletPass::generic($this->context())->withSamsungMainImage(self::MAIN_IMG)->build();
+    }
+
+    public function testMutateSamsungRunsBeforeValidation(): void
+    {
+        $built = WalletPass::generic($this->context())
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->mutateSamsung(static function (Card $card): void {
+                $card->data[0]->attributes->noticeDesc = 'From mutator';
+            })
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'generic');
+        self::assertSame('From mutator', $attrs['noticeDesc']);
+    }
+}

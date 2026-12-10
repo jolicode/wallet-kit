@@ -6,17 +6,19 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 
 /**
  * @phpstan-import-type RotatingBarcodeTotpDetailsTotpParametersType from RotatingBarcodeTotpDetailsTotpParameters
+ * @phpstan-import-type TotpAlgorithm from TotpAlgorithmEnum
  *
- * @phpstan-type RotatingBarcodeTotpDetailsType array{totpParameters?: list<RotatingBarcodeTotpDetailsTotpParametersType>, periodMillis?: string}
+ * @phpstan-type RotatingBarcodeTotpDetailsType array{parameters?: list<RotatingBarcodeTotpDetailsTotpParametersType>, periodMillis?: string, algorithm?: TotpAlgorithm}
  */
 class RotatingBarcodeTotpDetails
 {
     /**
-     * @param list<RotatingBarcodeTotpDetailsTotpParameters>|null $totpParameters
+     * @param list<RotatingBarcodeTotpDetailsTotpParameters>|null $parameters
      */
     public function __construct(
-        public ?array $totpParameters = null,
+        public ?array $parameters = null,
         public ?string $periodMillis = null,
+        public ?TotpAlgorithmEnum $algorithm = null,
     ) {
     }
 }

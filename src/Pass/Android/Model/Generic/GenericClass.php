@@ -11,7 +11,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\MultipleDevicesAndHoldersAllowedStatusEnum;
-use Jolicode\WalletKit\Pass\Android\Model\Shared\NotifyPreferenceEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
@@ -29,9 +28,8 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type AppLinkDataType from AppLinkData
  * @phpstan-import-type MerchantLocationType from MerchantLocation
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
- * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  *
- * @phpstan-type GenericClassType array{id: string, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, enableSmartTap?: bool, redemptionIssuers?: list<string>, securityAnimation?: SecurityAnimationType, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference}
+ * @phpstan-type GenericClassType array{id: string, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, enableSmartTap?: bool, redemptionIssuers?: list<string>, securityAnimation?: SecurityAnimationType, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>}
  */
 class GenericClass
 {
@@ -58,7 +56,6 @@ class GenericClass
         public ?AppLinkData $appLinkData = null,
         public ?array $merchantLocations = null,
         public ?array $valueAddedModuleData = null,
-        public ?NotifyPreferenceEnum $notifyPreference = null,
     ) {
     }
 }

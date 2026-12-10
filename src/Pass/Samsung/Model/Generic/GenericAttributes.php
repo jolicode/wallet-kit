@@ -5,39 +5,54 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\Generic;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
- * @phpstan-import-type SamsungLocationType from Location
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type GenericAttributesType array{
  *     title: string,
  *     providerName: string,
  *     startDate: int,
  *     noticeDesc: string,
- *     appLinkLogo: string,
- *     appLinkName: string,
- *     appLinkData: string,
+ *     appLinkLogo?: string,
+ *     appLinkName?: string,
+ *     appLinkData?: string,
  *     mainImg?: string,
  *     subtitle?: string,
  *     eventId?: string,
  *     groupingId?: string,
  *     endDate?: int,
- *     logoImage?: SamsungImageType,
+ *     logoImage?: string,
+ *     'logoImage.darkUrl'?: string,
+ *     'logoImage.lightUrl'?: string,
  *     coverImage?: string,
  *     bgImage?: string,
  *     bgColor?: string,
- *     fontColor?: string,
+ *     fontColor?: FontColor,
  *     blinkColor?: string,
- *     serial1?: SamsungBarcodeType,
- *     serial2?: SamsungBarcodeType,
+ *     'serial1.value'?: string,
+ *     'serial1.serialType'?: SerialType,
+ *     'serial1.ptFormat'?: PtFormat,
+ *     'serial1.ptSubFormat'?: PtSubFormat,
+ *     'serial1.errorCorrectionLevel'?: string,
+ *     'serial2.value'?: string,
+ *     'serial2.serialType'?: SerialType,
+ *     'serial2.ptFormat'?: PtFormat,
+ *     'serial2.ptSubFormat'?: PtSubFormat,
+ *     'serial2.errorCorrectionLevel'?: string,
  *     csInfo?: string,
  *     providerViewLink?: string,
- *     locations?: list<SamsungLocationType>,
+ *     locations?: string,
  *     preventCaptureYn?: string,
  *     noNetworkSupportYn?: string,
  *     privacyModeYn?: string,
@@ -65,7 +80,7 @@ class GenericAttributes
         public ?string $coverImage = null,
         public ?string $bgImage = null,
         public ?Color $bgColor = null,
-        public ?Color $fontColor = null,
+        public ?FontColorEnum $fontColor = null,
         public ?Color $blinkColor = null,
         public ?SamsungBarcode $serial1 = null,
         public ?SamsungBarcode $serial2 = null,

@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Builder\AbstractWalletBuilder;
 use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\Internal\SamsungBoardingPassSubTypeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitClass;
@@ -25,6 +26,16 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
 {
     private ?string $ticketNumber = null;
 
+    private ?string $logoUri = null;
+
+    private ?string $title = null;
+
+    private ?string $originName = null;
+
+    private ?string $destinationName = null;
+
+    private ?string $seatNumber = null;
+
     public function __construct(
         WalletPlatformContext $context,
         private readonly GoogleTransitTypeEnum $googleTransitType,
@@ -36,6 +47,44 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     public function withTicketNumber(?string $ticketNumber): self
     {
         $this->ticketNumber = $ticketNumber;
+
+        return $this;
+    }
+
+    /**
+     * Operator logo image URL, required by Google Wallet transit classes.
+     */
+    public function withLogo(?string $uri): self
+    {
+        $this->logoUri = $uri;
+
+        return $this;
+    }
+
+    /**
+     * Card title (Samsung title). Defaults to the Apple pass description, then the provider name.
+     */
+    public function withTitle(?string $title): self
+    {
+        $this->title = $title;
+
+        return $this;
+    }
+
+    public function withRoute(?string $originName, ?string $destinationName): self
+    {
+        $this->originName = $originName;
+        $this->destinationName = $destinationName;
+
+        return $this;
+    }
+
+    /**
+     * Seat number, required by Samsung boarding passes (e.g. "12", or "Free" for unreserved seating).
+     */
+    public function withSeatNumber(?string $seatNumber): self
+    {
+        $this->seatNumber = $seatNumber;
 
         return $this;
     }
@@ -65,6 +114,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
                 issuerName: $this->context->googleIssuerName(),
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 transitType: $this->googleTransitType,
+                logo: self::googleImage($this->logoUri),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
@@ -84,27 +134,46 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
                 groupingInfo: $this->resolvedGoogleGrouping(),
             );
 
-            $googlePair = new GoogleWalletPair(GoogleVerticalEnum::TRANSIT, $transitClass, $transitObject);
+            $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::TRANSIT, $transitClass, $transitObject));
         }
 
         $samsungCard = null;
         if ($this->context->hasSamsung()) {
-            $s = $this->context->samsung;
-            $samsungSubType = \Jolicode\WalletKit\Builder\Internal\SamsungBoardingPassSubTypeMapper::fromTransitType($this->googleTransitType);
+            $s = $this->samsungContext();
+            $samsungSubType = SamsungBoardingPassSubTypeMapper::fromTransitType($this->googleTransitType);
+            $providerName = $this->resolvedSamsungProviderName();
+            $description = $this->context->apple?->description;
             $attributes = new BoardingPassAttributes(
-                title: 'Transit',
-                providerName: $this->context->hasApple() ? $this->context->apple->organizationName : ($this->context->hasGoogle() ? $this->context->googleIssuerName() : ''),
+                title: $this->title ?? (null !== $description && '' !== $description ? $description : $providerName),
+                providerName: $providerName,
                 bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
                 appLinkLogo: $s->appLinkLogo ?? '',
                 appLinkName: $s->appLinkName ?? '',
                 appLinkData: $s->appLinkData ?? '',
+                providerLogo: $this->resolvedSamsungLogo($this->logoUri),
+                seatNumber: $this->seatNumber,
                 reservationNumber: $this->ticketNumber,
+                departName: $this->originName,
+                arriveName: $this->destinationName,
                 barcode: $this->primarySamsungBarcode(),
+                noticeDesc: $this->resolvedSamsungNotice(),
+                fontColor: $this->resolvedSamsungFontColor(),
             );
             $samsungCard = $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, $samsungSubType, $attributes);
         }
 
         return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    }
+
+    protected function validateGooglePair(GoogleWalletPair $pair): void
+    {
+        \assert($pair->issuerClass instanceof TransitClass);
+        self::requireGoogleField($pair->issuerClass->logo, 'TransitClass', 'logo', 'Call withLogo().');
+    }
+
+    protected function validateSamsungAttributes(object $attributes): void
+    {
+        self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'appLinkLogo', 'appLinkName', 'appLinkData']);
     }
 
     private function appleTransitType(): TransitTypeEnum

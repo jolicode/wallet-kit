@@ -54,10 +54,6 @@ class LoyaltyObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['barcode'] = $this->normalizer->normalize($object->barcode, $format, $context);
         }
 
-        if (null !== $object->hexBackgroundColor) {
-            $data['hexBackgroundColor'] = $object->hexBackgroundColor->hex();
-        }
-
         if (null !== $object->messages) {
             $messages = [];
             foreach ($object->messages as $message) {

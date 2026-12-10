@@ -39,10 +39,6 @@ class TransitClassNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['transitOperatorName'] = $this->normalizer->normalize($object->transitOperatorName, $format, $context);
         }
 
-        if (null !== $object->localizedTransitOperatorName) {
-            $data['localizedTransitOperatorName'] = $this->normalizer->normalize($object->localizedTransitOperatorName, $format, $context);
-        }
-
         if (null !== $object->logo) {
             $data['logo'] = $this->normalizer->normalize($object->logo, $format, $context);
         }
@@ -129,10 +125,6 @@ class TransitClassNormalizer implements NormalizerInterface, NormalizerAwareInte
 
         if (null !== $object->languageOverride) {
             $data['languageOverride'] = $object->languageOverride;
-        }
-
-        if (null !== $object->customTransitTypeLabel) {
-            $data['customTransitTypeLabel'] = $this->normalizer->normalize($object->customTransitTypeLabel, $format, $context);
         }
 
         if (null !== $object->merchantLocations) {

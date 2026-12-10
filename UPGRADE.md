@@ -1,0 +1,65 @@
+# Upgrade guide
+
+## Payload conformance fixes (unreleased)
+
+These changes make the generated payloads match what Apple, Google and Samsung actually accept. Most of them change public model constructors or enum values. Payloads built with the old shapes were already rejected by the platforms, so code that "worked" was producing invalid passes.
+
+### Builders
+
+| Before | After |
+|--------|-------|
+| Google classes defaulted to `ReviewStatusEnum::DRAFT` | Default is `UNDER_REVIEW`. Pass `defaultReviewStatus: ReviewStatusEnum::DRAFT` to `withGoogle()` to keep drafts. |
+| Loyalty / Transit / Flight Google payloads built without a logo or departure time | `build()` throws `MissingRequiredFieldException`. Call `withProgramLogo()`, `withLogo()`, `withLocalScheduledDepartureDateTime()` (or set a validity window start). |
+| Apple `webServiceURL` set on the context was silently dropped | It now reaches `pass.json` and must come with a token: put it on the context or call `withAppleAuthenticationToken()`. URL over HTTPS, token ≥ 16 chars, else `InvalidAppleWebServiceException`. |
+| `withAppleWebService('http://…')` threw `\ValueError` | Throws `InvalidAppleWebServiceException`. |
+| Samsung payloads with empty `providerName`, app links, dates or notice | `build()` throws `MissingRequiredFieldException` for fields the card type requires. Pass `providerName` (or rely on the Apple organization / Google issuer name) and the app links to `withSamsung()`, and see the "Required inputs" table in [docs/builder-examples.md](docs/builder-examples.md#required-inputs). |
+| Samsung coupon `expiry` defaulted to now + 365 days | Taken from the validity window end (`withGoogleValidityWindow()`); required. |
+
+Required-field validation runs after `mutateGoogle()` / `mutateSamsung()`, so a mutator can still provide any field the builder has no setter for.
+
+### Google models
+
+| Before | After |
+|--------|-------|
+| `EventTicketClass(eventName: 'x', localizedEventName: …)` | `eventName: LocalizedString` (required); `localizedEventName` removed |
+| `EventTicketClass(finePrint: 'x', localizedFinePrint: …)` | `finePrint: LocalizedString`; `localizedFinePrint` removed |
+| `EventTicketClass(venue: LocalizedString, dateTime: LocalizedString)` | `venue: EventVenue(name, address)`, `dateTime: EventDateTime(start, end, doorsOpen, doorsOpenLabel, customDoorsOpenLabel)` |
+| `EventTicketClass(confirmationCodeLabel: LocalizedString)` | `confirmationCodeLabel: ConfirmationCodeLabelEnum`; free text goes to `customConfirmationCodeLabel` |
+| `FlightClass(boardingPolicy: …, seatClassPolicy: …)` | `boardingAndSeatingPolicy: new BoardingAndSeatingPolicy(boardingPolicy: …, seatClassPolicy: …)` |
+| `GiftCardObject` / `LoyaltyObject` / `OfferObject` `hexBackgroundColor` | Removed (set it on the class) |
+| `GenericClass` / `GenericObject` `notifyPreference` | Removed |
+| `TransitClass` `localizedTransitOperatorName`, `customTransitTypeLabel` | Removed (use `transitOperatorName`) |
+| `MerchantLocation(merchantName: …, latitude, longitude)` | `MerchantLocation(latitude, longitude)` |
+| `ValueAddedModuleData(id, totalValue, fields: list<ValueAddedField>)` | `ValueAddedModuleData(header, body, image, uri, sortIndex, viewConstraints: ModuleViewConstraints)`; `ValueAddedField` removed |
+| `SaveRestrictions(restrictionStatus: SaveRestrictionStatusEnum)` | `SaveRestrictions(restrictToEmailSha256: string)`; `SaveRestrictionStatusEnum` removed |
+| `RotatingBarcode(values: …)` | `RotatingBarcode(initialRotatingBarcodeValues: …)` |
+| `RotatingBarcodeTotpDetails(totpParameters: …)` | `RotatingBarcodeTotpDetails(parameters: …, algorithm: TotpAlgorithmEnum)` |
+
+### Apple models
+
+| Before | After |
+|--------|-------|
+| `SemanticTags(changeSeatURL: …, managementURL: …, …)` (12 URL / contact keys) | Same named arguments on `Pass` (top-level keys), plus `registerServiceAnimalURL`, `requestWheelchairURL` |
+| `SemanticTags(orderFoodURL: …)` | `Pass(orderFoodURL: …)` |
+| `SemanticTags(businessChatIdentifier: …)` | Removed (not an Apple key) |
+| `EventDateInfo(startDate, endDate, timeZone)` | `EventDateInfo(date, ignoreTimeComponents, timeZone, unannounced, undetermined)` |
+| `RelevantDate(startDate, endDate)` | Unchanged, plus `RelevantDate::at($date)` for the single-date form; mixing both forms throws `InvalidPayloadException` |
+| `barcodes[].altText: null` in output | Key omitted |
+
+### Samsung models
+
+| Before | After |
+|--------|-------|
+| Nested `"barcode": {"value": …}`, `"logoImage": {"darkUrl": …}` | Flat keys: `"barcode.value"`, `"logoImage.darkUrl"`, `"serial1.serialType"` (consumers of the normalized arrays must read the dotted keys) |
+| `"locations": [ … ]` | JSON string; at most 10 entries / 1024 characters (`InvalidPayloadException` otherwise) |
+| `new Location(lat, lng, address, name)` | `new Location(address, name, lat, lng)`: `address` and `name` are required |
+| `SerialTypeEnum::SERIAL`, `DUAL_BARCODE`, `NONE` | `SERIAL_NUMBER`, `BARCODE`, `QRCODE`, `SHIPPING`, `CALL_ORDER`, `URL` |
+| `SamsungBarcode(ptFormat: 'qrcode', ptSubFormat: '…')` | `ptFormat: PtFormatEnum`, `ptSubFormat: PtSubFormatEnum`; new `errorCorrectionLevel`, `value2`, `generationType`, `interval` |
+| `fontColor: Color` | `fontColor: FontColorEnum` (`DARK` / `LIGHT`); builders derive it from `withForegroundColor()` |
+| `BoardingPassAttributes(gate: …)` | `departGate`; new `arriveGate`, `fontColor`, `blinkColor`, `locations` |
+| `SamsungImage(darkUrl, lightUrl)` | New optional `url` (bare `logoImage` / `providerLogo` key) |
+| `LoyaltyAttributes` | New `user` |
+
+### Spec baselines
+
+`tools/spec/apple-pass-keyset.json` and `tools/spec/samsung-wallet-keyset.json` must be regenerated (`castor spec:baseline:apple`, `castor spec:baseline:samsung`).

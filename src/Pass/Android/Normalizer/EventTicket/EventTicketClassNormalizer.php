@@ -27,13 +27,9 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         $data = [
             'id' => $object->id,
             'issuerName' => $object->issuerName,
-            'eventName' => $object->eventName,
+            'eventName' => $this->normalizer->normalize($object->eventName, $format, $context),
             'reviewStatus' => $object->reviewStatus->value,
         ];
-
-        if (null !== $object->localizedEventName) {
-            $data['localizedEventName'] = $this->normalizer->normalize($object->localizedEventName, $format, $context);
-        }
 
         if (null !== $object->eventId) {
             $data['eventId'] = $object->eventId;
@@ -72,15 +68,11 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->finePrint) {
-            $data['finePrint'] = $object->finePrint;
-        }
-
-        if (null !== $object->localizedFinePrint) {
-            $data['localizedFinePrint'] = $this->normalizer->normalize($object->localizedFinePrint, $format, $context);
+            $data['finePrint'] = $this->normalizer->normalize($object->finePrint, $format, $context);
         }
 
         if (null !== $object->confirmationCodeLabel) {
-            $data['confirmationCodeLabel'] = $this->normalizer->normalize($object->confirmationCodeLabel, $format, $context);
+            $data['confirmationCodeLabel'] = $object->confirmationCodeLabel->value;
         }
 
         if (null !== $object->customSeatLabel) {

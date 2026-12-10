@@ -21,16 +21,16 @@ class LocationNormalizer implements NormalizerInterface
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
         $data = [
-            'lat' => $object->lat,
-            'lng' => $object->lng,
+            'address' => $object->address,
+            'name' => $object->name,
         ];
 
-        if (null !== $object->address) {
-            $data['address'] = $object->address;
+        if (null !== $object->lat) {
+            $data['lat'] = $object->lat;
         }
 
-        if (null !== $object->name) {
-            $data['name'] = $object->name;
+        if (null !== $object->lng) {
+            $data['lng'] = $object->lng;
         }
 
         return $data;

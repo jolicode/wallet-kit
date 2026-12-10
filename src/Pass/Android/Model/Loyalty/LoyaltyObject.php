@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Model\Loyalty;
 
-use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
@@ -41,7 +40,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
  * @phpstan-import-type SaveRestrictionsType from SaveRestrictions
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  *
- * @phpstan-type LoyaltyObjectType array{id: string, classId: string, state: State, accountName?: string, accountId?: string, loyaltyPoints?: LoyaltyPointsType, secondaryLoyaltyPoints?: LoyaltyPointsType, linkedOfferIds?: list<string>, barcode?: GoogleBarcodeType, hexBackgroundColor?: string, messages?: list<GoogleMessageType>, validTimeInterval?: TimeIntervalType, smartTapRedemptionValue?: string, disableExpirationNotification?: bool, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, rotatingBarcode?: RotatingBarcodeType, heroImage?: ImageType, groupingInfo?: GroupingInfoType, passConstraints?: PassConstraintsType, linkedObjectIds?: list<string>, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, saveRestrictions?: SaveRestrictionsType, notifyPreference?: NotifyPreference}
+ * @phpstan-type LoyaltyObjectType array{id: string, classId: string, state: State, accountName?: string, accountId?: string, loyaltyPoints?: LoyaltyPointsType, secondaryLoyaltyPoints?: LoyaltyPointsType, linkedOfferIds?: list<string>, barcode?: GoogleBarcodeType, messages?: list<GoogleMessageType>, validTimeInterval?: TimeIntervalType, smartTapRedemptionValue?: string, disableExpirationNotification?: bool, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, appLinkData?: AppLinkDataType, rotatingBarcode?: RotatingBarcodeType, heroImage?: ImageType, groupingInfo?: GroupingInfoType, passConstraints?: PassConstraintsType, linkedObjectIds?: list<string>, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, saveRestrictions?: SaveRestrictionsType, notifyPreference?: NotifyPreference}
  */
 class LoyaltyObject
 {
@@ -64,7 +63,6 @@ class LoyaltyObject
         public ?LoyaltyPoints $secondaryLoyaltyPoints = null,
         public ?array $linkedOfferIds = null,
         public ?Barcode $barcode = null,
-        public ?Color $hexBackgroundColor = null,
         public ?array $messages = null,
         public ?TimeInterval $validTimeInterval = null,
         public ?string $smartTapRedemptionValue = null,

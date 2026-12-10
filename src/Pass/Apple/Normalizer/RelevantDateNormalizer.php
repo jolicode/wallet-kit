@@ -20,9 +20,13 @@ class RelevantDateNormalizer implements NormalizerInterface
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
+        if (null !== $object->date) {
+            return ['date' => $object->date];
+        }
+
         return [
-            'startDate' => $object->startDate,
-            'endDate' => $object->endDate,
+            'startDate' => (string) $object->startDate,
+            'endDate' => (string) $object->endDate,
         ];
     }
 

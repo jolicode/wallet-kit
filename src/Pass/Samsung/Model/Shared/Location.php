@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\Shared;
 
 /**
- * @phpstan-type SamsungLocationType array{lat: float, lng: float, address?: string, name?: string}
+ * One entry of the "locations" attribute (encoded as a JSON string, at most 10 entries / 1024 characters).
+ *
+ * @phpstan-type SamsungLocationType array{address: string, name: string, lat?: float, lng?: float}
  */
 class Location
 {
     public function __construct(
-        public float $lat,
-        public float $lng,
-        public ?string $address = null,
-        public ?string $name = null,
+        public string $address,
+        public string $name,
+        public ?float $lat = null,
+        public ?float $lng = null,
     ) {
     }
 }

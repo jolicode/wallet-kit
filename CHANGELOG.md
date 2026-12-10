@@ -8,6 +8,26 @@
 - **`Color` value object** — unified color handling with `Color::fromRgb()`, `Color::fromHex()`, `Color::fromRgbString()` factory methods and `->rgb()` / `->hex()` output, replacing raw string color values across all platforms.
 - **Apple registration lifecycle hardening (bundle)** — idempotent re-registrations on the Apple Web Service (unchanged device + token writes nothing), in-place push token rotation with hashed-token logging (`PassRegistrationOutcome` + `RegistrationResult` on `PassRegistrationRepositoryInterface::register()`), tolerant unregister that always answers `200` on authenticated requests (Apple's contract — error answers leave zombie registrations), and an optional `AppleRegistrationHandlerInterface` hook for application-side cleanup of external push resources on register / rotation / unregister (best-effort: handler failures are logged and never break the device contract).
 
+### Fixed — payloads now match what Apple, Google and Samsung accept
+
+Builder and normalizer output is now checked against each platform's reference: a pinned copy of the Google Wallet discovery document (rev 20261209), Apple's Wallet Passes key lists, and Samsung's Card Specifications (`tests/Fixtures/`). See [UPGRADE.md](UPGRADE.md) for the migration.
+
+- **Google** — class/object pairs in all 7 verticals were rejected by the API. `EventTicketClass.eventName` / `finePrint` are `LocalizedString`; `venue` / `dateTime` are `EventVenue` / `EventDateTime`; `confirmationCodeLabel` is an enum; Flight policies live in `boardingAndSeatingPolicy`; `ValueAddedModuleData`, `SaveRestrictions`, `RotatingBarcode` (`initialRotatingBarcodeValues`) and TOTP details (`parameters`, `algorithm`) follow the spec; keys Google doesn't know are gone (`hexBackgroundColor` on GiftCard/Loyalty/Offer objects, `notifyPreference` on Generic, `localizedTransitOperatorName`, `customTransitTypeLabel`, `MerchantLocation.merchantName`). Required fields are now set or enforced: Generic `header`/`cardTitle`, Flight `localScheduledDepartureDateTime`, Loyalty `programLogo`/`programName`, Transit `logo`.
+- **Google** — the default review status is `UNDER_REVIEW` instead of `DRAFT` (a draft class cannot hold objects).
+- **Google** — `MerchantLocation`, `ValueAddedModuleData`, `SaveRestrictions`, `Review` and rotating-barcode normalizers were missing from `WalletSerializerFactory`, so any payload using them failed to serialize.
+- **Apple** — `webServiceURL` / `authenticationToken` from the context (`withAppleDefaults()`, Symfony bundle) now reach `pass.json`, validated as a pair (HTTPS, token ≥ 16 chars).
+- **Apple** — the 14 service URLs (`changeSeatURL`, `managementURL`, …, `registerServiceAnimalURL`, `requestWheelchairURL`) and `orderFoodURL` are top-level `Pass` keys instead of semantic tags; `businessChatIdentifier` is removed. `EventDateInfo` uses `date`, `ignoreTimeComponents`, `timeZone`, `unannounced`, `undetermined`. `Barcode.altText` is omitted when null, an empty `userInfo` is omitted instead of encoding as `[]`, and `RelevantDate` supports the single `date` form.
+- **Samsung** — images and barcodes are flat dotted keys (`logoImage.darkUrl`, `barcode.value`, `serial1.serialType`); `locations` is a JSON string (≤ 10 entries, ≤ 1024 chars) whose entries require `address` and `name`; `serialType` / `ptFormat` / `ptSubFormat` use the documented values and are always set by the barcode mapper; `fontColor` is `dark`/`light`.
+- **Samsung builders** — gift card number and PIN go to the barcode (not `amount`), titles are no longer hard-coded, `providerName` is never empty, event/coupon/generic dates come from the event schedule or validity window, coupons emit the required `editableYn`/`deletableYn`/`displayRedeemButtonYn`/`notificationYn`, flights map seat, class, boarding group/sequence, airport names and gates (`departGate`/`arriveGate`), loyalty maps the member name (`user`) and account id.
+
+### Added (alongside the payload fixes)
+
+- `mutateGoogle(callable)` on every builder. Required-field checks run after `mutateGoogle()` / `mutateSamsung()`, so mutators can supply fields too.
+- Builder setters: `withGoogleHeader()` (Generic), `withLocalScheduledDepartureDateTime()` (Flight), `withProgramLogo()` (Loyalty), `withLogo()`, `withTitle()`, `withRoute()`, `withSeatNumber()` (Transit), `withVenue()`, `withEventDateTime()` (EventTicket), `withAppleAuthenticationToken()`, `withSamsungMainImage()`, `withSamsungLogo()`, `withSamsungNotice()` (all).
+- `SamsungWalletContext::$providerName` (`withSamsung(providerName: …)`).
+- `MissingRequiredFieldException`, `InvalidAppleWebServiceException`, `InvalidPayloadException` (all `WalletKitException`).
+- Conformance tests: every Google, Apple and Samsung model is instantiated fully populated and its output validated against the pinned platform references.
+
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 
 ### Added

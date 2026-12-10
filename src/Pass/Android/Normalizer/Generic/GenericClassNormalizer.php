@@ -100,10 +100,6 @@ class GenericClassNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['valueAddedModuleData'] = $valueAddedModuleData;
         }
 
-        if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
-        }
-
         return $data;
     }
 

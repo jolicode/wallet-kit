@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Normalizer\Generic;
 
 use Jolicode\WalletKit\Pass\Samsung\Model\Generic\GenericAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -29,10 +30,14 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             'providerName' => $object->providerName,
             'startDate' => $object->startDate,
             'noticeDesc' => $object->noticeDesc,
-            'appLinkLogo' => $object->appLinkLogo,
-            'appLinkName' => $object->appLinkName,
-            'appLinkData' => $object->appLinkData,
         ];
+
+        // App links are optional on generic cards: omit them rather than sending empty strings.
+        foreach (['appLinkLogo', 'appLinkName', 'appLinkData'] as $key) {
+            if ('' !== $object->{$key}) {
+                $data[$key] = $object->{$key};
+            }
+        }
 
         if (null !== $object->mainImg) {
             $data['mainImg'] = $object->mainImg;
@@ -55,7 +60,7 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
         }
 
         if (null !== $object->logoImage) {
-            $data['logoImage'] = $this->normalizer->normalize($object->logoImage, $format, $context);
+            $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
         }
 
         if (null !== $object->coverImage) {
@@ -71,7 +76,7 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
         }
 
         if (null !== $object->fontColor) {
-            $data['fontColor'] = $object->fontColor->hex();
+            $data['fontColor'] = $object->fontColor->value;
         }
 
         if (null !== $object->blinkColor) {
@@ -79,11 +84,11 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
         }
 
         if (null !== $object->serial1) {
-            $data['serial1'] = $this->normalizer->normalize($object->serial1, $format, $context);
+            $data += SamsungFlatKeys::prefix('serial1', $this->normalizer->normalize($object->serial1, $format, $context));
         }
 
         if (null !== $object->serial2) {
-            $data['serial2'] = $this->normalizer->normalize($object->serial2, $format, $context);
+            $data += SamsungFlatKeys::prefix('serial2', $this->normalizer->normalize($object->serial2, $format, $context));
         }
 
         if (null !== $object->csInfo) {
@@ -99,7 +104,7 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             foreach ($object->locations as $location) {
                 $locations[] = $this->normalizer->normalize($location, $format, $context);
             }
-            $data['locations'] = $locations;
+            $data['locations'] = SamsungFlatKeys::locations($locations);
         }
 
         if (null !== $object->preventCapture) {

@@ -33,7 +33,14 @@ $refId = 'samsung-offer-' . date('Ymd-His');
 
 // === Build the pass ===
 $context = (new WalletPlatformContext())
-    ->withSamsung(refId: $refId, language: 'en');
+    ->withSamsung(
+        refId: $refId,
+        language: 'en',
+        appLinkLogo: 'https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png',
+        appLinkName: 'WalletKit Test Shop',
+        appLinkData: 'https://example.com',
+        providerName: 'WalletKit Test Shop',
+    );
 
 $built = WalletPass::offer(
     $context,
@@ -42,6 +49,8 @@ $built = WalletPass::offer(
     redemptionChannel: RedemptionChannelEnum::BOTH,
 )
     ->withBackgroundColor(Color::fromRgbString('rgb(200, 50, 80)'))
+    ->withGoogleValidityWindow(date('c'), date('c', strtotime('+30 days'))) // Samsung coupon expiry (required)
+    ->withSamsungMainImage('https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png') // Samsung mainImg (required)
     ->build();
 
 // === API client ===

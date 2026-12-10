@@ -20,12 +20,17 @@ class BarcodeNormalizer implements NormalizerInterface
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
-        return [
-            'altText' => $object->altText,
+        $data = [
             'format' => $object->format->value,
             'message' => $object->message,
             'messageEncoding' => $object->messageEncoding,
         ];
+
+        if (null !== $object->altText) {
+            $data['altText'] = $object->altText;
+        }
+
+        return $data;
     }
 
     /**

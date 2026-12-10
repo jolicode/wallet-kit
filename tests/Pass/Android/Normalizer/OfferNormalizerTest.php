@@ -93,11 +93,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class OfferNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -221,7 +224,6 @@ final class OfferNormalizerTest extends TestCase
                 alternateText: 'OFFER20PCT',
                 renderEncoding: BarcodeRenderEncodingEnum::UTF_8,
             ),
-            hexBackgroundColor: Color::fromHex('#FF6B35'),
             messages: $messages,
             validTimeInterval: new TimeInterval(
                 new GoogleDateTime('2025-06-01T00:00:00Z'),
@@ -245,6 +247,8 @@ final class OfferNormalizerTest extends TestCase
         );
 
         $classData = $this->serializer->normalize($class);
+
+        self::assertGoogleConformsTo('OfferClass', $classData);
 
         self::assertSame('offer-class-001', $classData['id']);
         self::assertSame('Deal Store', $classData['issuerName']);
@@ -313,10 +317,12 @@ final class OfferNormalizerTest extends TestCase
 
         $objectData = $this->serializer->normalize($object);
 
+        self::assertGoogleConformsTo('OfferObject', $objectData);
+
         self::assertSame('offer-object-001', $objectData['id']);
         self::assertSame('offer-class-001', $objectData['classId']);
         self::assertSame('ACTIVE', $objectData['state']);
-        self::assertSame('#ff6b35', $objectData['hexBackgroundColor']);
+        self::assertArrayNotHasKey('hexBackgroundColor', $objectData);
         self::assertSame('offer-redeem-001', $objectData['smartTapRedemptionValue']);
         self::assertFalse($objectData['disableExpirationNotification']);
         self::assertSame(['linked-1', 'linked-2'], $objectData['linkedObjectIds']);

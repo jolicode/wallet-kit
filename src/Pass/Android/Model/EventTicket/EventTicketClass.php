@@ -41,13 +41,15 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
+ * @phpstan-import-type EventVenueType from EventVenue
+ * @phpstan-import-type EventDateTimeType from EventDateTime
+ * @phpstan-import-type ConfirmationCodeLabel from ConfirmationCodeLabelEnum
  *
  * @phpstan-type EventTicketClassType array{
  *     id: string,
  *     issuerName: string,
- *     eventName: string,
+ *     eventName: LocalizedStringType,
  *     reviewStatus: ReviewStatus,
- *     localizedEventName?: LocalizedStringType,
  *     eventId?: string,
  *     localizedIssuerName?: LocalizedStringType,
  *     hexBackgroundColor?: string,
@@ -55,11 +57,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  *     logo?: ImageType,
  *     wideLogo?: ImageType,
  *     heroImage?: ImageType,
- *     venue?: LocalizedStringType,
- *     dateTime?: LocalizedStringType,
- *     finePrint?: string,
- *     localizedFinePrint?: LocalizedStringType,
- *     confirmationCodeLabel?: LocalizedStringType,
+ *     venue?: EventVenueType,
+ *     dateTime?: EventDateTimeType,
+ *     finePrint?: LocalizedStringType,
+ *     confirmationCodeLabel?: ConfirmationCodeLabel,
  *     customSeatLabel?: LocalizedStringType,
  *     customRowLabel?: LocalizedStringType,
  *     customSectionLabel?: LocalizedStringType,
@@ -96,9 +97,8 @@ class EventTicketClass
     public function __construct(
         public string $id,
         public string $issuerName,
-        public string $eventName,
+        public LocalizedString $eventName,
         public ReviewStatusEnum $reviewStatus,
-        public ?LocalizedString $localizedEventName = null,
         public ?string $eventId = null,
         public ?LocalizedString $localizedIssuerName = null,
         public ?Color $hexBackgroundColor = null,
@@ -106,11 +106,10 @@ class EventTicketClass
         public ?Image $logo = null,
         public ?Image $wideLogo = null,
         public ?Image $heroImage = null,
-        public ?LocalizedString $venue = null,
-        public ?LocalizedString $dateTime = null,
-        public ?string $finePrint = null,
-        public ?LocalizedString $localizedFinePrint = null,
-        public ?LocalizedString $confirmationCodeLabel = null,
+        public ?EventVenue $venue = null,
+        public ?EventDateTime $dateTime = null,
+        public ?LocalizedString $finePrint = null,
+        public ?ConfirmationCodeLabelEnum $confirmationCodeLabel = null,
         public ?LocalizedString $customSeatLabel = null,
         public ?LocalizedString $customRowLabel = null,
         public ?LocalizedString $customSectionLabel = null,

@@ -10,11 +10,15 @@ use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Exception\ApplePlatformContextRequiredException;
 use Jolicode\WalletKit\Exception\GooglePlatformContextRequiredException;
+use Jolicode\WalletKit\Exception\InvalidAppleWebServiceException;
+use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode as GoogleBarcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
@@ -25,7 +29,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 
 /**
  * Portable wallet options shared across vertical builders.
@@ -81,13 +87,14 @@ trait CommonWalletBuilderTrait
         return $this;
     }
 
+    /**
+     * Per-pass Web Service settings. Overrides {@see AppleWalletContext::$webServiceURL} / {@see AppleWalletContext::$authenticationToken}.
+     * A random token is generated when the URL is set without one.
+     */
     public function withAppleWebService(?string $url, ?string $authenticationToken = null): static
     {
-        $this->common->webServiceURL = $url;
         if (null !== $url) {
-            if (!str_starts_with($url, 'https://')) {
-                throw new \ValueError('Apple requires the Web Service URL to be served over HTTPS.');
-            }
+            self::assertAppleWebServiceUrl($url);
 
             if (null === $authenticationToken) {
                 // Apple needs a 16+ character authentication token; 32 hex chars
@@ -95,6 +102,25 @@ trait CommonWalletBuilderTrait
                 $authenticationToken = bin2hex(random_bytes(16));
             }
         }
+        if (null !== $authenticationToken) {
+            self::assertAppleAuthenticationToken($authenticationToken);
+        }
+
+        $this->common->webServiceURL = $url;
+        $this->common->authenticationToken = $authenticationToken;
+
+        return $this;
+    }
+
+    /**
+     * Per-pass authentication token, completing a Web Service URL configured on the context (e.g. by the Symfony bundle).
+     */
+    public function withAppleAuthenticationToken(?string $authenticationToken): static
+    {
+        if (null !== $authenticationToken) {
+            self::assertAppleAuthenticationToken($authenticationToken);
+        }
+
         $this->common->authenticationToken = $authenticationToken;
 
         return $this;
@@ -184,6 +210,51 @@ trait CommonWalletBuilderTrait
     }
 
     /**
+     * Main card image (Samsung mainImg), required by Samsung coupons, event tickets and generic cards.
+     */
+    public function withSamsungMainImage(?string $url): static
+    {
+        $this->common->samsungMainImage = $url;
+
+        return $this;
+    }
+
+    /**
+     * Samsung logo (logoImage / providerLogo). Dark and light variants default to $url.
+     */
+    public function withSamsungLogo(?string $url, ?string $darkUrl = null, ?string $lightUrl = null): static
+    {
+        $this->common->samsungLogoUrl = $url;
+        $this->common->samsungLogoDarkUrl = $darkUrl;
+        $this->common->samsungLogoLightUrl = $lightUrl;
+
+        return $this;
+    }
+
+    /**
+     * Samsung notice text (noticeDesc). Defaults to the Apple pass description.
+     */
+    public function withSamsungNotice(?string $notice): static
+    {
+        $this->common->samsungNotice = $notice;
+
+        return $this;
+    }
+
+    /**
+     * Post-build hook on the Google class/object pair. Runs before required-field validation,
+     * so it can also supply fields the builder has no setter for.
+     *
+     * @param callable(GoogleWalletPair): void $mutator
+     */
+    public function mutateGoogle(callable $mutator): static
+    {
+        $this->common->googlePairMutator = $mutator;
+
+        return $this;
+    }
+
+    /**
      * @param callable(Card): void $mutator
      */
     public function mutateSamsung(callable $mutator): static
@@ -236,6 +307,36 @@ trait CommonWalletBuilderTrait
         return new GroupingInfo($this->common->groupingIdentifier, $this->common->groupingSortIndex);
     }
 
+    protected function finishGooglePair(GoogleWalletPair $pair): GoogleWalletPair
+    {
+        if (null !== $this->common->googlePairMutator) {
+            ($this->common->googlePairMutator)($pair);
+        }
+
+        $this->validateGooglePair($pair);
+
+        return $pair;
+    }
+
+    /**
+     * Checks fields Google requires but the models keep nullable. Verticals override this.
+     */
+    protected function validateGooglePair(GoogleWalletPair $pair): void
+    {
+    }
+
+    protected static function requireGoogleField(mixed $value, string $payload, string $field, string $hint): void
+    {
+        if (null === $value || '' === $value) {
+            throw MissingRequiredFieldException::forPlatform('Google Wallet', $payload, $field, $hint);
+        }
+    }
+
+    protected static function googleImage(?string $uri): ?Image
+    {
+        return null !== $uri ? new Image(new ImageUri($uri)) : null;
+    }
+
     protected function finishApplePass(Pass $pass): Pass
     {
         if (null !== $this->common->applePassMutator) {
@@ -255,6 +356,8 @@ trait CommonWalletBuilderTrait
             throw new ApplePlatformContextRequiredException('createApplePass() requires an Apple context.');
         }
 
+        [$webServiceURL, $authenticationToken] = $this->resolvedAppleWebService($apple);
+
         $pass = new Pass(
             description: $apple->description,
             organizationName: $apple->organizationName,
@@ -267,8 +370,8 @@ trait CommonWalletBuilderTrait
             barcodes: $this->common->appleBarcodes,
             associatedStoreIdentifiers: $this->common->associatedStoreIdentifiers,
             appLaunchURL: $this->common->appLaunchURL,
-            webServiceURL: $this->common->webServiceURL,
-            authenticationToken: $this->common->authenticationToken,
+            webServiceURL: $webServiceURL,
+            authenticationToken: $authenticationToken,
             backgroundColor: $this->common->backgroundColor,
             foregroundColor: $this->common->foregroundColor,
             labelColor: $this->common->labelColor,
@@ -280,9 +383,128 @@ trait CommonWalletBuilderTrait
         return $this->finishApplePass($pass);
     }
 
+    /**
+     * Builder values win over context defaults, field by field. Apple requires both or neither.
+     *
+     * @return array{?string, ?string}
+     */
+    private function resolvedAppleWebService(AppleWalletContext $apple): array
+    {
+        $url = $this->common->webServiceURL ?? $apple->webServiceURL;
+        $token = $this->common->authenticationToken ?? $apple->authenticationToken;
+
+        if (null === $url && null === $token) {
+            return [null, null];
+        }
+        if (null === $url || null === $token) {
+            throw InvalidAppleWebServiceException::incompletePair();
+        }
+
+        self::assertAppleWebServiceUrl($url);
+        self::assertAppleAuthenticationToken($token);
+
+        return [$url, $token];
+    }
+
+    private static function assertAppleWebServiceUrl(string $url): void
+    {
+        if (!str_starts_with($url, 'https://')) {
+            throw InvalidAppleWebServiceException::insecureUrl($url);
+        }
+    }
+
+    private static function assertAppleAuthenticationToken(string $token): void
+    {
+        if (\strlen($token) < 16) {
+            throw InvalidAppleWebServiceException::tokenTooShort();
+        }
+    }
+
     protected function primarySamsungBarcode(): ?SamsungBarcode
     {
         return SamsungBarcodeMapper::fromFirstAppleBarcode($this->common->appleBarcodes);
+    }
+
+    protected function samsungContext(): SamsungWalletContext
+    {
+        $samsung = $this->context->samsung;
+        if (null === $samsung) {
+            throw new SamsungPlatformContextRequiredException('This operation requires a Samsung context.');
+        }
+
+        return $samsung;
+    }
+
+    /**
+     * Context providerName, then Apple organization name, then Google issuer name. Empty when none is available.
+     */
+    protected function resolvedSamsungProviderName(): string
+    {
+        $candidates = [
+            $this->context->samsung?->providerName,
+            $this->context->apple?->organizationName,
+            $this->context->google?->issuerName,
+        ];
+        foreach ($candidates as $candidate) {
+            if (null !== $candidate && '' !== $candidate) {
+                return $candidate;
+            }
+        }
+
+        return '';
+    }
+
+    protected function resolvedSamsungFontColor(): ?FontColorEnum
+    {
+        return null !== $this->common->foregroundColor ? FontColorEnum::fromForeground($this->common->foregroundColor) : null;
+    }
+
+    protected function resolvedSamsungLogo(?string $fallbackUrl = null): ?SamsungImage
+    {
+        $url = $this->common->samsungLogoUrl ?? $fallbackUrl;
+        if (null === $url) {
+            return null;
+        }
+
+        return new SamsungImage(
+            darkUrl: $this->common->samsungLogoDarkUrl ?? $url,
+            lightUrl: $this->common->samsungLogoLightUrl ?? $url,
+            url: $url,
+        );
+    }
+
+    protected function resolvedSamsungNotice(): ?string
+    {
+        $notice = $this->common->samsungNotice ?? $this->context->apple->description ?? '';
+
+        return '' !== $notice ? $notice : null;
+    }
+
+    protected function resolvedSamsungMainImage(): ?string
+    {
+        return $this->common->samsungMainImage;
+    }
+
+    protected function validityStartMillis(): ?int
+    {
+        return self::epochMillis($this->common->validTimeInterval?->start?->date);
+    }
+
+    protected function validityEndMillis(): ?int
+    {
+        return self::epochMillis($this->common->validTimeInterval?->end?->date);
+    }
+
+    protected static function epochMillis(\DateTimeInterface|string|null $date): ?int
+    {
+        if (null === $date || '' === $date) {
+            return null;
+        }
+        if (\is_string($date)) {
+            $date = new \DateTimeImmutable($date);
+        }
+
+        return (int) $date->format('Uv');
     }
 
     /**
@@ -290,10 +512,7 @@ trait CommonWalletBuilderTrait
      */
     protected function createSamsungCard(CardTypeEnum $type, CardSubTypeEnum $subType, object $attributes): Card
     {
-        $samsung = $this->context->samsung;
-        if (null === $samsung) {
-            throw new SamsungPlatformContextRequiredException('createSamsungCard() requires a Samsung context.');
-        }
+        $samsung = $this->samsungContext();
 
         $now = (int) (microtime(true) * 1000);
 
@@ -320,6 +539,45 @@ trait CommonWalletBuilderTrait
             ($this->common->samsungCardMutator)($card);
         }
 
+        foreach ($card->data as $data) {
+            $this->validateSamsungAttributes($data->attributes);
+        }
+
         return $card;
+    }
+
+    /**
+     * Checks fields Samsung requires but the models keep nullable or default to empty. Verticals override this.
+     */
+    protected function validateSamsungAttributes(object $attributes): void
+    {
+    }
+
+    /**
+     * @param list<string> $properties attribute properties that must be non-empty; "logoImage" / "providerLogo" also require their dark and light URLs
+     */
+    protected static function requireSamsungFields(object $attributes, array $properties): void
+    {
+        $hints = [
+            'providerName' => 'Pass providerName to withSamsung(), or configure an Apple organization name or Google issuer name.',
+            'appLinkLogo' => 'Pass appLinkLogo, appLinkName and appLinkData to withSamsung().',
+            'appLinkName' => 'Pass appLinkLogo, appLinkName and appLinkData to withSamsung().',
+            'appLinkData' => 'Pass appLinkLogo, appLinkName and appLinkData to withSamsung().',
+            'mainImg' => 'Call withSamsungMainImage().',
+            'logoImage' => 'Call withSamsungLogo().',
+            'providerLogo' => 'Call withSamsungLogo().',
+            'noticeDesc' => 'Call withSamsungNotice() or set an Apple pass description.',
+        ];
+        $payload = (new \ReflectionClass($attributes))->getShortName();
+
+        foreach ($properties as $property) {
+            $value = $attributes->{$property};
+            if ($value instanceof SamsungImage) {
+                $value = null !== $value->darkUrl && '' !== $value->darkUrl && null !== $value->lightUrl && '' !== $value->lightUrl ? $value : null;
+            }
+            if (null === $value || '' === $value || 0 === $value) {
+                throw MissingRequiredFieldException::forPlatform('Samsung Wallet', $payload, $property, $hints[$property] ?? 'Set it through the builder or mutateSamsung().');
+            }
+        }
     }
 }

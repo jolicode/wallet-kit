@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\DigitalId;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type DigitalIdAttributesType array{
  *     title: string,
@@ -19,7 +25,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     issueDate: int,
  *     providerName: string,
  *     csInfo: string,
- *     logoImage?: SamsungImageType,
+ *     logoImage?: string,
+ *     'logoImage.darkUrl'?: string,
+ *     'logoImage.lightUrl'?: string,
  *     secondHolderName?: string,
  *     organization?: string,
  *     position?: string,
@@ -32,9 +40,14 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     issuerName?: string,
  *     extraInfo?: string,
  *     noticeDesc?: string,
- *     barcode?: SamsungBarcodeType,
+ *     'barcode.value'?: string,
+ *     'barcode.serialType'?: SerialType,
+ *     'barcode.ptFormat'?: PtFormat,
+ *     'barcode.ptSubFormat'?: PtSubFormat,
+ *     'barcode.errorCorrectionLevel'?: string,
+ *     'barcode.interval'?: string,
  *     bgColor?: string,
- *     fontColor?: string,
+ *     fontColor?: FontColor,
  *     bgImage?: string,
  *     coverImage?: string,
  *     blinkColor?: string,
@@ -69,7 +82,7 @@ class DigitalIdAttributes
         public ?string $noticeDesc = null,
         public ?SamsungBarcode $barcode = null,
         public ?Color $bgColor = null,
-        public ?Color $fontColor = null,
+        public ?FontColorEnum $fontColor = null,
         public ?string $bgImage = null,
         public ?string $coverImage = null,
         public ?Color $blinkColor = null,

@@ -84,11 +84,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class GiftCardNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -184,7 +187,6 @@ final class GiftCardNormalizerTest extends TestCase
             balanceUpdateTime: new GoogleDateTime('2025-06-15T10:30:00Z'),
             eventNumber: 'ORD-001',
             barcode: new Barcode(BarcodeTypeEnum::QR_CODE, 'GIFT1234567890', 'Gift Card', BarcodeRenderEncodingEnum::UTF_8),
-            hexBackgroundColor: Color::fromHex('#FF6600'),
             messages: [new Message('Balance Update', 'Your balance was updated', 'msg-1')],
             validTimeInterval: new TimeInterval(new GoogleDateTime('2025-01-01T00:00:00Z'), new GoogleDateTime('2026-01-01T00:00:00Z')),
             heroImage: new Image(new ImageUri('https://example.com/hero.png')),
@@ -193,7 +195,10 @@ final class GiftCardNormalizerTest extends TestCase
         );
 
         $classData = $this->serializer->normalize($class);
+
+        self::assertGoogleConformsTo('GiftCardClass', $classData);
         $objectData = $this->serializer->normalize($object);
+        self::assertGoogleConformsTo('GiftCardObject', $objectData);
 
         self::assertSame('giftcard-class-1', $classData['id']);
         self::assertSame('Gift Store', $classData['issuerName']);

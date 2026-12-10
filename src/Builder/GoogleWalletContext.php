@@ -15,7 +15,7 @@ final class GoogleWalletContext
     public function __construct(
         public readonly string $classId,
         public readonly string $objectId,
-        public readonly ReviewStatusEnum $defaultReviewStatus = ReviewStatusEnum::DRAFT,
+        public readonly ReviewStatusEnum $defaultReviewStatus = ReviewStatusEnum::UNDER_REVIEW,
         public readonly StateEnum $defaultObjectState = StateEnum::ACTIVE,
         public readonly ?string $issuerName = null,
     ) {

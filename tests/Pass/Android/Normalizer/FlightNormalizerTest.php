@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Pass\Android\Normalizer;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingPolicy;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingDoorEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingPolicyEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
@@ -35,6 +36,7 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNorma
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingPolicyNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightHeaderNormalizer;
@@ -84,11 +86,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class FlightNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -139,6 +144,7 @@ final class FlightNormalizerTest extends TestCase
             new FrequentFlyerInfoNormalizer(),
             new ReservationInfoNormalizer(),
             new BoardingAndSeatingInfoNormalizer(),
+            new BoardingAndSeatingPolicyNormalizer(),
             new FlightClassNormalizer(),
             new FlightObjectNormalizer(),
             new TicketSeatNormalizer(),
@@ -191,8 +197,10 @@ final class FlightNormalizerTest extends TestCase
             localScheduledArrivalDateTime: '2025-08-15T14:30',
             localBoardingDateTime: '2025-08-15T09:30',
             flightStatus: FlightStatusEnum::SCHEDULED,
-            boardingPolicy: BoardingPolicyEnum::ZONE_BASED,
-            seatClassPolicy: SeatClassPolicyEnum::CABIN_BASED,
+            boardingAndSeatingPolicy: new BoardingAndSeatingPolicy(
+                boardingPolicy: BoardingPolicyEnum::ZONE_BASED,
+                seatClassPolicy: SeatClassPolicyEnum::CABIN_BASED,
+            ),
             hexBackgroundColor: Color::fromHex('#003366'),
             countryCode: 'FR',
             heroImage: new Image(new ImageUri('https://example.com/flight-hero.png')),
@@ -230,7 +238,10 @@ final class FlightNormalizerTest extends TestCase
         );
 
         $classData = $this->serializer->normalize($class);
+
+        self::assertGoogleConformsTo('FlightClass', $classData);
         $objectData = $this->serializer->normalize($object);
+        self::assertGoogleConformsTo('FlightObject', $objectData);
 
         self::assertSame('flight-class-1', $classData['id']);
         self::assertSame('CDG', $classData['origin']['airportIataCode']);
@@ -238,7 +249,9 @@ final class FlightNormalizerTest extends TestCase
         self::assertSame('AF', $classData['flightHeader']['carrier']['carrierIataCode']);
         self::assertSame('123', $classData['flightHeader']['flightNumber']);
         self::assertSame('SCHEDULED', $classData['flightStatus']);
-        self::assertSame('ZONE_BASED', $classData['boardingPolicy']);
+        self::assertArrayNotHasKey('boardingPolicy', $classData);
+        self::assertSame('ZONE_BASED', $classData['boardingAndSeatingPolicy']['boardingPolicy']);
+        self::assertSame('CABIN_BASED', $classData['boardingAndSeatingPolicy']['seatClassPolicy']);
 
         self::assertSame('flight-object-1', $objectData['id']);
         self::assertSame('DUPONT/JEAN', $objectData['passengerName']);

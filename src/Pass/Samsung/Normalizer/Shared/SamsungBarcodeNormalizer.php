@@ -28,16 +28,32 @@ class SamsungBarcodeNormalizer implements NormalizerInterface
             $data['value'] = $object->value;
         }
 
+        if (null !== $object->value2) {
+            $data['value2'] = $object->value2;
+        }
+
         if (null !== $object->ptFormat) {
-            $data['ptFormat'] = $object->ptFormat;
+            $data['ptFormat'] = $object->ptFormat->value;
         }
 
         if (null !== $object->ptSubFormat) {
-            $data['ptSubFormat'] = $object->ptSubFormat;
+            $data['ptSubFormat'] = $object->ptSubFormat->value;
         }
 
         if (null !== $object->pin) {
             $data['pin'] = $object->pin;
+        }
+
+        if (null !== $object->errorCorrectionLevel) {
+            $data['errorCorrectionLevel'] = $object->errorCorrectionLevel;
+        }
+
+        if (null !== $object->generationType) {
+            $data['generationType'] = $object->generationType;
+        }
+
+        if (null !== $object->interval) {
+            $data['interval'] = $object->interval;
         }
 
         return $data;

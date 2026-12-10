@@ -292,7 +292,7 @@ final class PassNormalizerTest extends TestCase
 
         self::assertCount(1, $data['barcodes']);
         self::assertSame('PKBarcodeFormatCode128', $data['barcodes'][0]['format']);
-        self::assertNull($data['barcodes'][0]['altText']);
+        self::assertArrayNotHasKey('altText', $data['barcodes'][0]);
 
         self::assertSame('rgb(34, 107, 72)', $data['backgroundColor']);
         self::assertSame('rgb(245, 237, 95)', $data['foregroundColor']);
@@ -358,8 +358,9 @@ final class PassNormalizerTest extends TestCase
                 eventType: EventTypeEnum::LIVE_PERFORMANCE,
                 eventStartDate: '2026-08-10T19:30-06:00',
                 eventStartDateInfo: new EventDateInfo(
-                    startDate: '2026-08-10T19:30-06:00',
+                    date: '2026-08-10T19:30-06:00',
                     timeZone: 'America/Denver',
+                    unannounced: false,
                 ),
                 venueName: 'Red Rocks Amphitheatre',
                 venueRegionName: 'Denver',
@@ -402,7 +403,9 @@ final class PassNormalizerTest extends TestCase
         self::assertSame('The Hectic Glow in concert', $semantics['eventName']);
         self::assertSame('PKEventTypeLivePerformance', $semantics['eventType']);
         self::assertSame('2026-08-10T19:30-06:00', $semantics['eventStartDate']);
-        self::assertSame('2026-08-10T19:30-06:00', $semantics['eventStartDateInfo']['startDate']);
+        self::assertSame('2026-08-10T19:30-06:00', $semantics['eventStartDateInfo']['date']);
+        self::assertFalse($semantics['eventStartDateInfo']['unannounced']);
+        self::assertArrayNotHasKey('startDate', $semantics['eventStartDateInfo']);
         self::assertSame('America/Denver', $semantics['eventStartDateInfo']['timeZone']);
         self::assertSame('Red Rocks Amphitheatre', $semantics['venueName']);
         self::assertSame('Denver', $semantics['venueRegionName']);

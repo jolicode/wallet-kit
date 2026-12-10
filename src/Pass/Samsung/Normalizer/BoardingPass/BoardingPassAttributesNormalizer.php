@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Normalizer\BoardingPass;
 
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -34,7 +35,7 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
         ];
 
         if (null !== $object->providerLogo) {
-            $data['providerLogo'] = $this->normalizer->normalize($object->providerLogo, $format, $context);
+            $data += SamsungFlatKeys::prefix('providerLogo', $this->normalizer->normalize($object->providerLogo, $format, $context));
         }
 
         if (null !== $object->user) {
@@ -97,8 +98,12 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
             $data['gateClosingTime'] = $object->gateClosingTime;
         }
 
-        if (null !== $object->gate) {
-            $data['gate'] = $object->gate;
+        if (null !== $object->departGate) {
+            $data['departGate'] = $object->departGate;
+        }
+
+        if (null !== $object->arriveGate) {
+            $data['arriveGate'] = $object->arriveGate;
         }
 
         if (null !== $object->boardingGroup) {
@@ -114,7 +119,7 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
         }
 
         if (null !== $object->barcode) {
-            $data['barcode'] = $this->normalizer->normalize($object->barcode, $format, $context);
+            $data += SamsungFlatKeys::prefix('barcode', $this->normalizer->normalize($object->barcode, $format, $context));
         }
 
         if (null !== $object->noticeDesc) {
@@ -123,6 +128,22 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
 
         if (null !== $object->preventCapture) {
             $data['preventCaptureYn'] = $object->preventCapture ? 'Y' : 'N';
+        }
+
+        if (null !== $object->fontColor) {
+            $data['fontColor'] = $object->fontColor->value;
+        }
+
+        if (null !== $object->blinkColor) {
+            $data['blinkColor'] = $object->blinkColor->hex();
+        }
+
+        if (null !== $object->locations) {
+            $locations = [];
+            foreach ($object->locations as $location) {
+                $locations[] = $this->normalizer->normalize($location, $format, $context);
+            }
+            $data['locations'] = SamsungFlatKeys::locations($locations);
         }
 
         return $data;

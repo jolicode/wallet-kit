@@ -7,7 +7,7 @@ namespace Jolicode\WalletKit\Pass\Apple\Model;
 /**
  * @phpstan-import-type BarcodeFormat from BarcodeFormatEnum
  *
- * @phpstan-type BarcodeType array{altText: null|string, format: BarcodeFormat, message: string, messageEncoding: string}
+ * @phpstan-type BarcodeType array{altText?: string, format: BarcodeFormat, message: string, messageEncoding: string}
  */
 class Barcode
 {

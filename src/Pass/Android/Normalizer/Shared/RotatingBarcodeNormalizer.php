@@ -50,8 +50,8 @@ class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['totpDetails'] = $this->normalizer->normalize($object->totpDetails, $format, $context);
         }
 
-        if (null !== $object->values) {
-            $data['values'] = $this->normalizer->normalize($object->values, $format, $context);
+        if (null !== $object->initialRotatingBarcodeValues) {
+            $data['initialRotatingBarcodeValues'] = $this->normalizer->normalize($object->initialRotatingBarcodeValues, $format, $context);
         }
 
         return $data;
