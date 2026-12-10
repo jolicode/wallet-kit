@@ -57,6 +57,8 @@ return static function (WalletKitConfig $config): void {
 
     $config->google()
         ->serviceAccountJsonPath('%kernel.project_dir%/var/credentials/google-service-account.json')
+        ->issuerId('%env(GOOGLE_ISSUER_ID)%') // required to accept signed save/delete callbacks
+        ->secretToken(null)                   // optional: extra ?token= guard on the callback URL
         ->apiBatchSize(50)
         ->apiBatchInterval(60)
     ;
@@ -106,6 +108,9 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.auth.google_oauth2` | `GoogleOAuth2Authenticator` |
 | `wallet_kit.google.client` | `GoogleWalletClient` |
 | `wallet_kit.google.save_link_generator` | `GoogleSaveLinkGenerator` |
+| `wallet_kit.google.signing_key_provider` | `HttpGoogleSigningKeyProvider` |
+| `wallet_kit.google.callback_verifier` | `GoogleCallbackVerifier` (only when `issuerId` is set) |
+| `wallet_kit.google.callback_nonce_store` | `GoogleCallbackNonceStore` |
 | `wallet_kit.controller.google_callback` | `GoogleCallbackController` |
 
 ### Samsung (when `samsung` node is present)
@@ -115,6 +120,8 @@ Source: [`WalletKitExtension`](../src/Bundle/DependencyInjection/WalletKitExtens
 | `wallet_kit.credentials.samsung` | `SamsungCredentials` |
 | `wallet_kit.auth.samsung_request` | `SamsungRequestAuthenticator` |
 | `wallet_kit.samsung.client` | `SamsungWalletClient` |
+| `wallet_kit.samsung.card_tokenizer` | `SamsungCardTokenizer` |
+| `wallet_kit.samsung.notification_verifier` | `SamsungNotificationVerifier` |
 | `wallet_kit.controller.samsung_callback` | `SamsungCallbackController` |
 
 ### Throttling (when `symfony/messenger` is available)
@@ -195,7 +202,7 @@ makes its routes 500 on stray requests, so only import the platform files you us
 |---|---|---|---|
 | `POST` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}/{serialNumber}` | `wallet_kit_apple_register_device` | Register device |
 | `DELETE` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}/{serialNumber}` | `wallet_kit_apple_unregister_device` | Unregister device |
-| `GET` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}` | `wallet_kit_apple_serial_numbers` | List serial numbers |
+| `GET` | `{prefix}/apple/v1/devices/{deviceId}/registrations/{passTypeId}` | `wallet_kit_apple_serial_numbers` | List serial numbers (no auth, per Apple's protocol) |
 | `GET` | `{prefix}/apple/v1/passes/{passTypeId}/{serialNumber}` | `wallet_kit_apple_latest_pass` | Download latest pass |
 | `POST` | `{prefix}/apple/v1/log` | `wallet_kit_apple_log` | Device logs |
 
@@ -235,11 +242,38 @@ final class MyApplePassProvider implements ApplePassProviderInterface
      */
     public function getUpdatedSerialNumbers(string $passTypeIdentifier, \DateTimeInterface $since): array
     {
-        // Query your database for passes updated after $since
+        // Query your database for passes with updatedAt >= $since (inclusive, see below)
         return ['serial-001', 'serial-042'];
+    }
+
+    public function getAuthenticationToken(string $passTypeIdentifier, string $serialNumber): ?string
+    {
+        // The authenticationToken embedded in the pass, or null for an unknown pass
+    }
+
+    public function getLastModified(string $passTypeIdentifier, string $serialNumber): ?\DateTimeImmutable
+    {
+        // The pass' updatedAt, or null for an unknown pass
     }
 }
 ```
+
+#### Updatable passes and the `lastUpdated` tag
+
+`GET …/devices/{deviceId}/registrations/{passTypeId}` is sent by Apple **without** an
+`Authorization` header, so the bundle does not authenticate it. It only ever answers
+serial numbers the device is registered for: the result of `getUpdatedSerialNumbers()`
+is intersected with the device's registrations, so the provider may return serials
+across all devices.
+
+The `lastUpdated` tag returned to the device is a Unix timestamp (e.g. `"1767225600"`),
+which Wallet sends back verbatim as `?passesUpdatedSince=`. It has **second precision**:
+implement "updated since" as `>=`, otherwise a pass updated within the same second as
+the previous answer would be missed. Tags in the ATOM format issued by earlier versions
+are still accepted.
+
+`If-Modified-Since` on the pass download is also compared to the second, and
+`Last-Modified` is always emitted in UTC — `getLastModified()` may return any timezone.
 
 Register it in your service configuration:
 
@@ -328,24 +362,45 @@ The hook is best-effort: every callback runs inside a try/catch — an exception
 
 ## Google and Samsung callbacks
 
-> **Security:** both callback endpoints accept requests from a public network;
-> Google does not sign its callbacks, so implement `GoogleCallbackHandlerInterface`
-> with validation in mind (verify the objects actually belong to your issuer before
-> acting on the event). When you set `google.secret_token`, the endpoint requires a
-> matching `Authorization: Bearer <secret>` header — useful when fronted by a
-> proxy/edge that injects it.
+> **Security:** both callback endpoints accept requests from a public network, so
+> both verify signatures before calling your code.
 >
-> Samsung signs its server-to-server notifications with a JWT. Configure
-> `samsung.public_key_path` (Samsung's public certificate from the Partner site)
-> to have the bundle verify signatures and freshness before invoking your handler;
-> when unset the endpoint stays **fail-open** and logs a warning — do not leave it
-> that way in production.
+> - **Google** signs callbacks (`ECv2SigningOnly`). Set `google.issuerId`: it is the
+>   recipient id bound into every signature. Without it, callbacks are **rejected**
+>   with `401` (fail closed) whenever a handler is registered.
+> - **Samsung** signs its calls with a JWS. Configure `samsung.publicKeyPath`
+>   (Samsung's public certificate from the Partner site) to have the bundle verify
+>   signatures and freshness; when unset the endpoints stay **fail-open** and log a
+>   notice — do not leave it that way in production.
 
 ### Google callback
 
-Route: `POST {prefix}/google/callback` (route name: `wallet_kit_google_callback`)
+Route: `POST {prefix}/google/callback` (route name: `wallet_kit_google_callback`).
+Set it as `callbackOptions.url` on your Google Wallet classes.
 
-The controller parses the `eventType` field from the JSON body and dispatches to your [`GoogleCallbackHandlerInterface`](../src/Bundle/Google/GoogleCallbackHandlerInterface.php) implementation. If no handler is registered, the endpoint returns `200 OK` silently.
+Google posts an envelope `{protocolVersion, signature, intermediateSigningKey, signedMessage}`.
+The bundle ([`GoogleCallbackVerifier`](../src/Bundle/Google/GoogleCallbackVerifier.php)):
+
+1. checks the intermediate signing key is signed by one of Google's root keys, fetched
+   from `callbackKeysUrl` (default `https://pay.google.com/gp/m/issuer/keys`) and cached
+   in `cache.app` for the duration of the response's `max-age`;
+2. rejects an expired intermediate key;
+3. checks the message signature, with sender id `GooglePayPasses` and recipient id
+   = your `issuerId`;
+4. rejects a message whose `expTimeMillis` has passed.
+
+Invalid callbacks get `401`, bodies that are not JSON objects get `400`. Google may
+deliver the same callback more than once: the message `nonce` is remembered in
+`cache.app` until it expires, and duplicates are acknowledged with `200` without
+calling your handler again (without a `cache.app` pool, deduplication is skipped).
+
+Valid `save`/`del` events are dispatched to your
+[`GoogleCallbackHandlerInterface`](../src/Bundle/Google/GoogleCallbackHandlerInterface.php)
+implementation. If no handler is registered, the endpoint returns `200 OK` silently.
+
+**`secretToken`** is an optional, additional guard. Google sends no custom header, so
+the secret travels in the URL: when set, requests must carry `?token=<secret>` — put
+it in `callbackOptions.url` (`https://example.com/wallet-kit/google/callback?token=…`).
 
 ```php
 use Jolicode\WalletKit\Bundle\Google\GoogleCallbackHandlerInterface;
@@ -372,28 +427,65 @@ $services->set(GoogleCallbackHandlerInterface::class, MyGoogleCallbackHandler::c
 
 Source: [`GoogleCallbackController`](../src/Bundle/Controller/Google/GoogleCallbackController.php)
 
-### Samsung callback
+### Samsung partner endpoints
 
-Route: `POST {prefix}/samsung/callback` (route name: `wallet_kit_samsung_callback`)
+In the Samsung Wallet Partner Portal, set the **Partner server URL** to
+`https://<your-host>{prefix}/samsung` (e.g. `https://example.com/wallet-kit/samsung`).
+Samsung then calls:
 
-Same pattern. Implement [`SamsungCallbackHandlerInterface`](../src/Bundle/Samsung/SamsungCallbackHandlerInterface.php) if you want to react to card state changes. If no handler is registered, the endpoint returns `200 OK`.
+| Method | Path | Route name | Samsung API |
+|---|---|---|---|
+| `POST` | `{prefix}/samsung/cards/{cardId}/{refId}?cc2=XX&event=…` | `wallet_kit_samsung_card_state` | Send Card State |
+| `GET` | `{prefix}/samsung/cards/{cardId}/{refId}?fields=…` | `wallet_kit_samsung_card_data` | Get Card Data |
+
+Both requests are verified by
+[`SamsungNotificationVerifier`](../src/Bundle/Samsung/SamsungNotificationVerifier.php):
+RS256 signature (base64url), `cty: AUTH`, your `partnerId`, your `certificateId`
+(token version 3), a fresh `utc` (±5 minutes) in the JWS header, and the payload's
+`API.method`/`API.path` bound to the actual request (path relative to the Partner
+server URL; query parameters compared regardless of order).
+
+**Send Card State** (`event` is `ADDED`, `UPDATED`, `DELETED` or `PROVISIONED`) is
+dispatched to your [`SamsungCallbackHandlerInterface`](../src/Bundle/Samsung/SamsungCallbackHandlerInterface.php)
+implementation. A missing `cc2` or `event` answers `400`.
 
 ```php
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 
 final class MySamsungCallbackHandler implements SamsungCallbackHandlerInterface
 {
-    public function onCardStateChanged(string $cardId, string $newState): void
+    public function onCardStateChanged(string $cardId, string $refId, string $event, string $countryCode, ?string $callbackUrl): void
     {
-        // Card state changed (e.g., "activated", "suspended")
+        // e.g. mark $refId as added to Samsung Wallet when $event === 'ADDED'.
+        // $callbackUrl is the Samsung server to use for follow-up API calls.
     }
 }
 ```
 
-Register it:
+**Get Card Data** is answered by your
+[`SamsungCardDataProviderInterface`](../src/Bundle/Samsung/SamsungCardDataProviderInterface.php)
+implementation: return the `Card` for `$refId` (it is normalized and signed into
+`{"cdata": "<token>"}`), or `null` for an unknown card (`204 No Content`). Without a
+provider, the endpoint answers `204`.
+
+```php
+use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+
+final class MySamsungCardDataProvider implements SamsungCardDataProviderInterface
+{
+    public function getCardData(string $cardId, string $refId, array $fields): ?Card
+    {
+        // Build the card from your data, e.g. WalletPass::…(…)->build()->samsung()
+    }
+}
+```
+
+Register them:
 
 ```php
 $services->set(SamsungCallbackHandlerInterface::class, MySamsungCallbackHandler::class);
+$services->set(SamsungCardDataProviderInterface::class, MySamsungCardDataProvider::class);
 ```
 
 Source: [`SamsungCallbackController`](../src/Bundle/Controller/Samsung/SamsungCallbackController.php)

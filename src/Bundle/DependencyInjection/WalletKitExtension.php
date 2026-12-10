@@ -49,8 +49,16 @@ final class WalletKitExtension extends Extension
             $googleConfig = $config['google'];
             $container->setParameter('wallet_kit.google.service_account_json_path', $googleConfig['serviceAccountJsonPath']);
             $container->setParameter('wallet_kit.google.secret_token', $googleConfig['secretToken']);
+            $container->setParameter('wallet_kit.google.issuer_id', null === $googleConfig['issuerId'] ? null : (string) $googleConfig['issuerId']);
+            $container->setParameter('wallet_kit.google.callback_keys_url', $googleConfig['callbackKeysUrl']);
 
             $loader->load('google.php');
+
+            if (null === $googleConfig['issuerId']) {
+                // No recipient id → signatures cannot be verified; the controller
+                // then rejects callbacks (fail closed) when a handler is registered.
+                $container->removeDefinition('wallet_kit.google.callback_verifier');
+            }
 
             $batchConfig['google'] = [
                 'apiBatchSize' => $googleConfig['apiBatchSize'],

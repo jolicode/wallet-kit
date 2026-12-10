@@ -98,6 +98,37 @@ final class WalletKitExtensionTest extends TestCase
         self::assertTrue($container->hasDefinition('wallet_kit.google.save_link_generator'));
         self::assertTrue($container->hasDefinition('wallet_kit.controller.google_callback'));
         self::assertTrue($container->hasDefinition('wallet_kit.processor.google_api'));
+        self::assertTrue($container->hasDefinition('wallet_kit.google.signing_key_provider'));
+        self::assertTrue($container->hasDefinition('wallet_kit.google.callback_nonce_store'));
+
+        self::assertSame('https://pay.google.com/gp/m/issuer/keys', $container->getParameter('wallet_kit.google.callback_keys_url'));
+        // No issuerId → no verifier: the controller fails closed.
+        self::assertNull($container->getParameter('wallet_kit.google.issuer_id'));
+        self::assertFalse($container->hasDefinition('wallet_kit.google.callback_verifier'));
+
+        $verifierArgument = $container->getDefinition('wallet_kit.controller.google_callback')->getArgument(1);
+        self::assertInstanceOf(Reference::class, $verifierArgument);
+        self::assertSame('wallet_kit.google.callback_verifier', (string) $verifierArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $verifierArgument->getInvalidBehavior());
+    }
+
+    public function testGoogleIssuerIdRegistersCallbackVerifier(): void
+    {
+        $container = $this->createProcessedContainer([
+            'google' => [
+                'serviceAccountJsonPath' => '/sa.json',
+                'issuerId' => '3388000000012345678',
+                'callbackKeysUrl' => 'https://keys.test/issuer/keys',
+            ],
+        ]);
+
+        self::assertSame('3388000000012345678', $container->getParameter('wallet_kit.google.issuer_id'));
+        self::assertSame('https://keys.test/issuer/keys', $container->getParameter('wallet_kit.google.callback_keys_url'));
+        self::assertTrue($container->hasDefinition('wallet_kit.google.callback_verifier'));
+
+        $arguments = $container->getDefinition('wallet_kit.google.callback_verifier')->getArguments();
+        self::assertSame('wallet_kit.google.signing_key_provider', (string) $arguments[0]);
+        self::assertSame('%wallet_kit.google.issuer_id%', (string) $arguments[1]);
     }
 
     public function testSamsungConfigLoadsSamsungServices(): void
@@ -124,6 +155,16 @@ final class WalletKitExtensionTest extends TestCase
         self::assertTrue($container->hasDefinition('wallet_kit.controller.samsung_callback'));
         self::assertTrue($container->hasDefinition('wallet_kit.samsung.notification_verifier'));
         self::assertTrue($container->hasDefinition('wallet_kit.processor.samsung_api'));
+        self::assertTrue($container->hasDefinition('wallet_kit.samsung.card_tokenizer'));
+
+        self::assertSame(
+            ['%wallet_kit.samsung.public_key_path%', '%wallet_kit.samsung.partner_id%', '%wallet_kit.samsung.certificate_id%'],
+            array_map('strval', \array_slice($container->getDefinition('wallet_kit.samsung.notification_verifier')->getArguments(), 0, 3)),
+        );
+
+        $providerArgument = $container->getDefinition('wallet_kit.controller.samsung_callback')->getArgument(2);
+        self::assertInstanceOf(Reference::class, $providerArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $providerArgument->getInvalidBehavior());
     }
 
     public function testBatchConfigAggregatesPlatformSettings(): void

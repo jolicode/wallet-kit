@@ -16,6 +16,14 @@ interface ApplePassProviderInterface
     public function getPassImages(string $passTypeIdentifier, string $serialNumber): array;
 
     /**
+     * Serial numbers of passes updated since $since.
+     *
+     * $since comes from the "lastUpdated" tag the bundle returned earlier, which
+     * has second precision: treat "updated since" as >= (not >), or updates made
+     * within the same second as the previous answer would be missed. The bundle
+     * intersects the result with the requesting device's registrations, so you
+     * may return serials across all devices.
+     *
      * @return string[] Serial numbers updated since $since
      */
     public function getUpdatedSerialNumbers(string $passTypeIdentifier, \DateTimeInterface $since): array;
@@ -33,6 +41,9 @@ interface ApplePassProviderInterface
      * Returns the last modification timestamp of the pass, used to honor
      * `If-Modified-Since` on getLatestPass and to populate `lastUpdated` on
      * getSerialNumbers. Return null if the pass does not exist.
+     *
+     * Any timezone is accepted (headers are emitted in UTC). Values are compared
+     * with second precision, as HTTP dates and the "lastUpdated" tag are.
      */
     public function getLastModified(string $passTypeIdentifier, string $serialNumber): ?\DateTimeImmutable;
 }

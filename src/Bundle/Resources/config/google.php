@@ -8,6 +8,10 @@ use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Bundle\Controller\Google\GoogleCallbackController;
 use Jolicode\WalletKit\Bundle\Google\GoogleCallbackHandlerInterface;
+use Jolicode\WalletKit\Bundle\Google\GoogleCallbackNonceStore;
+use Jolicode\WalletKit\Bundle\Google\GoogleCallbackVerifier;
+use Jolicode\WalletKit\Bundle\Google\GoogleSigningKeyProviderInterface;
+use Jolicode\WalletKit\Bundle\Google\HttpGoogleSigningKeyProvider;
 use Jolicode\WalletKit\Bundle\Processor\GoogleApiProcessor;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -58,10 +62,38 @@ return static function (ContainerConfigurator $container): void {
     ;
     $services->alias(GoogleSaveLinkGenerator::class, 'wallet_kit.google.save_link_generator');
 
+    $services->set('wallet_kit.google.signing_key_provider', HttpGoogleSigningKeyProvider::class)
+        ->args([
+            service('http_client'),
+            param('wallet_kit.google.callback_keys_url'),
+            service('cache.app')->nullOnInvalid(),
+        ])
+    ;
+    $services->alias(GoogleSigningKeyProviderInterface::class, 'wallet_kit.google.signing_key_provider');
+
+    // Removed by the extension when no issuerId is configured.
+    $services->set('wallet_kit.google.callback_verifier', GoogleCallbackVerifier::class)
+        ->args([
+            service('wallet_kit.google.signing_key_provider'),
+            param('wallet_kit.google.issuer_id'),
+            service('logger')->nullOnInvalid(),
+        ])
+    ;
+
+    $services->set('wallet_kit.google.callback_nonce_store', GoogleCallbackNonceStore::class)
+        ->args([
+            service('cache.app')->nullOnInvalid(),
+            service('logger')->nullOnInvalid(),
+        ])
+    ;
+
     $services->set('wallet_kit.controller.google_callback', GoogleCallbackController::class)
         ->args([
             service(GoogleCallbackHandlerInterface::class)->nullOnInvalid(),
+            service('wallet_kit.google.callback_verifier')->nullOnInvalid(),
+            service('wallet_kit.google.callback_nonce_store'),
             param('wallet_kit.google.secret_token'),
+            service('logger')->nullOnInvalid(),
         ])
         ->tag('controller.service_arguments')
     ;
