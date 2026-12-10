@@ -120,16 +120,17 @@ See platform-specific guides: [Apple](docs/apple.md) ([setup](docs/setup/apple.m
 
 ## API spec checks (with Castor)
 
-When [Castor](https://github.com/jolicode/castor) is available, you can verify that tracked baselines still match the **Google Wallet discovery document**, the **Apple `pass.json` phpstan shapes**, and the **Samsung Wallet model shapes** in this repo:
+When [Castor](https://github.com/jolicode/castor) is available, you can check the models in this repo against what Google, Apple and Samsung publish. All `check`/`diff` commands hit the network; they exit `1` on actionable drift and `2` when the upstream source can't be fetched or parsed.
 
 | Command | Purpose |
 | --- | --- |
 | `castor spec:check:google` | Fetches the live Wallet Objects discovery and compares its `revision` to [`tools/spec/google-wallet-baseline.json`](tools/spec/google-wallet-baseline.json). |
+| `castor spec:diff:google [--properties]` | Diffs discovery enums (and, with `--properties`, schema properties) against `src/Pass/Android/Model`. Fails on a discovery value/property the models miss, unless it is deprecated or listed in [`tools/spec/allowlist/google.php`](tools/spec/allowlist/google.php). |
 | `castor spec:baseline:google` | After you update Android models for a new discovery revision, refreshes that JSON baseline. |
-| `castor spec:check:apple` | Regenerates a key list from `src/Pass/Apple/Model` `@phpstan-type` array shapes and diffs it against [`tools/spec/apple-pass-keyset.json`](tools/spec/apple-pass-keyset.json). |
-| `castor spec:baseline:apple` | Rewrites `apple-pass-keyset.json` from the current phpstan definitions (run after intentional model changes). |
-| `castor spec:check:samsung` | Regenerates a key list from `src/Pass/Samsung/Model` `@phpstan-type` array shapes and diffs it against [`tools/spec/samsung-wallet-keyset.json`](tools/spec/samsung-wallet-keyset.json). |
-| `castor spec:baseline:samsung` | Rewrites `samsung-wallet-keyset.json` from the current phpstan definitions (run after intentional model changes). |
+| `castor spec:check:apple` | Fetches Apple's `pass.json` reference (DocC JSON) and fails when a key is missing from the `src/Pass/Apple/Model` `@phpstan-type` shapes (deprecated and [allowlisted](tools/spec/allowlist/apple.php) keys aside), or when upstream changed since [`tools/spec/apple-pass-keyset.json`](tools/spec/apple-pass-keyset.json). |
+| `castor spec:baseline:apple` | Snapshots the live Apple keys into `apple-pass-keyset.json` (run after reviewing upstream changes). |
+| `castor spec:check:samsung` | Same as Apple, against Samsung's card specification pages, `src/Pass/Samsung/Model`, [`tools/spec/allowlist/samsung.php`](tools/spec/allowlist/samsung.php) and [`tools/spec/samsung-wallet-keyset.json`](tools/spec/samsung-wallet-keyset.json). |
+| `castor spec:baseline:samsung` | Snapshots the live Samsung keys into `samsung-wallet-keyset.json`. |
 
 Scripts live under [`tools/spec/`](tools/spec/) and are also invoked by CI (`spec-check` job).
 

@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -146,5 +147,20 @@ final class SamsungApiProcessorTest extends TestCase
         self::assertSame([], $result->getSuccesses());
         self::assertCount(1, $result->getFailures());
         self::assertStringContainsString('HTTP 404', $result->getFailures()[0]['error']);
+    }
+
+    public function testUnknownOperationTypeIsRecordedAsFailure(): void
+    {
+        $unknown = self::operation(['operationType' => 'delete_everything', 'cardId' => 'card-1']);
+        $valid = self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'cc2' => 'fr']);
+
+        // UnknownOperationTypeException is caught by the processor, not thrown.
+        $result = $this->createProcessor()->process([$unknown, $valid]);
+
+        self::assertSame([$valid], $result->getSuccesses());
+        self::assertCount(1, $result->getFailures());
+        self::assertSame($unknown, $result->getFailures()[0]['operation']);
+        self::assertSame((new UnknownOperationTypeException('delete_everything'))->getMessage(), $result->getFailures()[0]['error']);
+        self::assertCount(1, $this->requests, 'Only the valid operation reaches the API.');
     }
 }

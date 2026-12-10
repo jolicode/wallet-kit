@@ -22,6 +22,7 @@
 
 ### Changed
 
+- **Spec checks** — `spec:check:apple` and `spec:check:samsung` now compare the models with Apple's and Samsung's published specs (the JSON keysets become upstream snapshots, plus hand-curated allowlists in `tools/spec/allowlist/`) instead of with a file generated from the models themselves. `spec:diff:google --properties` parses multi-line phpstan shapes correctly and fails on missing non-deprecated properties. CI runs all spec commands, and `cs-check` / `phpstan` go through `castor qa:*` again (`castor-php/php-qa` bumped for Castor ≥ 1.8).
 - **Throttled operations** — Google and Samsung processors now record a non-2xx API response as a failure (it was silently counted as a success). Google adds `patch_class`, `patch_object` and `add_message` operations; Samsung adds `add_card_for_user`.
 - **Bundle controllers** — public aliases by class name, so the shipped route files resolve them.
 - **Samsung Add to Wallet link (BC break)** — `IssuanceHelper::samsungAddToWalletUrl()` now builds the documented Data Transmit Link `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` (the former `a.wallet.samsung.com` host is dead) and URL-encodes the token. Invalid card IDs (empty or over 32 characters) and empty tokens throw `\ValueError`.

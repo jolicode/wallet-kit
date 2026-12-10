@@ -4,239 +4,133 @@
 declare(strict_types=1);
 
 /**
+ * Samsung Wallet card keys: Samsung's published card specifications
+ * (developer.samsung.com/wallet/DesignYourCard/CardSpecifications/*.html) vs
+ * the phpstan array shapes in src/Pass/Samsung/Model.
+ *
  * Usage:
- *   php samsung-wallet-keyset.php generate   — print JSON keyset from src/Pass/Samsung/Model phpstan shapes
- *   php samsung-wallet-keyset.php check      — compare generate() to tools/spec/samsung-wallet-keyset.json (exit 1 if diff)
- *   php samsung-wallet-keyset.php baseline   — overwrite samsung-wallet-keyset.json with generate() output
+ *   php samsung-wallet-keyset.php model     — print model keys (offline)
+ *   php samsung-wallet-keyset.php upstream  — print live upstream keys
+ *   php samsung-wallet-keyset.php check     — live upstream vs model + snapshot (exit 0/1/2, see lib/upstream-keyset.php)
+ *   php samsung-wallet-keyset.php baseline  — write live upstream keys to samsung-wallet-keyset.json
+ *
+ * Samsung only publishes HTML. Each attribute table row starts with a cell
+ * holding the key (`boardingTime.utcOffset`) followed by `<code>Type(len)</code>`.
+ * A missing page or table fails loudly (exit 2) instead of reporting "no drift".
+ *
+ * Keys Samsung documents that we deliberately don't model: allowlist/samsung.php.
  */
 
-$cmd = $argv[1] ?? '';
+require_once __DIR__ . '/lib/upstream-keyset.php';
 
-if (!\in_array($cmd, ['generate', 'check', 'baseline'], true)) {
-    fwrite(STDERR, "Usage: php samsung-wallet-keyset.php generate|check|baseline\n");
-    exit(2);
-}
+const SAMSUNG_SPEC_BASE = 'https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/';
 
-$modelDir = dirname(__DIR__, 2) . '/src/Pass/Samsung/Model';
-$keysetPath = __DIR__ . '/samsung-wallet-keyset.json';
-
-/** @var array<string, array{0: string, 1: string}> */
+/*
+ * entity => [model file, phpstan type, nested shape path, upstream page, key prefix kept from the page ('' = whole table)]
+ * Common.html documents the envelope: `card.*`, `data[].*`, `localization[].*`.
+ */
 $entities = [
-    'card' => ['Card.php', 'CardEnvelopeType'],
-    'cardData' => ['CardData.php', 'CardDataType'],
-    'localization' => ['Localization.php', 'LocalizationType'],
-    'samsungImage' => ['Shared/SamsungImage.php', 'SamsungImageType'],
-    'samsungBarcode' => ['Shared/SamsungBarcode.php', 'SamsungBarcodeType'],
-    'location' => ['Shared/Location.php', 'SamsungLocationType'],
-    'boardingPassAttributes' => ['BoardingPass/BoardingPassAttributes.php', 'BoardingPassAttributesType'],
-    'eventTicketAttributes' => ['EventTicket/EventTicketAttributes.php', 'EventTicketAttributesType'],
-    'couponAttributes' => ['Coupon/CouponAttributes.php', 'CouponAttributesType'],
-    'giftCardAttributes' => ['GiftCard/GiftCardAttributes.php', 'GiftCardAttributesType'],
-    'loyaltyAttributes' => ['Loyalty/LoyaltyAttributes.php', 'LoyaltyAttributesType'],
-    'genericAttributes' => ['Generic/GenericAttributes.php', 'GenericAttributesType'],
-    'digitalIdAttributes' => ['DigitalId/DigitalIdAttributes.php', 'DigitalIdAttributesType'],
-    'payAsYouGoAttributes' => ['PayAsYouGo/PayAsYouGoAttributes.php', 'PayAsYouGoAttributesType'],
-    'digitalKeyAttributes' => ['DigitalKey/DigitalKeyAttributes.php', 'DigitalKeyAttributesType'],
-    'reservationAttributes' => ['Reservation/ReservationAttributes.php', 'ReservationAttributesType'],
-    'transitCardAttributes' => ['TransitCard/TransitCardAttributes.php', 'TransitCardAttributesType'],
-    'clipAttributes' => ['Clip/ClipAttributes.php', 'ClipAttributesType'],
+    'card' => ['Card.php', 'CardEnvelopeType', ['card'], 'Common', 'card.'],
+    'cardData' => ['CardData.php', 'CardDataType', [], 'Common', 'data[].'],
+    'localization' => ['Localization.php', 'LocalizationType', [], 'Common', 'localization[].'],
+    'boardingPassAttributes' => ['BoardingPass/BoardingPassAttributes.php', 'BoardingPassAttributesType', [], 'BoardingPass', ''],
+    'eventTicketAttributes' => ['EventTicket/EventTicketAttributes.php', 'EventTicketAttributesType', [], 'EventTicket', ''],
+    'couponAttributes' => ['Coupon/CouponAttributes.php', 'CouponAttributesType', [], 'Coupon', ''],
+    'giftCardAttributes' => ['GiftCard/GiftCardAttributes.php', 'GiftCardAttributesType', [], 'GiftCard', ''],
+    'loyaltyAttributes' => ['Loyalty/LoyaltyAttributes.php', 'LoyaltyAttributesType', [], 'Loyalty', ''],
+    'genericAttributes' => ['Generic/GenericAttributes.php', 'GenericAttributesType', [], 'GenericCard', ''],
+    'digitalIdAttributes' => ['DigitalId/DigitalIdAttributes.php', 'DigitalIdAttributesType', [], 'DigitalIDs', ''],
+    'payAsYouGoAttributes' => ['PayAsYouGo/PayAsYouGoAttributes.php', 'PayAsYouGoAttributesType', [], 'PayAsYouGo', ''],
+    'digitalKeyAttributes' => ['DigitalKey/DigitalKeyAttributes.php', 'DigitalKeyAttributesType', [], 'DigitalKeys', ''],
+    'reservationAttributes' => ['Reservation/ReservationAttributes.php', 'ReservationAttributesType', [], 'Reservation', ''],
+    'transitCardAttributes' => ['TransitCard/TransitCardAttributes.php', 'TransitCardAttributesType', [], 'TransitCard', ''],
+    'clipAttributes' => ['Clip/ClipAttributes.php', 'ClipAttributesType', [], 'Clip', ''],
 ];
 
-$generated = buildKeyset($modelDir, $entities);
-$encoded = encodeKeyset($generated);
+runUpstreamKeysetCommand([
+    'label' => 'Samsung wallet keyset',
+    'script' => 'samsung-wallet-keyset.php',
+    'baselineTask' => 'spec:baseline:samsung',
+    'modelDir' => dirname(__DIR__, 2) . '/src/Pass/Samsung/Model',
+    'modelEntities' => array_map(static fn (array $e): array => [$e[0], $e[1], $e[2]], $entities),
+    'snapshotPath' => __DIR__ . '/samsung-wallet-keyset.json',
+    'allowlistPath' => __DIR__ . '/allowlist/samsung.php',
+    'fetchUpstream' => static function () use ($entities): array {
+        $result = ['sources' => [], 'entities' => [], 'deprecated' => []];
+        $cache = [];
+        foreach ($entities as $entity => [, , , $page, $prefix]) {
+            $url = SAMSUNG_SPEC_BASE . $page . '.html';
+            $cache[$url] ??= fetchSamsungSpecKeys($url);
+            $result['sources'][$entity] = [$url];
+            foreach (['entities' => 'keys', 'deprecated' => 'deprecated'] as $target => $source) {
+                $result[$target][$entity] = [];
+                foreach ($cache[$url][$source] as $key) {
+                    if ('' === $prefix) {
+                        $result[$target][$entity][] = $key;
+                    } elseif (str_starts_with($key, $prefix) && \strlen($key) > \strlen($prefix)) {
+                        $result[$target][$entity][] = substr($key, \strlen($prefix));
+                    }
+                }
+            }
+        }
 
-if ($cmd === 'generate') {
-    echo $encoded;
-    exit(0);
-}
-
-if ($cmd === 'baseline') {
-    if (file_put_contents($keysetPath, $encoded) === false) {
-        fwrite(STDERR, "Could not write {$keysetPath}\n");
-        exit(2);
-    }
-    echo "Wrote {$keysetPath}\n";
-    exit(0);
-}
-
-// check
-if (!is_file($keysetPath)) {
-    fwrite(STDERR, "Missing keyset file: {$keysetPath}\nRun: castor spec:baseline:samsung\n");
-    exit(2);
-}
-
-$baselineRaw = file_get_contents($keysetPath);
-if ($baselineRaw === false) {
-    fwrite(STDERR, "Could not read {$keysetPath}\n");
-    exit(2);
-}
-
-try {
-    $baselineDecoded = json_decode($baselineRaw, true, 512, JSON_THROW_ON_ERROR);
-} catch (\JsonException) {
-    fwrite(STDERR, "Invalid JSON in baseline.\n");
-    exit(2);
-}
-
-$normBaseline = normalizeKeyset($baselineDecoded);
-$normGenerated = normalizeKeyset($generated);
-
-if ($normBaseline === $normGenerated) {
-    echo "OK: Samsung wallet keyset matches baseline.\n";
-    exit(0);
-}
-
-echo "Samsung wallet keyset mismatch (entities => sorted JSON keys from phpstan array shapes).\n";
-reportDiff($normBaseline, $normGenerated);
-exit(1);
+        return $result;
+    },
+], $argv);
 
 /**
- * @param array<string, array{0: string, 1: string}> $entities
+ * Keys from every attribute table on a card specification page, and the ones
+ * flagged `<span class="deprecated">`.
  *
- * @return array{entities: array<string, list<string>>}
+ * @return array{keys: list<string>, deprecated: list<string>}
  */
-function buildKeyset(string $modelDir, array $entities): array
+function fetchSamsungSpecKeys(string $url): array
 {
-    $out = ['entities' => []];
-    foreach ($entities as $name => [$file, $typeName]) {
-        $path = $modelDir . '/' . $file;
-        if (!is_file($path)) {
-            throw new RuntimeException("Missing model file: {$path}");
-        }
-        $content = file_get_contents($path);
-        if ($content === false) {
-            throw new RuntimeException("Could not read: {$path}");
-        }
-        $keys = extractKeysFromPhpStanArrayShape($content, $typeName);
-        $out['entities'][$name] = $keys;
+    $html = httpGet($url, 'text/html');
+
+    $doc = new DOMDocument();
+    $previous = libxml_use_internal_errors(true);
+    $loaded = $doc->loadHTML($html);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    if (!$loaded) {
+        throw new RuntimeException("Could not parse HTML from {$url}.");
     }
 
-    ksort($out['entities']);
-
-    return $out;
-}
-
-/**
- * @return list<string>
- */
-function extractKeysFromPhpStanArrayShape(string $content, string $typeName): array
-{
-    $pattern = '/@phpstan-type\s+' . preg_quote($typeName, '/') . '\s+array\s*\{/';
-    if (!preg_match($pattern, $content, $m, PREG_OFFSET_CAPTURE)) {
-        throw new RuntimeException("Could not find @phpstan-type {$typeName} array{ in file.");
-    }
-
-    $openBracePos = $m[0][1] + strlen($m[0][0]) - 1;
-    $body = extractBalancedBraceBody($content, $openBracePos);
+    $xpath = new DOMXPath($doc);
     $keys = [];
-
-    foreach (preg_split('/\R/', $body) as $rawLine) {
-        $line = trim($rawLine);
-        $line = preg_replace('/^\*\s*/', '', $line);
-        if ($line === '' || str_starts_with($line, '//')) {
+    $deprecated = [];
+    $tables = 0;
+    foreach ($xpath->query('//table') ?: [] as $table) {
+        $headers = [];
+        foreach ($xpath->query('.//th', $table) ?: [] as $th) {
+            $headers[] = strtolower(trim($th->textContent));
+        }
+        // Attribute tables have a Description column; the card type/subtype table does not.
+        if (!\in_array('description', $headers, true)) {
             continue;
         }
-        // Flat Samsung attribute keys are quoted in shapes: 'barcode.value'?: string
-        if (preg_match_all('/(?:^|,\s*)(?:\'([^\']+)\'|([a-zA-Z_][a-zA-Z0-9_]*))\??\s*:/', $line, $km, PREG_SET_ORDER)) {
-            foreach ($km as $match) {
-                $keys[] = '' !== $match[1] ? $match[1] : $match[2];
+        ++$tables;
+
+        foreach ($xpath->query('.//tr', $table) ?: [] as $tr) {
+            // First cell of the row that carries a <code> type annotation (skips rowspan group cells).
+            $cell = $xpath->query('./td[code]', $tr)?->item(0);
+            if (null === $cell || null === $cell->firstChild) {
+                continue;
+            }
+            $name = trim($cell->firstChild->textContent);
+            if (preg_match('/^[A-Za-z][A-Za-z0-9_.{}\[\]]*$/', $name)) {
+                $keys[] = $name;
+                if ($xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " deprecated ")]', $cell)?->length) {
+                    $deprecated[] = $name;
+                }
             }
         }
     }
 
-    $keys = array_values(array_unique($keys));
-    sort($keys);
-
-    return $keys;
-}
-
-function extractBalancedBraceBody(string $content, int $openBracePos): string
-{
-    $len = strlen($content);
-    if ($openBracePos >= $len || $content[$openBracePos] !== '{') {
-        throw new RuntimeException('Expected { at array shape start.');
+    if (0 === $tables || [] === $keys) {
+        throw new RuntimeException("No attribute table found in {$url} (page layout changed?).");
     }
 
-    $depth = 0;
-    $bodyStart = $openBracePos + 1;
-
-    for ($i = $openBracePos; $i < $len; $i++) {
-        $c = $content[$i];
-        if ($c === '{') {
-            $depth++;
-        } elseif ($c === '}') {
-            $depth--;
-            if ($depth === 0) {
-                return substr($content, $bodyStart, $i - $bodyStart);
-            }
-        }
-    }
-
-    throw new RuntimeException('Unclosed array shape braces.');
-}
-
-/**
- * @param array{entities?: array<string, mixed>} $data
- *
- * @return array{entities: array<string, list<string>>}
- */
-function normalizeKeyset(array $data): array
-{
-    $entities = $data['entities'] ?? [];
-    if (!\is_array($entities)) {
-        return ['entities' => []];
-    }
-
-    $out = ['entities' => []];
-    foreach ($entities as $name => $keys) {
-        if (!\is_array($keys)) {
-            continue;
-        }
-        $list = [];
-        foreach ($keys as $k) {
-            if (\is_string($k)) {
-                $list[] = $k;
-            }
-        }
-        sort($list);
-        $out['entities'][(string) $name] = $list;
-    }
-    ksort($out['entities']);
-
-    return $out;
-}
-
-/**
- * @param array{entities: array<string, list<string>>} $baseline
- * @param array{entities: array<string, list<string>>} $generated
- */
-function reportDiff(array $baseline, array $generated): void
-{
-    $allEntities = array_unique([...array_keys($baseline['entities']), ...array_keys($generated['entities'])]);
-    sort($allEntities);
-
-    foreach ($allEntities as $entity) {
-        $b = $baseline['entities'][$entity] ?? [];
-        $g = $generated['entities'][$entity] ?? [];
-        if ($b === $g) {
-            continue;
-        }
-        echo "\n[{$entity}]\n";
-        $onlyB = array_values(array_diff($b, $g));
-        $onlyG = array_values(array_diff($g, $b));
-        if ($onlyB !== []) {
-            echo '  Only in baseline JSON: ' . implode(', ', $onlyB) . "\n";
-        }
-        if ($onlyG !== []) {
-            echo '  Only in generated (code): ' . implode(', ', $onlyG) . "\n";
-        }
-    }
-}
-
-/**
- * @param array{entities: array<string, list<string>>} $keyset
- */
-function encodeKeyset(array $keyset): string
-{
-    return json_encode($keyset, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+    return ['keys' => $keys, 'deprecated' => $deprecated];
 }

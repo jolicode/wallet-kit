@@ -15,12 +15,19 @@ vendor/bin/phpunit --filter=Foo[::test]     # single test
 castor qa:phpstan                           # PHPStan level 5
 castor qa:cs:check | qa:cs:fix              # PHP-CS-Fixer
 
-castor spec:check:{google|apple|samsung}    # drift vs upstream spec
-castor spec:diff:google [--properties]      # detailed Google diff
-castor spec:baseline:{google|apple|samsung} # refresh baseline
+castor spec:check:{google|apple|samsung}    # drift vs live upstream spec (network)
+castor spec:diff:google [--properties]      # detailed Google enum/property diff
+castor spec:baseline:{google|apple|samsung} # refresh upstream snapshot
 ```
 
-CI: cs-check, spec-check, phpstan, tests (PHP 8.3/8.4/8.5).
+CI: cs-check, spec-check (non-blocking, network), phpstan, tests (PHP 8.3/8.4/8.5).
+
+### Spec checks
+
+- **Google**: `check` compares the discovery `revision` to `google-wallet-baseline.json`; `diff --properties` compares discovery schemas to the `@phpstan-type` shapes.
+- **Apple / Samsung**: `check` fetches upstream (Apple DocC JSON, Samsung `DesignYourCard/CardSpecifications/*.html`), compares keys with the `@phpstan-type` shapes in `src/Pass/{Apple,Samsung}/Model`, and with the snapshot in `tools/spec/*-keyset.json`. `baseline` rewrites that snapshot from upstream, never from the models.
+- Exit codes: `0` clean, `1` upstream key missing in the model (or upstream changed since the snapshot), `2` fetch/parse failure. Deprecated upstream keys and keys only in the model are informational.
+- Keys we deliberately don't model go in `tools/spec/allowlist/{apple,google,samsung}.php` (`entity => [key => reason]`); edit those by hand. Shape parsing is shared in `tools/spec/lib/`.
 
 ## Agent workflows
 

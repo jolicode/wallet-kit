@@ -9,7 +9,7 @@ declare(strict_types=1);
  *   - missing UPPER_CASE enum values in existing PHP enums
  *   - camelCase aliases present in the API (informational)
  *   - discovery enums with no matching PHP enum
- *   - new properties on modeled schemas (opt-in with --properties)
+ *   - discovery properties missing from modeled schemas (opt-in with --properties)
  *
  * Usage:
  *   php google-wallet-diff.php              — enum diff only
@@ -17,15 +17,21 @@ declare(strict_types=1);
  *
  * Exit codes:
  *   0 — no actionable differences
- *   1 — actionable differences found
+ *   1 — actionable differences found: a PHP enum misses an UPPER_CASE discovery
+ *       value, or (with --properties) a non-deprecated discovery property is
+ *       neither modeled nor listed in allowlist/google.php. Deprecated
+ *       properties and "Extra in PHP" are informational.
  *   2 — runtime error
  */
+
+require_once __DIR__ . '/lib/phpstan-shape.php';
 
 const DISCOVERY_URL = 'https://walletobjects.googleapis.com/$discovery/rest?version=v1';
 
 $root = dirname(__DIR__, 2);
 $modelDir = $root . '/src/Pass/Android/Model';
 $baselinePath = __DIR__ . '/google-wallet-baseline.json';
+$allowlistPath = __DIR__ . '/allowlist/google.php';
 $showProperties = \in_array('--properties', $argv, true);
 
 // ── 1. Fetch live discovery ──────────────────────────────────────────────────
@@ -209,6 +215,7 @@ if ($showProperties) {
     echo "SCHEMA PROPERTY COMPARISON\n\n";
 
     $phpModels = scanPhpModelProperties($modelDir);
+    $ignored = is_file($allowlistPath) ? require $allowlistPath : [];
     $hasPropertyDiff = false;
 
     foreach ($phpModels as $phpClass => $phpData) {
@@ -219,26 +226,45 @@ if ($showProperties) {
 
         $discoveryProps = array_keys($schemas[$schemaName]['properties']);
         $phpProps = $phpData['properties'];
+        $ignoredProps = array_keys($ignored[$schemaName] ?? []);
 
-        $missingInPhp = array_values(array_diff($discoveryProps, $phpProps));
+        $deprecatedProps = array_keys(array_filter(
+            $schemas[$schemaName]['properties'],
+            static fn (array $prop): bool => true === ($prop['deprecated'] ?? false),
+        ));
+
+        $missingDeprecated = array_values(array_diff(array_intersect($discoveryProps, $deprecatedProps), $phpProps, $ignoredProps));
+        $missingInPhp = array_values(array_diff($discoveryProps, $phpProps, $ignoredProps, $deprecatedProps));
         $extraInPhp = array_values(array_diff($phpProps, $discoveryProps));
+        $staleIgnored = array_values(array_diff($ignoredProps, array_diff($discoveryProps, $phpProps)));
 
         sort($missingInPhp);
         sort($extraInPhp);
+        sort($staleIgnored);
+        sort($missingDeprecated);
 
-        if ($missingInPhp === [] && $extraInPhp === []) {
+        if ($missingInPhp === [] && $missingDeprecated === [] && $extraInPhp === [] && $staleIgnored === []) {
             continue;
         }
 
         $hasPropertyDiff = true;
+        if ($missingInPhp !== []) {
+            $hasActionable = true;
+        }
         $relFile = str_replace($root . '/', '', $phpData['file']);
         echo "  {$phpClass} <> {$schemaName} ({$relFile})\n";
 
         if ($missingInPhp !== []) {
             echo "    Not in PHP: " . implode(', ', $missingInPhp) . "\n";
         }
+        if ($missingDeprecated !== []) {
+            echo "    (info) Deprecated, not in PHP: " . implode(', ', $missingDeprecated) . "\n";
+        }
         if ($extraInPhp !== []) {
-            echo "    Extra in PHP: " . implode(', ', $extraInPhp) . "\n";
+            echo "    (info) Extra in PHP: " . implode(', ', $extraInPhp) . "\n";
+        }
+        if ($staleIgnored !== []) {
+            echo "    (info) Stale allowlist entries: " . implode(', ', $staleIgnored) . "\n";
         }
         echo "\n";
     }
@@ -328,22 +354,11 @@ function scanPhpModelProperties(string $modelDir): array
             continue;
         }
 
-        $typeName = $className . 'Type';
-        $pattern = '/@phpstan-type\s+' . preg_quote($typeName, '/') . '\s+array\s*\{/';
-        if (!preg_match($pattern, $content, $tm, PREG_OFFSET_CAPTURE)) {
+        try {
+            $props = extractPhpStanShapeKeys($content, $className . 'Type');
+        } catch (RuntimeException) {
             continue;
         }
-
-        $openPos = $tm[0][1] + strlen($tm[0][0]) - 1;
-        $body = extractBalancedBraces($content, $openPos);
-
-        $props = [];
-        if (preg_match_all('/(?:^|,\s*)([a-zA-Z_][a-zA-Z0-9_]*)\??\s*:/m', $body, $pm)) {
-            $props = $pm[1];
-        }
-
-        $props = array_values(array_unique($props));
-        sort($props);
 
         $models[$className] = [
             'file' => $file->getPathname(),
@@ -353,30 +368,6 @@ function scanPhpModelProperties(string $modelDir): array
     }
 
     return $models;
-}
-
-function extractBalancedBraces(string $content, int $openPos): string
-{
-    $len = strlen($content);
-    if ($openPos >= $len || $content[$openPos] !== '{') {
-        return '';
-    }
-
-    $depth = 0;
-    $bodyStart = $openPos + 1;
-
-    for ($i = $openPos; $i < $len; $i++) {
-        if ($content[$i] === '{') {
-            $depth++;
-        } elseif ($content[$i] === '}') {
-            $depth--;
-            if ($depth === 0) {
-                return substr($content, $bodyStart, $i - $bodyStart);
-            }
-        }
-    }
-
-    return '';
 }
 
 function fetchDiscoveryJson(): ?string

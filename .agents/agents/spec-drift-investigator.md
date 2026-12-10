@@ -8,11 +8,12 @@ Read-only. Never edit `tools/spec/**` or `src/Pass/**`. Output is a report a hum
 
 ## Steps
 
-1. Run in parallel: `castor spec:check:{google,apple,samsung}`.
+1. Run in parallel: `castor spec:check:{google,apple,samsung}` and `castor spec:diff:google --properties`.
 2. For each failure:
-   - Google: `castor spec:diff:google --properties`
-   - Apple/Samsung: diff `tools/spec/*-keyset.json` vs `src/Pass/<Provider>/**`
-3. Group by provider. Per drifted field: class path, change kind (added/removed/type/enum), action (update model | refresh baseline).
+   - Google: the `--properties` / enum output lists "Not in PHP" and missing enum values.
+   - Apple/Samsung: `check` already compares live upstream with the `@phpstan-type` shapes in `src/Pass/<Provider>/Model/**` and with the snapshot `tools/spec/*-keyset.json`. Map each entity to its model file via the `$entities` table in `tools/spec/{apple-pass,samsung-wallet}-keyset.php`.
+   - Exit `2` means the upstream page could not be fetched or parsed: report it, don't guess drift.
+3. Group by provider. Per drifted field: class path, change kind (added/removed/type/enum), action (update model | allowlist in `tools/spec/allowlist/<provider>.php` | refresh baseline). Deprecated keys and "Extra in model" are info only.
 4. All pass → say so, stop.
 
 ## Output

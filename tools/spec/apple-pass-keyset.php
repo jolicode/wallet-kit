@@ -4,242 +4,112 @@
 declare(strict_types=1);
 
 /**
+ * Apple Wallet pass.json keys: Apple's published spec (DocC JSON behind
+ * developer.apple.com/documentation/walletpasses) vs the phpstan array shapes
+ * in src/Pass/Apple/Model.
+ *
  * Usage:
- *   php apple-pass-keyset.php generate   — print JSON keyset from src/Pass/Apple/Model phpstan shapes
- *   php apple-pass-keyset.php check      — compare generate() to tools/spec/apple-pass-keyset.json (exit 1 if diff)
- *   php apple-pass-keyset.php baseline   — overwrite apple-pass-keyset.json with generate() output
+ *   php apple-pass-keyset.php model     — print model keys (offline)
+ *   php apple-pass-keyset.php upstream  — print live upstream keys
+ *   php apple-pass-keyset.php check     — live upstream vs model + snapshot (exit 0/1/2, see lib/upstream-keyset.php)
+ *   php apple-pass-keyset.php baseline  — write live upstream keys to apple-pass-keyset.json
+ *
+ * Keys Apple documents that we deliberately don't model: allowlist/apple.php.
  */
 
-$cmd = $argv[1] ?? '';
+require_once __DIR__ . '/lib/upstream-keyset.php';
 
-if (!\in_array($cmd, ['generate', 'check', 'baseline'], true)) {
-    fwrite(STDERR, "Usage: php apple-pass-keyset.php generate|check|baseline\n");
-    exit(2);
-}
+const APPLE_DOCC_BASE = 'https://developer.apple.com/tutorials/data/documentation/walletpasses/';
 
-$modelDir = dirname(__DIR__, 2) . '/src/Pass/Apple/Model';
-$keysetPath = __DIR__ . '/apple-pass-keyset.json';
-
-/** @var array<string, array{0: string, 1: string}> */
+/*
+ * entity => [model file, phpstan type, upstream DocC slugs (keys are unioned)]
+ * Slugs are lowercased DocC paths under documentation/walletpasses/.
+ */
 $entities = [
-    'pass' => ['Pass.php', 'PassType'],
-    'passStructure' => ['PassStructure.php', 'PassStructureType'],
-    'field' => ['Field.php', 'FieldType'],
-    'semanticTags' => ['SemanticTags.php', 'SemanticTagsType'],
-    'barcode' => ['Barcode.php', 'BarcodeType'],
-    'nfc' => ['Nfc.php', 'NfcType'],
-    'location' => ['Location.php', 'LocationType'],
-    'beacon' => ['Beacon.php', 'BeaconType'],
-    'relevantDate' => ['RelevantDate.php', 'RelevantDateType'],
-    'seat' => ['SemanticTagType/Seat.php', 'SeatType'],
-    'eventDateInfo' => ['SemanticTagType/EventDateInfo.php', 'EventDateInfoType'],
-    'wifiNetwork' => ['SemanticTagType/WifiNetwork.php', 'WifiNetworkType'],
-    'currencyAmount' => ['SemanticTagType/CurrencyAmount.php', 'CurrencyAmountType'],
-    'personNameComponents' => ['SemanticTagType/PersonNameComponents.php', 'PersonNameComponentsType'],
-    'semanticLocation' => ['SemanticTagType/SemanticLocation.php', 'SemanticLocationType'],
-    'upcomingPassInformationEntry' => ['UpcomingPassInformationEntry.php', 'UpcomingPassInformationEntryType'],
-    'upcomingPassDateInformation' => ['UpcomingPassInformation/UpcomingPassDateInformation.php', 'UpcomingPassDateInformationType'],
-    'upcomingPassUrls' => ['UpcomingPassInformation/UpcomingPassUrls.php', 'UpcomingPassUrlsType'],
-    'upcomingPassImages' => ['UpcomingPassInformation/UpcomingPassImages.php', 'UpcomingPassImagesType'],
-    'upcomingPassImage' => ['UpcomingPassInformation/UpcomingPassImage.php', 'UpcomingPassImageType'],
-    'upcomingPassImageUrlEntry' => ['UpcomingPassInformation/UpcomingPassImageUrlEntry.php', 'UpcomingPassImageUrlEntryType'],
+    'pass' => ['Pass.php', 'PassType', ['pass']],
+    // PassFields is the shared parent of Pass.BoardingPass/Coupon/EventTicket/Generic/StoreCard; BoardingPass adds transitType.
+    'passStructure' => ['PassStructure.php', 'PassStructureType', ['passfields', 'pass/boardingpass-data.dictionary']],
+    // PassFieldContent; AuxiliaryFields adds row.
+    'field' => ['Field.php', 'FieldType', ['passfieldcontent', 'passfields/auxiliaryfields-data.dictionary']],
+    'semanticTags' => ['SemanticTags.php', 'SemanticTagsType', ['semantictags']],
+    'barcode' => ['Barcode.php', 'BarcodeType', ['pass/barcodes-data.dictionary']],
+    'nfc' => ['Nfc.php', 'NfcType', ['pass/nfc-data.dictionary']],
+    'location' => ['Location.php', 'LocationType', ['pass/locations-data.dictionary']],
+    'beacon' => ['Beacon.php', 'BeaconType', ['pass/beacons-data.dictionary']],
+    'relevantDate' => ['RelevantDate.php', 'RelevantDateType', ['pass/relevantdates-data.dictionary']],
+    'seat' => ['SemanticTagType/Seat.php', 'SeatType', ['semantictagtype/seat-data.dictionary']],
+    'eventDateInfo' => ['SemanticTagType/EventDateInfo.php', 'EventDateInfoType', ['semantictagtype/eventdateinfo-data.dictionary']],
+    'wifiNetwork' => ['SemanticTagType/WifiNetwork.php', 'WifiNetworkType', ['semantictagtype/wifinetwork-data.dictionary']],
+    'currencyAmount' => ['SemanticTagType/CurrencyAmount.php', 'CurrencyAmountType', ['semantictagtype/currencyamount-data.dictionary']],
+    'personNameComponents' => ['SemanticTagType/PersonNameComponents.php', 'PersonNameComponentsType', ['semantictagtype/personnamecomponents-data.dictionary']],
+    'semanticLocation' => ['SemanticTagType/SemanticLocation.php', 'SemanticLocationType', ['semantictagtype/location-data.dictionary']],
+    'upcomingPassInformationEntry' => ['UpcomingPassInformationEntry.php', 'UpcomingPassInformationEntryType', ['upcomingpassinformationentry']],
+    'upcomingPassDateInformation' => ['UpcomingPassInformation/UpcomingPassDateInformation.php', 'UpcomingPassDateInformationType', ['upcomingpassinformationentry/dateinformation-data.dictionary']],
+    'upcomingPassUrls' => ['UpcomingPassInformation/UpcomingPassUrls.php', 'UpcomingPassUrlsType', ['upcomingpassinformationentry/urls-data.dictionary']],
+    'upcomingPassImages' => ['UpcomingPassInformation/UpcomingPassImages.php', 'UpcomingPassImagesType', ['upcomingpassinformationentry/images-data.dictionary']],
+    'upcomingPassImage' => ['UpcomingPassInformation/UpcomingPassImage.php', 'UpcomingPassImageType', ['upcomingpassinformationentrytype/image-data.dictionary']],
+    'upcomingPassImageUrlEntry' => ['UpcomingPassInformation/UpcomingPassImageUrlEntry.php', 'UpcomingPassImageUrlEntryType', ['upcomingpassinformationentrytype/imageurlentry-data.dictionary']],
 ];
 
-$generated = buildKeyset($modelDir, $entities);
-$encoded = encodeKeyset($generated);
+runUpstreamKeysetCommand([
+    'label' => 'Apple pass keyset',
+    'script' => 'apple-pass-keyset.php',
+    'baselineTask' => 'spec:baseline:apple',
+    'modelDir' => dirname(__DIR__, 2) . '/src/Pass/Apple/Model',
+    'modelEntities' => array_map(static fn (array $e): array => [$e[0], $e[1]], $entities),
+    'snapshotPath' => __DIR__ . '/apple-pass-keyset.json',
+    'allowlistPath' => __DIR__ . '/allowlist/apple.php',
+    'fetchUpstream' => static function () use ($entities): array {
+        $result = ['sources' => [], 'entities' => [], 'deprecated' => []];
+        $cache = [];
+        foreach ($entities as $entity => [, , $slugs]) {
+            $result['sources'][$entity] = [];
+            $result['entities'][$entity] = [];
+            $result['deprecated'][$entity] = [];
+            foreach ($slugs as $slug) {
+                $url = APPLE_DOCC_BASE . $slug . '.json';
+                $cache[$url] ??= fetchAppleDoccProperties($url);
+                $result['sources'][$entity][] = $url;
+                $result['entities'][$entity] = [...$result['entities'][$entity], ...$cache[$url]['names']];
+                $result['deprecated'][$entity] = [...$result['deprecated'][$entity], ...$cache[$url]['deprecated']];
+            }
+        }
 
-if ($cmd === 'generate') {
-    echo $encoded;
-    exit(0);
-}
-
-if ($cmd === 'baseline') {
-    if (file_put_contents($keysetPath, $encoded) === false) {
-        fwrite(STDERR, "Could not write {$keysetPath}\n");
-        exit(2);
-    }
-    echo "Wrote {$keysetPath}\n";
-    exit(0);
-}
-
-// check
-if (!is_file($keysetPath)) {
-    fwrite(STDERR, "Missing keyset file: {$keysetPath}\nRun: castor spec:baseline:apple\n");
-    exit(2);
-}
-
-$baselineRaw = file_get_contents($keysetPath);
-if ($baselineRaw === false) {
-    fwrite(STDERR, "Could not read {$keysetPath}\n");
-    exit(2);
-}
-
-try {
-    $baselineDecoded = json_decode($baselineRaw, true, 512, JSON_THROW_ON_ERROR);
-} catch (\JsonException) {
-    fwrite(STDERR, "Invalid JSON in baseline.\n");
-    exit(2);
-}
-
-$normBaseline = normalizeKeyset($baselineDecoded);
-$normGenerated = normalizeKeyset($generated);
-
-if ($normBaseline === $normGenerated) {
-    echo "OK: Apple pass keyset matches baseline.\n";
-    exit(0);
-}
-
-echo "Apple pass keyset mismatch (entities => sorted JSON keys from phpstan array shapes).\n";
-reportDiff($normBaseline, $normGenerated);
-exit(1);
+        return $result;
+    },
+], $argv);
 
 /**
- * @param array<string, array{0: string, 1: string}> $entities
- *
- * @return array{entities: array<string, list<string>>}
+ * @return array{names: list<string>, deprecated: list<string>}
  */
-function buildKeyset(string $modelDir, array $entities): array
+function fetchAppleDoccProperties(string $url): array
 {
-    $out = ['entities' => []];
-    foreach ($entities as $name => [$file, $typeName]) {
-        $path = $modelDir . '/' . $file;
-        if (!is_file($path)) {
-            throw new RuntimeException("Missing model file: {$path}");
-        }
-        $content = file_get_contents($path);
-        if ($content === false) {
-            throw new RuntimeException("Could not read: {$path}");
-        }
-        $keys = extractKeysFromPhpStanArrayShape($content, $typeName);
-        $out['entities'][$name] = $keys;
+    try {
+        $doc = json_decode(httpGet($url, 'application/json'), true, 512, \JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        throw new RuntimeException("Invalid JSON from {$url}: {$e->getMessage()}");
     }
 
-    ksort($out['entities']);
-
-    return $out;
-}
-
-/**
- * @return list<string>
- */
-function extractKeysFromPhpStanArrayShape(string $content, string $typeName): array
-{
-    $pattern = '/@phpstan-type\s+' . preg_quote($typeName, '/') . '\s+array\s*\{/';
-    if (!preg_match($pattern, $content, $m, PREG_OFFSET_CAPTURE)) {
-        throw new RuntimeException("Could not find @phpstan-type {$typeName} array{ in file.");
-    }
-
-    $openBracePos = $m[0][1] + strlen($m[0][0]) - 1;
-    $body = extractBalancedBraceBody($content, $openBracePos);
-    $keys = [];
-
-    foreach (preg_split('/\R/', $body) as $rawLine) {
-        $line = trim($rawLine);
-        $line = preg_replace('/^\*\s*/', '', $line);
-        if ($line === '' || str_starts_with($line, '//')) {
+    $names = null;
+    $deprecated = [];
+    foreach ($doc['primaryContentSections'] ?? [] as $section) {
+        if ('properties' !== ($section['kind'] ?? null)) {
             continue;
         }
-        // One line may contain several properties (e.g. BarcodeType on a single line).
-        if (preg_match_all('/(?:^|,\s*)([a-zA-Z_][a-zA-Z0-9_]*)\??\s*:/', $line, $km)) {
-            foreach ($km[1] as $key) {
-                $keys[] = $key;
+        $names ??= [];
+        foreach ($section['items'] ?? [] as $item) {
+            if (\is_string($item['name'] ?? null)) {
+                $names[] = $item['name'];
+                if (true === ($item['deprecated'] ?? false)) {
+                    $deprecated[] = $item['name'];
+                }
             }
         }
     }
 
-    $keys = array_values(array_unique($keys));
-    sort($keys);
-
-    return $keys;
-}
-
-function extractBalancedBraceBody(string $content, int $openBracePos): string
-{
-    $len = strlen($content);
-    if ($openBracePos >= $len || $content[$openBracePos] !== '{') {
-        throw new RuntimeException('Expected { at array shape start.');
+    if (null === $names || [] === $names) {
+        throw new RuntimeException("No properties section in {$url} (DocC layout changed?).");
     }
 
-    $depth = 0;
-    $bodyStart = $openBracePos + 1;
-
-    for ($i = $openBracePos; $i < $len; $i++) {
-        $c = $content[$i];
-        if ($c === '{') {
-            $depth++;
-        } elseif ($c === '}') {
-            $depth--;
-            if ($depth === 0) {
-                return substr($content, $bodyStart, $i - $bodyStart);
-            }
-        }
-    }
-
-    throw new RuntimeException('Unclosed array shape braces.');
-}
-
-/**
- * @param array{entities?: array<string, mixed>} $data
- *
- * @return array{entities: array<string, list<string>>}
- */
-function normalizeKeyset(array $data): array
-{
-    $entities = $data['entities'] ?? [];
-    if (!\is_array($entities)) {
-        return ['entities' => []];
-    }
-
-    $out = ['entities' => []];
-    foreach ($entities as $name => $keys) {
-        if (!\is_array($keys)) {
-            continue;
-        }
-        $list = [];
-        foreach ($keys as $k) {
-            if (\is_string($k)) {
-                $list[] = $k;
-            }
-        }
-        sort($list);
-        $out['entities'][(string) $name] = $list;
-    }
-    ksort($out['entities']);
-
-    return $out;
-}
-
-/**
- * @param array{entities: array<string, list<string>>} $baseline
- * @param array{entities: array<string, list<string>>} $generated
- */
-function reportDiff(array $baseline, array $generated): void
-{
-    $allEntities = array_unique([...array_keys($baseline['entities']), ...array_keys($generated['entities'])]);
-    sort($allEntities);
-
-    foreach ($allEntities as $entity) {
-        $b = $baseline['entities'][$entity] ?? [];
-        $g = $generated['entities'][$entity] ?? [];
-        if ($b === $g) {
-            continue;
-        }
-        echo "\n[{$entity}]\n";
-        $onlyB = array_values(array_diff($b, $g));
-        $onlyG = array_values(array_diff($g, $b));
-        if ($onlyB !== []) {
-            echo '  Only in baseline JSON: ' . implode(', ', $onlyB) . "\n";
-        }
-        if ($onlyG !== []) {
-            echo '  Only in generated (code): ' . implode(', ', $onlyG) . "\n";
-        }
-    }
-}
-
-/**
- * @param array{entities: array<string, list<string>>} $keyset
- */
-function encodeKeyset(array $keyset): string
-{
-    return json_encode($keyset, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+    return ['names' => $names, 'deprecated' => $deprecated];
 }
