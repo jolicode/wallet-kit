@@ -88,6 +88,43 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
  *     loungePlaceIDs?: list<string>,
  *     balance?: CurrencyAmountType,
  *     wifiAccess?: list<WifiNetworkType>,
+ *     additionalTicketAttributes?: string,
+ *     admissionLevelAbbreviation?: string,
+ *     albumIDs?: list<string>,
+ *     playlistIDs?: list<string>,
+ *     awayTeamLocation?: string,
+ *     entranceDescription?: string,
+ *     genre?: string,
+ *     tailgatingAllowed?: bool,
+ *     silenceRequested?: bool,
+ *     duration?: int|float,
+ *     venueEntrance?: string,
+ *     venueEntranceDoor?: string,
+ *     venueEntranceGate?: string,
+ *     venueEntrancePortal?: string,
+ *     venuePhoneNumber?: string,
+ *     venueOpenDate?: string,
+ *     venueCloseDate?: string,
+ *     venueDoorsOpenDate?: string,
+ *     venueGatesOpenDate?: string,
+ *     venueParkingLotsOpenDate?: string,
+ *     venueFanZoneOpenDate?: string,
+ *     venueBoxOfficeOpenDate?: string,
+ *     confirmationNumber?: string,
+ *     flightCode?: string,
+ *     departureLocationDescription?: string,
+ *     destinationLocationDescription?: string,
+ *     departurePlatform?: string,
+ *     departureStationName?: string,
+ *     destinationPlatform?: string,
+ *     destinationStationName?: string,
+ *     carNumber?: string,
+ *     vehicleName?: string,
+ *     vehicleNumber?: string,
+ *     vehicleType?: string,
+ *     securityScreening?: string,
+ *     transitStatus?: string,
+ *     transitStatusReason?: string,
  * }
  */
 class SemanticTags
@@ -105,6 +142,8 @@ class SemanticTags
      * @param string[]|null      $passengerServiceSSRs
      * @param string[]|null      $loungePlaceIDs
      * @param WifiNetwork[]|null $wifiAccess
+     * @param string[]|null      $albumIDs
+     * @param string[]|null      $playlistIDs
      */
     public function __construct(
         // -- General / Event --
@@ -188,6 +227,51 @@ class SemanticTags
         // -- Store card / Coupon --
         public ?CurrencyAmount $balance = null,
         public ?array $wifiAccess = null,
+
+        // -- Event tickets (iOS 12 / iOS 18+) --
+        public ?string $additionalTicketAttributes = null,
+        public ?string $admissionLevelAbbreviation = null,
+        public ?array $albumIDs = null,
+        public ?array $playlistIDs = null,
+        public ?string $awayTeamLocation = null,
+        public ?string $entranceDescription = null,
+        public ?string $genre = null,
+        public ?bool $tailgatingAllowed = null,
+        public ?bool $silenceRequested = null,
+        public int|float|null $duration = null,
+
+        // -- Venue entrance and opening dates --
+        public ?string $venueEntrance = null,
+        public ?string $venueEntranceDoor = null,
+        public ?string $venueEntranceGate = null,
+        public ?string $venueEntrancePortal = null,
+        public ?string $venuePhoneNumber = null,
+        public ?string $venueOpenDate = null,
+        public ?string $venueCloseDate = null,
+        public ?string $venueDoorsOpenDate = null,
+        public ?string $venueGatesOpenDate = null,
+        public ?string $venueParkingLotsOpenDate = null,
+        public ?string $venueFanZoneOpenDate = null,
+        public ?string $venueBoxOfficeOpenDate = null,
+
+        // -- Boarding pass: identification / rail & vehicle --
+        public ?string $confirmationNumber = null,
+        public ?string $flightCode = null,
+        public ?string $departureLocationDescription = null,
+        public ?string $destinationLocationDescription = null,
+        public ?string $departurePlatform = null,
+        public ?string $departureStationName = null,
+        public ?string $destinationPlatform = null,
+        public ?string $destinationStationName = null,
+        public ?string $carNumber = null,
+        public ?string $vehicleName = null,
+        public ?string $vehicleNumber = null,
+        public ?string $vehicleType = null,
+
+        // -- Boarding pass: status --
+        public ?string $securityScreening = null,
+        public ?string $transitStatus = null,
+        public ?string $transitStatusReason = null,
     ) {
     }
 }

@@ -136,6 +136,51 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['wifiAccess'] = $wifiAccess;
         }
 
+        // -- Event tickets (iOS 12 / iOS 18+) --
+        $this->setIfNotNull($data, 'additionalTicketAttributes', $object->additionalTicketAttributes);
+        $this->setIfNotNull($data, 'admissionLevelAbbreviation', $object->admissionLevelAbbreviation);
+        $this->setIfNotNull($data, 'albumIDs', $object->albumIDs);
+        $this->setIfNotNull($data, 'playlistIDs', $object->playlistIDs);
+        $this->setIfNotNull($data, 'awayTeamLocation', $object->awayTeamLocation);
+        $this->setIfNotNull($data, 'entranceDescription', $object->entranceDescription);
+        $this->setIfNotNull($data, 'genre', $object->genre);
+        $this->setIfNotNull($data, 'tailgatingAllowed', $object->tailgatingAllowed);
+        $this->setIfNotNull($data, 'silenceRequested', $object->silenceRequested);
+        $this->setIfNotNull($data, 'duration', $object->duration);
+
+        // -- Venue entrance and opening dates --
+        $this->setIfNotNull($data, 'venueEntrance', $object->venueEntrance);
+        $this->setIfNotNull($data, 'venueEntranceDoor', $object->venueEntranceDoor);
+        $this->setIfNotNull($data, 'venueEntranceGate', $object->venueEntranceGate);
+        $this->setIfNotNull($data, 'venueEntrancePortal', $object->venueEntrancePortal);
+        $this->setIfNotNull($data, 'venuePhoneNumber', $object->venuePhoneNumber);
+        $this->setIfNotNull($data, 'venueOpenDate', $object->venueOpenDate);
+        $this->setIfNotNull($data, 'venueCloseDate', $object->venueCloseDate);
+        $this->setIfNotNull($data, 'venueDoorsOpenDate', $object->venueDoorsOpenDate);
+        $this->setIfNotNull($data, 'venueGatesOpenDate', $object->venueGatesOpenDate);
+        $this->setIfNotNull($data, 'venueParkingLotsOpenDate', $object->venueParkingLotsOpenDate);
+        $this->setIfNotNull($data, 'venueFanZoneOpenDate', $object->venueFanZoneOpenDate);
+        $this->setIfNotNull($data, 'venueBoxOfficeOpenDate', $object->venueBoxOfficeOpenDate);
+
+        // -- Boarding pass: identification / rail & vehicle --
+        $this->setIfNotNull($data, 'confirmationNumber', $object->confirmationNumber);
+        $this->setIfNotNull($data, 'flightCode', $object->flightCode);
+        $this->setIfNotNull($data, 'departureLocationDescription', $object->departureLocationDescription);
+        $this->setIfNotNull($data, 'destinationLocationDescription', $object->destinationLocationDescription);
+        $this->setIfNotNull($data, 'departurePlatform', $object->departurePlatform);
+        $this->setIfNotNull($data, 'departureStationName', $object->departureStationName);
+        $this->setIfNotNull($data, 'destinationPlatform', $object->destinationPlatform);
+        $this->setIfNotNull($data, 'destinationStationName', $object->destinationStationName);
+        $this->setIfNotNull($data, 'carNumber', $object->carNumber);
+        $this->setIfNotNull($data, 'vehicleName', $object->vehicleName);
+        $this->setIfNotNull($data, 'vehicleNumber', $object->vehicleNumber);
+        $this->setIfNotNull($data, 'vehicleType', $object->vehicleType);
+
+        // -- Boarding pass: status --
+        $this->setIfNotNull($data, 'securityScreening', $object->securityScreening);
+        $this->setIfNotNull($data, 'transitStatus', $object->transitStatus);
+        $this->setIfNotNull($data, 'transitStatusReason', $object->transitStatusReason);
+
         return $data;
     }
 

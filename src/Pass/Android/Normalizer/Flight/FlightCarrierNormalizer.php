@@ -46,6 +46,10 @@ class FlightCarrierNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['wideAirlineLogo'] = $this->normalizer->normalize($object->wideAirlineLogo, $format, $context);
         }
 
+        if (null !== $object->carrierIcaoCode) {
+            $data['carrierIcaoCode'] = $object->carrierIcaoCode;
+        }
+
         return $data;
     }
 

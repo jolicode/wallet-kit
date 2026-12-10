@@ -36,6 +36,10 @@ $entities = [
     'genericAttributes' => ['Generic/GenericAttributes.php', 'GenericAttributesType'],
     'digitalIdAttributes' => ['DigitalId/DigitalIdAttributes.php', 'DigitalIdAttributesType'],
     'payAsYouGoAttributes' => ['PayAsYouGo/PayAsYouGoAttributes.php', 'PayAsYouGoAttributesType'],
+    'digitalKeyAttributes' => ['DigitalKey/DigitalKeyAttributes.php', 'DigitalKeyAttributesType'],
+    'reservationAttributes' => ['Reservation/ReservationAttributes.php', 'ReservationAttributesType'],
+    'transitCardAttributes' => ['TransitCard/TransitCardAttributes.php', 'TransitCardAttributesType'],
+    'clipAttributes' => ['Clip/ClipAttributes.php', 'ClipAttributesType'],
 ];
 
 $generated = buildKeyset($modelDir, $entities);

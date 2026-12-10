@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Transit;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
@@ -42,8 +43,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
+ * @phpstan-import-type ActivationOptionsType from ActivationOptions
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
- * @phpstan-type TransitClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, transitType: TransitType, localizedIssuerName?: LocalizedStringType, transitOperatorName?: LocalizedStringType, logo?: ImageType, wideLogo?: ImageType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, enableSingleLegItinerary?: bool, languageOverride?: string, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType}
+ * @phpstan-type TransitClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, transitType: TransitType, localizedIssuerName?: LocalizedStringType, transitOperatorName?: LocalizedStringType, logo?: ImageType, wideLogo?: ImageType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, enableSingleLegItinerary?: bool, languageOverride?: string, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType, customCarriageLabel?: LocalizedStringType, customCoachLabel?: LocalizedStringType, customConcessionCategoryLabel?: LocalizedStringType, customConfirmationCodeLabel?: LocalizedStringType, customDiscountMessageLabel?: LocalizedStringType, customFareClassLabel?: LocalizedStringType, customFareNameLabel?: LocalizedStringType, customOtherRestrictionsLabel?: LocalizedStringType, customPlatformLabel?: LocalizedStringType, customPurchaseFaceValueLabel?: LocalizedStringType, customPurchasePriceLabel?: LocalizedStringType, customPurchaseReceiptNumberLabel?: LocalizedStringType, customRouteRestrictionsDetailsLabel?: LocalizedStringType, customRouteRestrictionsLabel?: LocalizedStringType, customSeatLabel?: LocalizedStringType, customTicketNumberLabel?: LocalizedStringType, customTimeRestrictionsLabel?: LocalizedStringType, customTransitTerminusNameLabel?: LocalizedStringType, customZoneLabel?: LocalizedStringType, watermark?: ImageType, activationOptions?: ActivationOptionsType, classTemplateInfo?: ClassTemplateInfoType}
  */
 class TransitClass
 {
@@ -85,6 +88,28 @@ class TransitClass
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
         public ?Review $review = null,
+        public ?LocalizedString $customCarriageLabel = null,
+        public ?LocalizedString $customCoachLabel = null,
+        public ?LocalizedString $customConcessionCategoryLabel = null,
+        public ?LocalizedString $customConfirmationCodeLabel = null,
+        public ?LocalizedString $customDiscountMessageLabel = null,
+        public ?LocalizedString $customFareClassLabel = null,
+        public ?LocalizedString $customFareNameLabel = null,
+        public ?LocalizedString $customOtherRestrictionsLabel = null,
+        public ?LocalizedString $customPlatformLabel = null,
+        public ?LocalizedString $customPurchaseFaceValueLabel = null,
+        public ?LocalizedString $customPurchasePriceLabel = null,
+        public ?LocalizedString $customPurchaseReceiptNumberLabel = null,
+        public ?LocalizedString $customRouteRestrictionsDetailsLabel = null,
+        public ?LocalizedString $customRouteRestrictionsLabel = null,
+        public ?LocalizedString $customSeatLabel = null,
+        public ?LocalizedString $customTicketNumberLabel = null,
+        public ?LocalizedString $customTimeRestrictionsLabel = null,
+        public ?LocalizedString $customTransitTerminusNameLabel = null,
+        public ?LocalizedString $customZoneLabel = null,
+        public ?Image $watermark = null,
+        public ?ActivationOptions $activationOptions = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

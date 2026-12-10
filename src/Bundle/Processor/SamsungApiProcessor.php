@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Processor;
 
+use Jolicode\WalletKit\Api\Samsung\SamsungApiResponse;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Psr\Log\LoggerInterface;
@@ -66,6 +68,11 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
             'create' => $this->require($payload, ['card'], $operationType, fn (array $payload): mixed => $this->client->createCard($this->denormalizeCard($payload['card']))),
             'update' => $this->require($payload, ['card', 'cardId'], $operationType, fn (array $payload): mixed => $this->client->updateCard($this->denormalizeCard($payload['card']), (string) $payload['cardId'])),
             'push' => $this->require($payload, ['cardId', 'eventId', 'type'], $operationType, fn (array $payload): mixed => $this->client->pushCardUpdate((string) $payload['cardId'], (string) $payload['eventId'], (string) $payload['type'])),
+            'add_card_for_user' => $this->require($payload, ['cardId', 'cardData'], $operationType, fn (array $payload): mixed => $this->client->addCardForUser(
+                (string) $payload['cardId'],
+                self::arrayPayload($payload['cardData'], 'cardData'),
+                \array_key_exists('account', $payload) && null !== $payload['account'] ? self::arrayPayload($payload['account'], 'account') : null,
+            )),
             default => throw new UnknownOperationTypeException($operationType),
         };
     }
@@ -83,7 +90,24 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
             }
         }
 
-        $fn($payload);
+        $response = $fn($payload);
+
+        // A refused call must not be recorded as a success.
+        if ($response instanceof SamsungApiResponse && !$response->isSuccessful()) {
+            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Samsung Wallet API rejected the "%s" operation (HTTP %d).', $operationType, $response->getStatusCode()));
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function arrayPayload(mixed $value, string $key): array
+    {
+        if (!\is_array($value)) {
+            throw new \InvalidArgumentException(\sprintf('"%s" must be an array in Samsung operation payload.', $key));
+        }
+
+        return $value;
     }
 
     private function denormalizeCard(mixed $cardPayload): Card

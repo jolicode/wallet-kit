@@ -179,6 +179,26 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
             $data['review'] = $this->normalizer->normalize($object->review, $format, $context);
         }
 
+        if (null !== $object->seatLabel) {
+            $data['seatLabel'] = $object->seatLabel->value;
+        }
+
+        if (null !== $object->rowLabel) {
+            $data['rowLabel'] = $object->rowLabel->value;
+        }
+
+        if (null !== $object->sectionLabel) {
+            $data['sectionLabel'] = $object->sectionLabel->value;
+        }
+
+        if (null !== $object->gateLabel) {
+            $data['gateLabel'] = $object->gateLabel->value;
+        }
+
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

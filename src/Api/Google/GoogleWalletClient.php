@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -110,9 +111,192 @@ final class GoogleWalletClient
     }
 
     /**
-     * @param array<string, mixed>|null $body
+     * Sparse PATCH of a class: only the given (already normalized) fields are sent,
+     * so unrelated properties on Google's side stay untouched.
+     *
+     * @param array<string, mixed> $fields
      */
-    private function request(string $method, string $url, ?array $body = null): GoogleApiResponse
+    public function patchClassFields(GoogleVerticalEnum $vertical, string $classId, array $fields): GoogleApiResponse
+    {
+        return $this->request('PATCH', $this->resourceUrl(self::classSegment($vertical), $classId), $fields);
+    }
+
+    /**
+     * Sparse PATCH of an object: only the given (already normalized) fields are sent.
+     *
+     * @param array<string, mixed> $fields
+     */
+    public function patchObjectFields(GoogleVerticalEnum $vertical, string $objectId, array $fields): GoogleApiResponse
+    {
+        return $this->request('PATCH', $this->resourceUrl(self::objectSegment($vertical), $objectId), $fields);
+    }
+
+    /**
+     * Adds a message to a class; Google notifies every holder of an object of that class.
+     *
+     * @param Message|array<string, mixed> $message a Message model, or an already normalized message
+     */
+    public function addClassMessage(GoogleVerticalEnum $vertical, string $classId, Message|array $message): GoogleApiResponse
+    {
+        $url = $this->resourceUrl(self::classSegment($vertical), $classId, 'addMessage');
+
+        return $this->request('POST', $url, ['message' => \is_array($message) ? $message : $this->normalizeToArray($message)]);
+    }
+
+    /**
+     * Adds a message to a single object; Google notifies its holder(s).
+     *
+     * @param Message|array<string, mixed> $message a Message model, or an already normalized message
+     */
+    public function addObjectMessage(GoogleVerticalEnum $vertical, string $objectId, Message|array $message): GoogleApiResponse
+    {
+        $url = $this->resourceUrl(self::objectSegment($vertical), $objectId, 'addMessage');
+
+        return $this->request('POST', $url, ['message' => \is_array($message) ? $message : $this->normalizeToArray($message)]);
+    }
+
+    /**
+     * Lists the classes of an issuer. Response data: {resources: [...], pagination: {nextPageToken, resultsPerPage}}.
+     */
+    public function listClasses(GoogleVerticalEnum $vertical, string $issuerId, ?string $token = null, ?int $maxResults = null): GoogleApiResponse
+    {
+        $query = ['issuerId' => $issuerId] + self::paginationQuery($token, $maxResults);
+
+        return $this->request('GET', $this->resourceUrl(self::classSegment($vertical)), null, $query);
+    }
+
+    /**
+     * Lists the objects of a class. Response data: {resources: [...], pagination: {nextPageToken, resultsPerPage}}.
+     */
+    public function listObjects(GoogleVerticalEnum $vertical, string $classId, ?string $token = null, ?int $maxResults = null): GoogleApiResponse
+    {
+        $query = ['classId' => $classId] + self::paginationQuery($token, $maxResults);
+
+        return $this->request('GET', $this->resourceUrl(self::objectSegment($vertical)), null, $query);
+    }
+
+    /**
+     * Links/unlinks offer objects to a loyalty or event ticket object.
+     *
+     * @param list<string> $addOfferObjectIds
+     * @param list<string> $removeOfferObjectIds
+     */
+    public function modifyLinkedOfferObjects(GoogleVerticalEnum $vertical, string $objectId, array $addOfferObjectIds = [], array $removeOfferObjectIds = []): GoogleApiResponse
+    {
+        if (GoogleVerticalEnum::LOYALTY !== $vertical && GoogleVerticalEnum::EVENT_TICKET !== $vertical) {
+            throw new \InvalidArgumentException(\sprintf('modifyLinkedOfferObjects is only available for the loyalty and event ticket verticals, "%s" given.', $vertical->value));
+        }
+
+        $linked = [];
+        if ([] !== $addOfferObjectIds) {
+            $linked['addLinkedOfferObjectIds'] = $addOfferObjectIds;
+        }
+        if ([] !== $removeOfferObjectIds) {
+            $linked['removeLinkedOfferObjectIds'] = $removeOfferObjectIds;
+        }
+
+        $url = $this->resourceUrl(self::objectSegment($vertical), $objectId, 'modifyLinkedOfferObjects');
+
+        return $this->request('POST', $url, ['linkedOfferObjectIds' => $linked]);
+    }
+
+    /**
+     * Inserts the classes and objects of a signed "savetowallet" JWT (see GoogleSaveLinkGenerator::generateJwt()).
+     * Response data: {resources: {...}, saveUri: "https://pay.google.com/gp/v/save/..."}.
+     */
+    public function insertJwt(string $signedJwt): GoogleApiResponse
+    {
+        return $this->request('POST', $this->resourceUrl('jwt'), ['jwt' => $signedJwt]);
+    }
+
+    /**
+     * Validates a signed JWT without inserting anything.
+     */
+    public function validateJwt(string $signedJwt): GoogleApiResponse
+    {
+        return $this->request('POST', $this->resourceUrl('jwt', 'validate'), ['jwtResource' => ['jwt' => $signedJwt]]);
+    }
+
+    public function getIssuer(string $issuerId): GoogleApiResponse
+    {
+        return $this->request('GET', $this->resourceUrl('issuer', $issuerId));
+    }
+
+    /**
+     * Lists the issuers the service account has access to.
+     */
+    public function listIssuers(): GoogleApiResponse
+    {
+        return $this->request('GET', $this->resourceUrl('issuer'));
+    }
+
+    /**
+     * @param array<string, mixed> $issuer Issuer resource (name, homepageUrl, contactInfo, callbackOptions, smartTapMerchantData…)
+     */
+    public function insertIssuer(array $issuer): GoogleApiResponse
+    {
+        return $this->request('POST', $this->resourceUrl('issuer'), $issuer);
+    }
+
+    /**
+     * @param array<string, mixed> $issuer
+     */
+    public function updateIssuer(string $issuerId, array $issuer): GoogleApiResponse
+    {
+        return $this->request('PUT', $this->resourceUrl('issuer', $issuerId), $issuer);
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    public function patchIssuer(string $issuerId, array $fields): GoogleApiResponse
+    {
+        return $this->request('PATCH', $this->resourceUrl('issuer', $issuerId), $fields);
+    }
+
+    /**
+     * @param array<string, mixed> $smartTap SmartTap resource ({id, merchantId, infos})
+     */
+    public function insertSmartTap(array $smartTap): GoogleApiResponse
+    {
+        return $this->request('POST', $this->resourceUrl('smartTap'), $smartTap);
+    }
+
+    public function getPermissions(string $issuerId): GoogleApiResponse
+    {
+        return $this->request('GET', $this->resourceUrl('permissions', $issuerId));
+    }
+
+    /**
+     * Replaces the complete permission list of an issuer.
+     *
+     * @param list<array{emailAddress: string, role: 'OWNER'|'READER'|'WRITER'}> $permissions
+     */
+    public function updatePermissions(string $issuerId, array $permissions): GoogleApiResponse
+    {
+        return $this->request('PUT', $this->resourceUrl('permissions', $issuerId), [
+            'issuerId' => $issuerId,
+            'permissions' => $permissions,
+        ]);
+    }
+
+    /**
+     * Notifies Google that a private pass has a pending update, so holding devices prompt the user.
+     */
+    public function setPassUpdateNotice(string $externalPassId, string $updateUri, string $updatedPassJwtSignature): GoogleApiResponse
+    {
+        return $this->request('POST', $this->resourceUrl('privateContent', 'setPassUpdateNotice'), [
+            'externalPassId' => $externalPassId,
+            'updateUri' => $updateUri,
+            'updatedPassJwtSignature' => $updatedPassJwtSignature,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     * @param array<string, string>     $query
+     */
+    private function request(string $method, string $url, ?array $body = null, array $query = []): GoogleApiResponse
     {
         $token = $this->authenticator->getToken();
 
@@ -125,6 +309,10 @@ final class GoogleWalletClient
 
         if (null !== $body) {
             $options['json'] = $body;
+        }
+
+        if ([] !== $query) {
+            $options['query'] = $query;
         }
 
         try {
@@ -153,6 +341,37 @@ final class GoogleWalletClient
         }
 
         return new GoogleApiResponse($statusCode, $data, $content);
+    }
+
+    private function resourceUrl(string ...$segments): string
+    {
+        return self::BASE_URL . implode('/', array_map(rawurlencode(...), $segments));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeToArray(object $model): array
+    {
+        $data = $this->normalizer->normalize($model);
+
+        return \is_array($data) ? $data : [];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function paginationQuery(?string $token, ?int $maxResults): array
+    {
+        $query = [];
+        if (null !== $token) {
+            $query['token'] = $token;
+        }
+        if (null !== $maxResults) {
+            $query['maxResults'] = (string) $maxResults;
+        }
+
+        return $query;
     }
 
     private static function classSegment(GoogleVerticalEnum $vertical): string

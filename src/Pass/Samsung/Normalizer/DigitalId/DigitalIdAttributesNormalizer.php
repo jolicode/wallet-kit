@@ -130,6 +130,34 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
             $data['privacyModeYn'] = $object->privacyMode ? 'Y' : 'N';
         }
 
+        if (null !== $object->placeOfLocation) {
+            $data['placeOfLocation'] = $object->placeOfLocation;
+        }
+
+        if (null !== $object->idPhoto) {
+            $data['idPhoto'] = $object->idPhoto;
+        }
+
+        if (null !== $object->contacts) {
+            $data['contacts'] = $object->contacts;
+        }
+
+        if (null !== $object->logoText) {
+            $data['logoText'] = $object->logoText;
+        }
+
+        if (null !== $object->locations) {
+            $locations = [];
+            foreach ($object->locations as $location) {
+                $locations[] = $this->normalizer->normalize($location, $format, $context);
+            }
+            $data['locations'] = SamsungFlatKeys::locations($locations);
+        }
+
+        if (null !== $object->authentication) {
+            $data['authentication'] = $object->authentication;
+        }
+
         return $data;
     }
 

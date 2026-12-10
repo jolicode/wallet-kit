@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\Shared;
 
 /**
- * @phpstan-type CardType 'boardingpass'|'ticket'|'coupon'|'giftcard'|'loyalty'|'idcard'|'payasyougo'|'generic'
+ * Samsung Wallet card types.
+ *
+ * @see https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html
+ *
+ * @phpstan-type CardType 'boardingpass'|'ticket'|'coupon'|'giftcard'|'loyalty'|'idcard'|'payasyougo'|'generic'|'digitalkey'|'reservation'|'transitcard'|'clip'
  */
 enum CardTypeEnum: string
 {
@@ -17,4 +21,8 @@ enum CardTypeEnum: string
     case ID_CARD = 'idcard';
     case PAY_AS_YOU_GO = 'payasyougo';
     case GENERIC = 'generic';
+    case DIGITAL_KEY = 'digitalkey';
+    case RESERVATION = 'reservation';
+    case TRANSIT_CARD = 'transitcard';
+    case CLIP = 'clip';
 }

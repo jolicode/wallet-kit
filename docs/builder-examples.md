@@ -12,6 +12,7 @@
 - [6. Transit (bus, rail, ferry, …)](#6-transit-bus-rail-ferry-)
 - [7. Gift card](#7-gift-card)
 - [Portable options (all builders)](#portable-options-all-builders)
+  - [Google-specific options](#google-specific-options)
 - [Limitations](#limitations)
 
 This page shows one **end-to-end example** per vertical supported by [`WalletPass`](../src/Builder/WalletPass.php). Examples below use a **dual-platform** context; you can target any combination by chaining [`->withApple(...)`](../src/Builder/WalletPlatformContext.php), [`->withGoogle(...)`](../src/Builder/WalletPlatformContext.php), and/or [`->withSamsung(...)`](../src/Builder/WalletPlatformContext.php).
@@ -443,6 +444,9 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `withGoogleReviewStatus` / `withGoogleObjectState` | Overrides context defaults for Google class/object lifecycle. |
 | `withAppLinkData` / `withGoogleLinksModuleData` | Links and app deep links (Google; Apple where mapped). |
 | `withSamsungMainImage` / `withSamsungLogo` / `withSamsungNotice` | Samsung `mainImg`, `logoImage`/`providerLogo` (dark/light variants default to the main URL) and `noticeDesc` (defaults to the Apple description). |
+| `addGoogleMessage` / `addGoogleImageModule` / `addGoogleTextModule` | Google messages and modules, on the object (default) or on the class (`onClass: true`). |
+| `withGoogleSmartTap` | Google Smart Tap redemption value (object) and redemption issuers (class). |
+| `withGoogleClassTemplateInfo` | Google card/details/list layout (`ClassTemplateInfo`). |
 | `mutateApple(callable)` | Escape hatch to tweak the Apple `Pass` before `build()` returns. |
 | `mutateGoogle(callable)` | Escape hatch to tweak the Google class/object pair before `build()` returns. |
 | `mutateSamsung(callable)` | Escape hatch to tweak the Samsung `Card` before `build()` returns. |
@@ -463,11 +467,58 @@ Each platform rejects payloads with missing required fields, so `build()` throws
 | Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`) |
 | Samsung | Transit | `withLogo()` or `withSamsungLogo()`, `withSeatNumber()`, `withTicketNumber()` |
 
+### Google-specific options
+
+The Google options apply to whatever vertical you build. Messages and modules are appended to those the vertical builder already sets; `onClass: true` targets the class, shared by every pass of that class.
+
+`withGoogleSmartTap()` sets `smartTapRedemptionValue` on the object and `redemptionIssuers` on the class; Smart Tap is enabled on the class when issuers are given, unless `$enableSmartTap` says otherwise.
+
+On `build()`, these options are applied first, then the `mutateGoogle()` callback runs on the resulting pair, so it sees (and can override) everything above.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MessageTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+
+$built = WalletPass::loyalty($context, programName: 'Gold Rewards')
+    ->withAccount(accountName: 'Alex Martin', accountId: 'GLD-991122')
+    ->addGoogleMessage(new Message(
+        header: 'Double points',
+        body: 'Earn 2x points all weekend.',
+        id: 'double-points',
+        messageType: MessageTypeEnum::TEXT_AND_NOTIFY,
+    ), onClass: true)
+    ->addGoogleTextModule(new TextModuleData(header: 'Points', body: '1250', id: 'points'))
+    ->addGoogleImageModule(new ImageModuleData(
+        mainImage: new Image(sourceUri: new ImageUri('https://example.com/banner.png')),
+        id: 'banner',
+    ), onClass: true)
+    ->withGoogleSmartTap('GLD-991122', redemptionIssuers: ['3388000000012345'])
+    ->withGoogleClassTemplateInfo($templateInfo) // see docs/google.md#model-coverage
+    ->mutateGoogle(static function (GoogleWalletPair $pair): void {
+        /** @var LoyaltyClass $class */
+        $class = $pair->issuerClass;
+        $class->rewardsTier = 'Gold';
+        $class->rewardsTierLabel = 'Tier';
+    })
+    ->build();
+```
+
 ---
 
 ## Limitations
 
-- The library does **not** sign `.pkpass` bundles, call Google Wallet REST APIs, or tokenize Samsung Wallet payloads.
-- Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateGoogle` or `mutateSamsung` for platform-specific details.
+- The builder only produces models: signing `.pkpass` bundles, calling the Google Wallet REST API, and tokenizing Samsung payloads are done by the API layer (see [apple.md](apple.md), [google.md](google.md), [samsung.md](samsung.md)).
+- Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateGoogle`, or `mutateSamsung` for platform-specific details.
 - A [`WalletPlatformContext`](../src/Builder/WalletPlatformContext.php) with **no** platform slice will produce a `BuiltWalletPass` where all accessors throw. Google contexts without an `issuerName` must have an Apple context to fall back on (via `organizationName`).
-- Samsung **Digital ID** and **Pay As You Go** card types have no Apple/Google equivalent and are not exposed through `WalletPass` factory methods. Build them directly via the Samsung model classes under `src/Pass/Samsung/Model/`.
+- Samsung **Digital ID**, **Pay As You Go**, **Digital Key**, **Reservation**, **Transit Card** and **Clip** card types have no Apple/Google equivalent and are not exposed through `WalletPass` factory methods. Build them directly via the Samsung model classes under `src/Pass/Samsung/Model/`.

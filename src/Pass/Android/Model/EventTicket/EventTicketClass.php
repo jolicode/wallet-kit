@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\EventTicket;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
@@ -44,6 +45,11 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type EventVenueType from EventVenue
  * @phpstan-import-type EventDateTimeType from EventDateTime
  * @phpstan-import-type ConfirmationCodeLabel from ConfirmationCodeLabelEnum
+ * @phpstan-import-type GateLabel from GateLabelEnum
+ * @phpstan-import-type SectionLabel from SectionLabelEnum
+ * @phpstan-import-type RowLabel from RowLabelEnum
+ * @phpstan-import-type SeatLabel from SeatLabelEnum
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
  * @phpstan-type EventTicketClassType array{
  *     id: string,
@@ -82,6 +88,11 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  *     valueAddedModuleData?: list<ValueAddedModuleDataType>,
  *     notifyPreference?: NotifyPreference,
  *     review?: ReviewType,
+ *     seatLabel?: SeatLabel,
+ *     rowLabel?: RowLabel,
+ *     sectionLabel?: SectionLabel,
+ *     gateLabel?: GateLabel,
+ *     classTemplateInfo?: ClassTemplateInfoType,
  * }
  */
 class EventTicketClass
@@ -131,6 +142,11 @@ class EventTicketClass
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,
         public ?Review $review = null,
+        public ?SeatLabelEnum $seatLabel = null,
+        public ?RowLabelEnum $rowLabel = null,
+        public ?SectionLabelEnum $sectionLabel = null,
+        public ?GateLabelEnum $gateLabel = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

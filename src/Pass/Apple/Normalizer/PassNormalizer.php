@@ -16,7 +16,7 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {
     use NormalizerAwareTrait;
 
-    private const array SERVICE_URL_KEYS = [
+    private const array PLAIN_STRING_KEYS = [
         'changeSeatURL',
         'entertainmentURL',
         'managementURL',
@@ -32,6 +32,20 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
         'transitProviderPhoneNumber',
         'transitProviderWebsiteURL',
         'upgradeURL',
+        'eventLogoText',
+        'accessibilityURL',
+        'addOnURL',
+        'bagPolicyURL',
+        'contactVenueEmail',
+        'contactVenuePhoneNumber',
+        'contactVenueWebsite',
+        'directionsInformationURL',
+        'merchandiseURL',
+        'parkingInformationURL',
+        'purchaseParkingURL',
+        'sellURL',
+        'transferURL',
+        'transitInformationURL',
     ];
 
     /**
@@ -162,10 +176,34 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['userInfo'] = $object->userInfo;
         }
 
-        foreach (self::SERVICE_URL_KEYS as $key) {
+        foreach (self::PLAIN_STRING_KEYS as $key) {
             if (null !== $object->{$key}) {
                 $data[$key] = $object->{$key};
             }
+        }
+
+        if (null !== $object->auxiliaryStoreIdentifiers) {
+            $data['auxiliaryStoreIdentifiers'] = $object->auxiliaryStoreIdentifiers;
+        }
+
+        if (null !== $object->footerBackgroundColor) {
+            $data['footerBackgroundColor'] = $object->footerBackgroundColor->rgb();
+        }
+
+        if (null !== $object->suppressHeaderDarkening) {
+            $data['suppressHeaderDarkening'] = $object->suppressHeaderDarkening;
+        }
+
+        if (null !== $object->useAutomaticColors) {
+            $data['useAutomaticColors'] = $object->useAutomaticColors;
+        }
+
+        if (null !== $object->upcomingPassInformation) {
+            $entries = [];
+            foreach ($object->upcomingPassInformation as $entry) {
+                $entries[] = $this->normalizer->normalize($entry, $format, $context);
+            }
+            $data['upcomingPassInformation'] = $entries;
         }
 
         return $data;

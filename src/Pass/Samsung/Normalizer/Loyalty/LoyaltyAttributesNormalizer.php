@@ -109,6 +109,38 @@ class LoyaltyAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             $data['user'] = $object->user;
         }
 
+        if (null !== $object->eventId) {
+            $data['eventId'] = $object->eventId;
+        }
+
+        if (null !== $object->groupingId) {
+            $data['groupingId'] = $object->groupingId;
+        }
+
+        if (null !== $object->orderId) {
+            $data['orderId'] = $object->orderId;
+        }
+
+        if (null !== $object->subtitle1) {
+            $data['subtitle1'] = $object->subtitle1;
+        }
+
+        if (null !== $object->extendedFields) {
+            $data['extendedFields'] = $object->extendedFields;
+        }
+
+        if (null !== $object->level) {
+            $data['level'] = $object->level;
+        }
+
+        if (null !== $object->idPhoto) {
+            $data['idPhoto'] = $object->idPhoto;
+        }
+
+        if (null !== $object->selectorId) {
+            $data['selectorId'] = $object->selectorId;
+        }
+
         return $data;
     }
 

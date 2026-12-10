@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
+
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardTemplateOverride;
+use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
+use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+
+/**
+ * @phpstan-import-type CardTemplateOverrideType from CardTemplateOverride
+ */
+class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerAwareInterface
+{
+    use NormalizerAwareTrait;
+
+    /**
+     * @param CardTemplateOverride $object
+     * @param array<string, mixed> $context
+     *
+     * @return CardTemplateOverrideType
+     */
+    public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
+    {
+        $data = [];
+
+        if (null !== $object->cardRowTemplateInfos) {
+            $items = [];
+            foreach ($object->cardRowTemplateInfos as $item) {
+                $items[] = $this->normalizer->normalize($item, $format, $context);
+            }
+            $data['cardRowTemplateInfos'] = $items;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
+    {
+        return $data instanceof CardTemplateOverride;
+    }
+
+    /** @return array<class-string, bool> */
+    public function getSupportedTypes(?string $format): array
+    {
+        return [CardTemplateOverride::class => true];
+    }
+}

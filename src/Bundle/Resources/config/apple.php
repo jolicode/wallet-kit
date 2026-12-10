@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
+use Jolicode\WalletKit\Api\Apple\ApplePassPackagerRegistry;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Bundle\Apple\ApplePassProviderInterface;
+use Jolicode\WalletKit\Bundle\Apple\ApplePersonalizationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Apple\AppleRegistrationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Controller\Apple\AppleWebServiceController;
 use Jolicode\WalletKit\Bundle\Processor\ApplePushProcessor;
@@ -48,6 +50,16 @@ return static function (ContainerConfigurator $container): void {
     ;
     $services->alias(ApplePassPackager::class, 'wallet_kit.apple.packager');
 
+    // Extra pass type identifiers (wallet_kit.apple.passTypes) are added by the extension.
+    $services->set('wallet_kit.apple.packager_registry', ApplePassPackagerRegistry::class)
+        ->args([
+            [],
+            service('wallet_kit.apple.packager'),
+            param('wallet_kit.apple.pass_type_identifier'),
+        ])
+    ;
+    $services->alias(ApplePassPackagerRegistry::class, 'wallet_kit.apple.packager_registry');
+
     $services->set('wallet_kit.apple.push_notifier', ApplePushNotifier::class)
         ->args([
             service('http_client'),
@@ -69,10 +81,13 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service(PassRegistrationRepositoryInterface::class),
             service(ApplePassProviderInterface::class),
-            service('wallet_kit.apple.packager'),
+            service('wallet_kit.apple.packager_registry'),
             service(AppleRegistrationHandlerInterface::class)->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
+            service(ApplePersonalizationHandlerInterface::class)->nullOnInvalid(),
         ])
         ->tag('controller.service_arguments')
     ;
+    // Routes reference the controller by class name.
+    $services->alias(AppleWebServiceController::class, 'wallet_kit.controller.apple_web_service')->public();
 };

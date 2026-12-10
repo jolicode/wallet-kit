@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 
+use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
+use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class WalletKitExtension extends Extension
@@ -38,6 +42,8 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.apple.apns_sandbox', $appleConfig['apnsSandbox']);
 
             $loader->load('apple.php');
+
+            $this->registerApplePassTypes($container, $appleConfig['passTypes'] ?? []);
 
             $batchConfig['apple'] = [
                 'pushBatchSize' => $appleConfig['pushBatchSize'],
@@ -104,5 +110,40 @@ final class WalletKitExtension extends Extension
         if ($anyPlatform && $messengerAvailable && $doctrineAvailable) {
             $loader->load('throttling.php');
         }
+    }
+
+    /**
+     * One credentials + packager pair per extra pass type identifier, collected
+     * in the packager registry used by the Apple Web Service controller.
+     *
+     * @param array<string, array{certificatePath: string, certificatePassword: string}> $passTypes
+     */
+    private function registerApplePassTypes(ContainerBuilder $container, array $passTypes): void
+    {
+        $packagers = [];
+
+        foreach ($passTypes as $passTypeIdentifier => $passType) {
+            $suffix = '.' . $passTypeIdentifier;
+
+            $container->setDefinition('wallet_kit.credentials.apple' . $suffix, new Definition(AppleCredentials::class, [
+                $passType['certificatePath'],
+                $passType['certificatePassword'],
+                '%wallet_kit.apple.wwdr_certificate_path%',
+                '%wallet_kit.apple.apns_key_path%',
+                '%wallet_kit.apple.apns_key_id%',
+                '%wallet_kit.apple.apns_team_id%',
+                '%wallet_kit.apple.team_identifier%',
+                $passTypeIdentifier,
+            ]));
+
+            $container->setDefinition('wallet_kit.apple.packager' . $suffix, new Definition(ApplePassPackager::class, [
+                new Reference('serializer'),
+                new Reference('wallet_kit.credentials.apple' . $suffix),
+            ]));
+
+            $packagers[$passTypeIdentifier] = new Reference('wallet_kit.apple.packager' . $suffix);
+        }
+
+        $container->getDefinition('wallet_kit.apple.packager_registry')->replaceArgument(0, $packagers);
     }
 }

@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Generic;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
@@ -28,8 +29,9 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type AppLinkDataType from AppLinkData
  * @phpstan-import-type MerchantLocationType from MerchantLocation
  * @phpstan-import-type ValueAddedModuleDataType from ValueAddedModuleData
+ * @phpstan-import-type ClassTemplateInfoType from ClassTemplateInfo
  *
- * @phpstan-type GenericClassType array{id: string, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, enableSmartTap?: bool, redemptionIssuers?: list<string>, securityAnimation?: SecurityAnimationType, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>}
+ * @phpstan-type GenericClassType array{id: string, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, enableSmartTap?: bool, redemptionIssuers?: list<string>, securityAnimation?: SecurityAnimationType, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, appLinkData?: AppLinkDataType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, classTemplateInfo?: ClassTemplateInfoType}
  */
 class GenericClass
 {
@@ -56,6 +58,7 @@ class GenericClass
         public ?AppLinkData $appLinkData = null,
         public ?array $merchantLocations = null,
         public ?array $valueAddedModuleData = null,
+        public ?ClassTemplateInfo $classTemplateInfo = null,
     ) {
     }
 }

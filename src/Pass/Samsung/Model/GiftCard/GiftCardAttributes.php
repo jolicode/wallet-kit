@@ -51,6 +51,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     summaryUrl?: string,
  *     locations?: string,
  *     preventCaptureYn?: string,
+ *     eventId?: string,
+ *     orderId?: string,
+ *     subtitle1?: string,
  * }
  */
 class GiftCardAttributes
@@ -83,6 +86,9 @@ class GiftCardAttributes
         public ?string $summaryUrl = null,
         public ?array $locations = null,
         public ?bool $preventCapture = null,
+        public ?string $eventId = null,
+        public ?string $orderId = null,
+        public ?string $subtitle1 = null,
     ) {
     }
 }

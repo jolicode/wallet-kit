@@ -33,6 +33,14 @@ class LocationNormalizer implements NormalizerInterface
             $data['lng'] = $object->lng;
         }
 
+        if (null !== $object->geofenceType) {
+            $data['geofenceType'] = $object->geofenceType;
+        }
+
+        if (null !== $object->message) {
+            $data['message'] = $object->message;
+        }
+
         return $data;
     }
 

@@ -100,6 +100,10 @@ class GenericClassNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['valueAddedModuleData'] = $valueAddedModuleData;
         }
 
+        if (null !== $object->classTemplateInfo) {
+            $data['classTemplateInfo'] = $this->normalizer->normalize($object->classTemplateInfo, $format, $context);
+        }
+
         return $data;
     }
 

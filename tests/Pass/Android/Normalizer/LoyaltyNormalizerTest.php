@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Pass\Android\Normalizer;
 
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgram;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgramMerchantSigninInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgramMerchantSignupInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgramStateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyPoints;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyPointsBalance;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\SharedDataTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppTarget;
@@ -16,6 +22,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeRenderEncodingEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Image;
@@ -39,61 +46,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightHeaderNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FrequentFlyerInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\ReservationInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\ExpiryNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\GenericObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\NotificationsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\UpcomingNotificationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsBalanceNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\LoyaltyPointsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Offer\OfferObjectNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppLinkInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\AppTargetNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\BarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\CallbackOptionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GoogleDateTimeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\GroupingInfoNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\ImageUriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LatLongPointNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LinksModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\LocalizedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MessageNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\MoneyNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\PassConstraintsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\RotatingBarcodeNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\SecurityAnimationNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TextModuleDataNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TimeIntervalNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\TranslatedStringNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Shared\UriNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\ActivationStatusNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\PurchaseDetailsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketCostNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketLegNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
-use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
 use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
@@ -106,63 +58,7 @@ final class LoyaltyNormalizerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->serializer = new Serializer([
-            new TranslatedStringNormalizer(),
-            new LocalizedStringNormalizer(),
-            new ImageUriNormalizer(),
-            new ImageNormalizer(),
-            new BarcodeNormalizer(),
-            new RotatingBarcodeNormalizer(),
-            new MoneyNormalizer(),
-            new GoogleDateTimeNormalizer(),
-            new TimeIntervalNormalizer(),
-            new MessageNormalizer(),
-            new LatLongPointNormalizer(),
-            new TextModuleDataNormalizer(),
-            new UriNormalizer(),
-            new LinksModuleDataNormalizer(),
-            new ImageModuleDataNormalizer(),
-            new GroupingInfoNormalizer(),
-            new PassConstraintsNormalizer(),
-            new CallbackOptionsNormalizer(),
-            new SecurityAnimationNormalizer(),
-            new AppTargetNormalizer(),
-            new AppLinkInfoNormalizer(),
-            new AppLinkDataNormalizer(),
-            new ExpiryNotificationNormalizer(),
-            new UpcomingNotificationNormalizer(),
-            new NotificationsNormalizer(),
-            new GenericClassNormalizer(),
-            new GenericObjectNormalizer(),
-            new LoyaltyPointsBalanceNormalizer(),
-            new LoyaltyPointsNormalizer(),
-            new LoyaltyClassNormalizer(),
-            new LoyaltyObjectNormalizer(),
-            new OfferClassNormalizer(),
-            new OfferObjectNormalizer(),
-            new GiftCardClassNormalizer(),
-            new GiftCardObjectNormalizer(),
-            new EventSeatNormalizer(),
-            new EventReservationInfoNormalizer(),
-            new EventTicketClassNormalizer(),
-            new EventTicketObjectNormalizer(),
-            new AirportInfoNormalizer(),
-            new FlightCarrierNormalizer(),
-            new FlightHeaderNormalizer(),
-            new FrequentFlyerInfoNormalizer(),
-            new ReservationInfoNormalizer(),
-            new BoardingAndSeatingInfoNormalizer(),
-            new FlightClassNormalizer(),
-            new FlightObjectNormalizer(),
-            new TicketSeatNormalizer(),
-            new TicketLegNormalizer(),
-            new TicketRestrictionsNormalizer(),
-            new TicketCostNormalizer(),
-            new PurchaseDetailsNormalizer(),
-            new ActivationStatusNormalizer(),
-            new TransitClassNormalizer(),
-            new TransitObjectNormalizer(),
-        ]);
+        $this->serializer = WalletSerializerFactory::create();
     }
 
     public function testLoyaltyPass(): void
@@ -351,5 +247,56 @@ final class LoyaltyNormalizerTest extends TestCase
         self::assertArrayHasKey('passConstraints', $objectData);
         self::assertSame('ELIGIBLE', $objectData['passConstraints']['screenshotEligibility']);
         self::assertSame(['BLOCK_PAYMENT'], $objectData['passConstraints']['nfcConstraint']);
+    }
+
+    public function testLoyaltyRewardsTiersAndAccountLabels(): void
+    {
+        $class = new LoyaltyClass(
+            id: 'loyalty-class-tiers',
+            issuerName: 'Coffee Rewards Inc.',
+            reviewStatus: ReviewStatusEnum::APPROVED,
+            accountIdLabel: 'Member ID',
+            accountNameLabel: 'Member Name',
+            localizedAccountIdLabel: new LocalizedString(new TranslatedString('fr', 'N° membre')),
+            localizedAccountNameLabel: new LocalizedString(new TranslatedString('fr', 'Nom')),
+            rewardsTier: 'Gold',
+            rewardsTierLabel: 'Tier',
+            localizedRewardsTier: new LocalizedString(new TranslatedString('fr', 'Or')),
+            localizedRewardsTierLabel: new LocalizedString(new TranslatedString('fr', 'Niveau')),
+            secondaryRewardsTier: 'Platinum',
+            secondaryRewardsTierLabel: 'Partner tier',
+            localizedSecondaryRewardsTier: new LocalizedString(new TranslatedString('fr', 'Platine')),
+            localizedSecondaryRewardsTierLabel: new LocalizedString(new TranslatedString('fr', 'Niveau partenaire')),
+            discoverableProgram: new DiscoverableProgram(
+                merchantSignupInfo: new DiscoverableProgramMerchantSignupInfo(new Uri('https://example.com/signup'), [SharedDataTypeEnum::FIRST_NAME, SharedDataTypeEnum::EMAIL]),
+                merchantSigninInfo: new DiscoverableProgramMerchantSigninInfo(new Uri('https://example.com/signin')),
+                state: DiscoverableProgramStateEnum::LIVE,
+            ),
+            classTemplateInfo: new ClassTemplateInfo(),
+        );
+
+        $data = $this->serializer->normalize($class);
+
+        self::assertSame('Member ID', $data['accountIdLabel']);
+        self::assertSame('Member Name', $data['accountNameLabel']);
+        self::assertSame('N° membre', $data['localizedAccountIdLabel']['defaultValue']['value']);
+        self::assertSame('Nom', $data['localizedAccountNameLabel']['defaultValue']['value']);
+        self::assertSame('Gold', $data['rewardsTier']);
+        self::assertSame('Tier', $data['rewardsTierLabel']);
+        self::assertSame(['defaultValue' => ['language' => 'fr', 'value' => 'Or']], $data['localizedRewardsTier']);
+        self::assertSame('Niveau', $data['localizedRewardsTierLabel']['defaultValue']['value']);
+        self::assertSame('Platinum', $data['secondaryRewardsTier']);
+        self::assertSame('Partner tier', $data['secondaryRewardsTierLabel']);
+        self::assertSame('Platine', $data['localizedSecondaryRewardsTier']['defaultValue']['value']);
+        self::assertSame('Niveau partenaire', $data['localizedSecondaryRewardsTierLabel']['defaultValue']['value']);
+        self::assertSame([
+            'merchantSignupInfo' => [
+                'signupWebsite' => ['uri' => 'https://example.com/signup'],
+                'signupSharedDatas' => ['FIRST_NAME', 'EMAIL'],
+            ],
+            'merchantSigninInfo' => ['signinWebsite' => ['uri' => 'https://example.com/signin']],
+            'state' => 'LIVE',
+        ], $data['discoverableProgram']);
+        self::assertSame([], $data['classTemplateInfo']);
     }
 }

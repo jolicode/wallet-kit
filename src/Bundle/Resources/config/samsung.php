@@ -86,4 +86,6 @@ return static function (ContainerConfigurator $container): void {
         ])
         ->tag('controller.service_arguments')
     ;
+    // Routes reference the controller by class name.
+    $services->alias(SamsungCallbackController::class, 'wallet_kit.controller.samsung_callback')->public();
 };

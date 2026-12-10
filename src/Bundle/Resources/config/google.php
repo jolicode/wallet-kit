@@ -97,4 +97,6 @@ return static function (ContainerConfigurator $container): void {
         ])
         ->tag('controller.service_arguments')
     ;
+    // Routes reference the controller by class name.
+    $services->alias(GoogleCallbackController::class, 'wallet_kit.controller.google_callback')->public();
 };

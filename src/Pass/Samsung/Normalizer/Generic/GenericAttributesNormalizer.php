@@ -119,6 +119,62 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             $data['privacyModeYn'] = $object->privacyMode ? 'Y' : 'N';
         }
 
+        if (null !== $object->extendedFields) {
+            $data['extendedFields'] = $object->extendedFields;
+        }
+
+        if (null !== $object->text1) {
+            $data['text1'] = $object->text1;
+        }
+
+        if (null !== $object->text2) {
+            $data['text2'] = $object->text2;
+        }
+
+        if (null !== $object->text3) {
+            $data['text3'] = $object->text3;
+        }
+
+        if (null !== $object->text4) {
+            $data['text4'] = $object->text4;
+        }
+
+        if (null !== $object->text5) {
+            $data['text5'] = $object->text5;
+        }
+
+        if (null !== $object->text6) {
+            $data['text6'] = $object->text6;
+        }
+
+        if (null !== $object->text7) {
+            $data['text7'] = $object->text7;
+        }
+
+        if (null !== $object->text8) {
+            $data['text8'] = $object->text8;
+        }
+
+        if (null !== $object->text9) {
+            $data['text9'] = $object->text9;
+        }
+
+        if (null !== $object->text10) {
+            $data['text10'] = $object->text10;
+        }
+
+        if (null !== $object->text11) {
+            $data['text11'] = $object->text11;
+        }
+
+        if (null !== $object->text12) {
+            $data['text12'] = $object->text12;
+        }
+
+        if (null !== $object->image1) {
+            $data['image1'] = $object->image1;
+        }
+
         return $data;
     }
 

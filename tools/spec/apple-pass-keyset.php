@@ -31,6 +31,18 @@ $entities = [
     'location' => ['Location.php', 'LocationType'],
     'beacon' => ['Beacon.php', 'BeaconType'],
     'relevantDate' => ['RelevantDate.php', 'RelevantDateType'],
+    'seat' => ['SemanticTagType/Seat.php', 'SeatType'],
+    'eventDateInfo' => ['SemanticTagType/EventDateInfo.php', 'EventDateInfoType'],
+    'wifiNetwork' => ['SemanticTagType/WifiNetwork.php', 'WifiNetworkType'],
+    'currencyAmount' => ['SemanticTagType/CurrencyAmount.php', 'CurrencyAmountType'],
+    'personNameComponents' => ['SemanticTagType/PersonNameComponents.php', 'PersonNameComponentsType'],
+    'semanticLocation' => ['SemanticTagType/SemanticLocation.php', 'SemanticLocationType'],
+    'upcomingPassInformationEntry' => ['UpcomingPassInformationEntry.php', 'UpcomingPassInformationEntryType'],
+    'upcomingPassDateInformation' => ['UpcomingPassInformation/UpcomingPassDateInformation.php', 'UpcomingPassDateInformationType'],
+    'upcomingPassUrls' => ['UpcomingPassInformation/UpcomingPassUrls.php', 'UpcomingPassUrlsType'],
+    'upcomingPassImages' => ['UpcomingPassInformation/UpcomingPassImages.php', 'UpcomingPassImagesType'],
+    'upcomingPassImage' => ['UpcomingPassInformation/UpcomingPassImage.php', 'UpcomingPassImageType'],
+    'upcomingPassImageUrlEntry' => ['UpcomingPassInformation/UpcomingPassImageUrlEntry.php', 'UpcomingPassImageUrlEntryType'],
 ];
 
 $generated = buildKeyset($modelDir, $entities);

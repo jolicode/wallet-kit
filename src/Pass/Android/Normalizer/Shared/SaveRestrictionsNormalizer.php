@@ -26,6 +26,10 @@ class SaveRestrictionsNormalizer implements NormalizerInterface
             $data['restrictToEmailSha256'] = $object->restrictToEmailSha256;
         }
 
+        if (null !== $object->restrictToEmailSha256) {
+            $data['restrictToEmailSha256'] = $object->restrictToEmailSha256;
+        }
+
         return $data;
     }
 

@@ -28,6 +28,14 @@ class WifiNetworkNormalizer implements NormalizerInterface
             $data['password'] = $object->password;
         }
 
+        if (null !== $object->captiveToken) {
+            $data['captiveToken'] = $object->captiveToken;
+        }
+
+        if (null !== $object->captiveTokenAuthURL) {
+            $data['captiveTokenAuthURL'] = $object->captiveTokenAuthURL;
+        }
+
         return $data;
     }
 
