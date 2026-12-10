@@ -139,8 +139,8 @@ final class ApplePushProcessorTest extends TestCase
         $result = $processor->process([$first, $duplicate, $other]);
 
         self::assertSame(['token-1', 'token-2'], $requested->getArrayCopy());
-        // Current behavior: only the first occurrence is reported; the duplicate lands in no collection.
-        self::assertSame([$first, $other], $result->getSuccesses());
+        // The duplicate shares the outcome of its token's push.
+        self::assertSame([$first, $duplicate, $other], $result->getSuccesses());
         self::assertSame([], $result->getFailures());
         self::assertSame([], $result->getRateLimited());
     }
@@ -191,5 +191,41 @@ final class ApplePushProcessorTest extends TestCase
         $result = $processor->process([$operation]);
 
         self::assertSame([['operation' => $operation, 'error' => 'APNs rejected push (HTTP 500): unknown reason']], $result->getFailures());
+    }
+
+    public function testDuplicateTokensArePushedOnceAndShareTheOutcome(): void
+    {
+        $pushed = [];
+        $httpClient = new MockHttpClient(static function (string $method, string $url) use (&$pushed): MockResponse {
+            $token = substr($url, (int) strrpos($url, '/') + 1);
+            $pushed[] = $token;
+
+            return 'token-2' === $token
+                ? new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400])
+                : new MockResponse('', ['http_code' => 200]);
+        });
+        $credentials = new AppleCredentials('/dummy/cert.p12', 'dummy', apnsKeyPath: $this->p8KeyPath, apnsKeyId: 'KEYID123', apnsTeamId: 'TEAMID456');
+        $processor = new ApplePushProcessor(new ApplePushNotifier($httpClient, new AppleApnsJwtProvider($credentials)), $this->createStub(PassRegistrationRepositoryInterface::class));
+
+        [$op1, $dup1, $op2, $dup2] = [self::operation('token-1'), self::operation('token-1'), self::operation('token-2'), self::operation('token-2')];
+        $result = $processor->process([$op1, $dup1, $op2, $dup2]);
+
+        self::assertSame(['token-1', 'token-2'], $pushed);
+        self::assertSame([$op1, $dup1], $result->getSuccesses());
+        self::assertSame([$op2, $dup2], array_column($result->getFailures(), 'operation'));
+    }
+
+    public function testNotifierExceptionFailsEveryOperationOfTheGroup(): void
+    {
+        // No readable APNs key: minting the provider token throws before any push.
+        $notifier = self::notifier('/nonexistent/AuthKey.p8', ['token-1' => new MockResponse('', ['http_code' => 200])]);
+        $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
+
+        [$op1, $dup1, $op2] = [self::operation('token-1'), self::operation('token-1'), self::operation('token-2')];
+        $result = $processor->process([$op1, $dup1, $op2]);
+
+        self::assertSame([], $result->getSuccesses());
+        self::assertSame([$op1, $dup1, $op2], array_column($result->getFailures(), 'operation'));
+        self::assertStringStartsWith('APNs push failed:', $result->getFailures()[0]['error']);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder;
 
+use Jolicode\WalletKit\Builder\Internal\GoogleWalletPairNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventDateTimeNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
@@ -262,6 +263,7 @@ final class WalletSerializerFactory
             new SamsungCardDataNormalizer(),
             new SamsungCardNormalizer(),
             new SamsungCardTemplateNormalizer(),
+            new GoogleWalletPairNormalizer(),
         ], [
             new JsonEncoder(),
         ]);

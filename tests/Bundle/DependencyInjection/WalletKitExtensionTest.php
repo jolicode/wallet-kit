@@ -6,27 +6,33 @@ namespace Jolicode\WalletKit\Tests\Bundle\DependencyInjection;
 
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
+use Jolicode\WalletKit\Bundle\Command\RecoverPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Controller\Apple\AppleWebServiceController;
 use Jolicode\WalletKit\Bundle\Controller\Google\GoogleCallbackController;
 use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
 use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 
 final class WalletKitExtensionTest extends TestCase
 {
     /**
      * Builds a container through the extension, stubbing the shared framework
-     * services the config files reference (http_client, router, serializer…)
-     * so the container can be compiled without a full Symfony app.
+     * services the config files reference (http_client, router, logger…)
+     * so the container can be compiled without a full Symfony app. The app
+     * "serializer" is deliberately absent: the bundle must not depend on it.
      */
     private function createProcessedContainer(array $config = []): ContainerBuilder
     {
         $extension = new WalletKitExtension();
         $container = new ContainerBuilder();
 
-        foreach (['http_client', 'router', 'serializer', 'logger'] as $serviceId) {
+        foreach (['http_client', 'router', 'logger'] as $serviceId) {
             $container->register($serviceId, \stdClass::class);
         }
 
@@ -308,5 +314,139 @@ final class WalletKitExtensionTest extends TestCase
         self::assertSame('wallet_kit.apple.packager', (string) $registry->getArgument(1));
 
         self::assertSame('wallet_kit.apple.packager_registry', (string) $container->getDefinition('wallet_kit.controller.apple_web_service')->getArgument(2));
+    }
+
+    public function testEveryServiceUsesTheWalletSerializerNotTheApplicationOne(): void
+    {
+        $container = $this->createProcessedContainer([
+            'apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'passTypes' => ['pass.com.example.other' => ['certificatePath' => '/o.p12', 'certificatePassword' => '']]],
+            'google' => ['serviceAccountJsonPath' => '/sa.json'],
+            'samsung' => ['partnerId' => 'p', 'privateKeyPath' => '/k.pem', 'certificateId' => 'YMtt'],
+        ]);
+        $this->loadThrottling($container, ['apple' => [], 'google' => [], 'samsung' => []], true);
+
+        $serializer = $container->getDefinition('wallet_kit.serializer');
+        self::assertSame([WalletSerializerFactory::class, 'create'], $serializer->getFactory());
+
+        $references = [];
+        foreach ($container->getDefinitions() as $id => $definition) {
+            foreach ($definition->getArguments() as $argument) {
+                if ($argument instanceof Reference && \in_array((string) $argument, ['serializer', 'wallet_kit.serializer'], true)) {
+                    $references[$id] = (string) $argument;
+                }
+            }
+        }
+        ksort($references);
+
+        self::assertSame([
+            'wallet_kit.apple.packager' => 'wallet_kit.serializer',
+            'wallet_kit.apple.packager.pass.com.example.other' => 'wallet_kit.serializer',
+            'wallet_kit.controller.samsung_callback' => 'wallet_kit.serializer',
+            'wallet_kit.google.client' => 'wallet_kit.serializer',
+            'wallet_kit.google.save_link_generator' => 'wallet_kit.serializer',
+            'wallet_kit.google.throttled_dispatcher' => 'wallet_kit.serializer',
+            'wallet_kit.processor.google_api' => 'wallet_kit.serializer',
+            'wallet_kit.processor.samsung_api' => 'wallet_kit.serializer',
+            'wallet_kit.samsung.client' => 'wallet_kit.serializer',
+            'wallet_kit.samsung.throttled_dispatcher' => 'wallet_kit.serializer',
+        ], $references);
+    }
+
+    public function testThrottlingRegistersOnlyTheDispatchersOfConfiguredPlatforms(): void
+    {
+        $container = $this->createProcessedContainer(['google' => ['serviceAccountJsonPath' => '/sa.json']]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), false);
+
+        self::assertTrue($container->hasDefinition('wallet_kit.pending_operation_repository'));
+        self::assertTrue($container->hasDefinition('wallet_kit.messenger.handler.process_pending_operations'));
+        self::assertTrue($container->hasDefinition('wallet_kit.google.throttled_dispatcher'));
+        self::assertFalse($container->hasDefinition('wallet_kit.push.throttled_dispatcher'));
+        self::assertFalse($container->hasDefinition('wallet_kit.samsung.throttled_dispatcher'));
+        self::assertFalse($container->hasDefinition('wallet_kit.command.recover_pending_operations'), 'no console, no command');
+    }
+
+    public function testGoogleOnlyThrottlingCompiles(): void
+    {
+        $container = $this->createProcessedContainer(['google' => ['serviceAccountJsonPath' => '/sa.json']]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), true);
+
+        // What the application provides once Doctrine + Messenger are installed;
+        // no PassRegistrationRepositoryInterface: Apple is not configured.
+        foreach (['doctrine.orm.entity_manager', 'messenger.default_bus'] as $serviceId) {
+            $container->register($serviceId, \stdClass::class);
+        }
+
+        // Every service public: unused private ones would be removed before the
+        // invalid-reference check.
+        foreach ($container->getDefinitions() as $definition) {
+            $definition->setPublic(true);
+        }
+
+        $container->compile();
+
+        self::assertTrue($container->has('wallet_kit.google.throttled_dispatcher'));
+    }
+
+    public function testThrottlingIsNotLoadedWithoutAnyPlatform(): void
+    {
+        $container = $this->createProcessedContainer();
+        $this->loadThrottling($container, [], true);
+
+        self::assertFalse($container->hasDefinition('wallet_kit.messenger.handler.process_pending_operations'));
+        self::assertFalse($container->hasDefinition('wallet_kit.command.recover_pending_operations'));
+    }
+
+    public function testRecoverCommandIsRegisteredWithConsole(): void
+    {
+        $container = $this->createProcessedContainer(['samsung' => ['partnerId' => 'p', 'privateKeyPath' => '/k.pem', 'certificateId' => 'YMtt']]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), true);
+
+        $definition = $container->getDefinition('wallet_kit.command.recover_pending_operations');
+        self::assertSame(RecoverPendingOperationsCommand::class, $definition->getClass());
+        self::assertSame([['command' => 'wallet-kit:pending-operations:recover']], $definition->getTag('console.command'));
+    }
+
+    public function testContextFactoryDoesNotRequireARouter(): void
+    {
+        $container = $this->createProcessedContainer();
+
+        $definition = $container->getDefinition('wallet_kit.context_factory');
+        $router = $definition->getArgument(0);
+        self::assertInstanceOf(Reference::class, $router);
+        self::assertSame('router', (string) $router);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $router->getInvalidBehavior());
+        self::assertSame('%wallet_kit.apple.web_service_url%', (string) $definition->getArgument(5));
+        self::assertNull($container->getParameter('wallet_kit.apple.web_service_url'));
+    }
+
+    public function testAppleWebServiceUrlIsConfigurable(): void
+    {
+        $container = $this->createProcessedContainer([
+            'apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'webServiceUrl' => 'https://example.com/wallet-kit/apple/'],
+        ]);
+
+        self::assertSame('https://example.com/wallet-kit/apple/', $container->getParameter('wallet_kit.apple.web_service_url'));
+    }
+
+    public function testAppleWebServiceUrlMustBeHttps(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->createProcessedContainer([
+            'apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'webServiceUrl' => 'http://localhost/wallet-kit/apple/'],
+        ]);
+    }
+
+    /**
+     * Loads the throttling stack as the extension does once Messenger and
+     * DoctrineBundle are available (DoctrineBundle is not a dev dependency).
+     *
+     * @param array<string, array<string, int>> $batchConfig
+     */
+    private function loadThrottling(ContainerBuilder $container, array $batchConfig, bool $consoleAvailable): void
+    {
+        $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../../../src/Bundle/Resources/config'));
+
+        (new \ReflectionMethod(WalletKitExtension::class, 'loadThrottling'))->invoke(new WalletKitExtension(), $loader, $batchConfig, $consoleAvailable);
     }
 }

@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Api\Google;
 use Jolicode\WalletKit\Api\Auth\GoogleOAuth2Authenticator;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
@@ -26,10 +27,14 @@ final class GoogleWalletClient
     ) {
     }
 
-    public function createClass(GoogleWalletPair $pair): GoogleApiResponse
+    /**
+     * Every pair-based method also accepts a NormalizedGoogleWalletPair, whose
+     * already normalized payloads are sent as they are (queued bulk operations).
+     */
+    public function createClass(GoogleWalletPair|NormalizedGoogleWalletPair $pair): GoogleApiResponse
     {
         $url = self::BASE_URL . self::classSegment($pair->vertical);
-        $body = $this->normalizer->normalize($pair->issuerClass);
+        $body = $this->classBody($pair);
 
         return $this->request('POST', $url, $body);
     }
@@ -41,10 +46,10 @@ final class GoogleWalletClient
         return $this->request('GET', $url);
     }
 
-    public function updateClass(GoogleWalletPair $pair): GoogleApiResponse
+    public function updateClass(GoogleWalletPair|NormalizedGoogleWalletPair $pair): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment($pair->issuerClass->id);
-        $body = $this->normalizer->normalize($pair->issuerClass);
+        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment(self::classId($pair));
+        $body = $this->classBody($pair);
 
         return $this->request('PUT', $url, $body);
     }
@@ -57,18 +62,18 @@ final class GoogleWalletClient
      *
      * @throws \ValueError when $fields is empty or names a field the normalized class does not carry
      */
-    public function patchClass(GoogleWalletPair $pair, array $fields): GoogleApiResponse
+    public function patchClass(GoogleWalletPair|NormalizedGoogleWalletPair $pair, array $fields): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment($pair->issuerClass->id);
-        $body = self::onlyFields($this->normalizer->normalize($pair->issuerClass), $fields);
+        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment(self::classId($pair));
+        $body = self::onlyFields([] === $fields ? [] : $this->classBody($pair), $fields);
 
         return $this->request('PATCH', $url, $body);
     }
 
-    public function createObject(GoogleWalletPair $pair): GoogleApiResponse
+    public function createObject(GoogleWalletPair|NormalizedGoogleWalletPair $pair): GoogleApiResponse
     {
         $url = self::BASE_URL . self::objectSegment($pair->vertical);
-        $body = $this->normalizer->normalize($pair->passObject);
+        $body = $this->objectBody($pair);
 
         return $this->request('POST', $url, $body);
     }
@@ -80,10 +85,10 @@ final class GoogleWalletClient
         return $this->request('GET', $url);
     }
 
-    public function updateObject(GoogleWalletPair $pair): GoogleApiResponse
+    public function updateObject(GoogleWalletPair|NormalizedGoogleWalletPair $pair): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment($pair->passObject->id);
-        $body = $this->normalizer->normalize($pair->passObject);
+        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment(self::objectId($pair));
+        $body = $this->objectBody($pair);
 
         return $this->request('PUT', $url, $body);
     }
@@ -96,10 +101,10 @@ final class GoogleWalletClient
      *
      * @throws \ValueError when $fields is empty or names a field the normalized object does not carry
      */
-    public function patchObject(GoogleWalletPair $pair, array $fields): GoogleApiResponse
+    public function patchObject(GoogleWalletPair|NormalizedGoogleWalletPair $pair, array $fields): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment($pair->passObject->id);
-        $body = self::onlyFields($this->normalizer->normalize($pair->passObject), $fields);
+        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment(self::objectId($pair));
+        $body = self::onlyFields([] === $fields ? [] : $this->objectBody($pair), $fields);
 
         return $this->request('PATCH', $url, $body);
     }
@@ -107,7 +112,7 @@ final class GoogleWalletClient
     /**
      * Convenience: creates class (ignoring 409 Conflict), then creates or updates object.
      */
-    public function createOrUpdatePass(GoogleWalletPair $pair): void
+    public function createOrUpdatePass(GoogleWalletPair|NormalizedGoogleWalletPair $pair): void
     {
         $classResponse = $this->createClass($pair);
         if (409 === $classResponse->getStatusCode()) {
@@ -400,6 +405,46 @@ final class GoogleWalletClient
         $body = array_intersect_key($normalized, array_flip([...$fields, 'id']));
 
         return $body;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function classBody(GoogleWalletPair|NormalizedGoogleWalletPair $pair): array
+    {
+        return $pair instanceof NormalizedGoogleWalletPair ? $pair->issuerClass : $this->normalizeResource($pair->issuerClass);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function objectBody(GoogleWalletPair|NormalizedGoogleWalletPair $pair): array
+    {
+        return $pair instanceof NormalizedGoogleWalletPair ? $pair->passObject : $this->normalizeResource($pair->passObject);
+    }
+
+    private static function classId(GoogleWalletPair|NormalizedGoogleWalletPair $pair): string
+    {
+        return $pair instanceof NormalizedGoogleWalletPair ? $pair->getClassId() : $pair->issuerClass->id;
+    }
+
+    private static function objectId(GoogleWalletPair|NormalizedGoogleWalletPair $pair): string
+    {
+        return $pair instanceof NormalizedGoogleWalletPair ? $pair->getObjectId() : $pair->passObject->id;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeResource(object $model): array
+    {
+        $data = $this->normalizer->normalize($model);
+
+        if (!\is_array($data)) {
+            throw new \LogicException('The normalizer must return an array for Google Wallet resources.');
+        }
+
+        return $data;
     }
 
     private function resourceUrl(string ...$segments): string

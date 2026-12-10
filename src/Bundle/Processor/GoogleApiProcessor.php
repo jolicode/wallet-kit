@@ -7,10 +7,11 @@ namespace Jolicode\WalletKit\Bundle\Processor;
 use Jolicode\WalletKit\Api\Google\GoogleApiResponse;
 use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
-use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
+use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -37,10 +38,21 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
     {
         $result = new ProcessResult();
 
-        foreach ($operations as $operation) {
+        $operations = array_values($operations);
+
+        foreach ($operations as $index => $operation) {
             try {
                 $this->processOperation($operation);
                 $result->addSuccess($operation);
+            } catch (RateLimitException $e) {
+                // The platform throttles the whole account: this operation and every
+                // one not sent yet go back to the queue, while the operations already
+                // sent keep their outcome (they are never replayed).
+                foreach (\array_slice($operations, $index) as $remaining) {
+                    $result->addRateLimited($remaining, $e->retryAfterSeconds);
+                }
+
+                break;
             } catch (\Throwable $e) {
                 // Poison pills stay visible: corrupt payloads / typo'd operation
                 // types are recorded as failures, never silently dropped.
@@ -75,8 +87,9 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
             throw new \InvalidArgumentException('Missing "pair" in Google operation payload.');
         }
 
-        /** @var GoogleWalletPair $pair */
-        $pair = $this->denormalizer->denormalize($payload['pair'], GoogleWalletPair::class);
+        // The pair was normalized by ThrottledGoogleDispatcher: its payloads are sent as they are.
+        /** @var NormalizedGoogleWalletPair $pair */
+        $pair = $this->denormalizer->denormalize($payload['pair'], NormalizedGoogleWalletPair::class);
 
         if ('create_or_update' === $operationType) {
             // Throws ApiResponseException itself when Google refuses the class or object.

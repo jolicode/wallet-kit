@@ -77,3 +77,12 @@ Required-field validation runs after `mutateGoogle()` / `mutateSamsung()`, so a 
 
 - `patchClass($pair)` / `patchObject($pair)` → `patchClass($pair, $fields)` / `patchObject($pair, $fields)`: only `id` and the listed top-level fields are sent.
 - Bundle: `patch_class` / `patch_object` operations need `fields`: `dispatchBulkOperation($pairs, 'patch_object', fields: ['state'])`.
+
+## Symfony bundle queue and DI fixes (unreleased)
+
+- **Doctrine schema** — `PassRegistration` and `PendingOperation` now declare their column names. With an underscore naming strategy (the DoctrineBundle recipe default) only the two `wallet_kit_pending_operation` index names change; without one, the columns are renamed from camelCase to snake_case. Generate a migration (`doctrine:migrations:diff`) either way. The `naming_strategy` setting is no longer needed for wallet-kit.
+- **Custom `PendingOperationRepositoryInterface`** — implement `release(array $operations)` (back to `pending`, attempt not counted) and `findPendingBatchGroups()` (`list<array{platform: WalletPlatformEnum, batchGroupId: string}>`).
+- **Queued Google operations** — the `pair` payload is now `{vertical, issuerClass, passObject}` (normalized by `GoogleWalletPairNormalizer`). Operations queued before the upgrade were stored in an unusable shape and fail: re-dispatch them.
+- **Bundle serializer** — the bundle no longer uses your `serializer` service. If you decorated it to customize wallet payloads, decorate `wallet_kit.serializer` instead.
+- **Apple web service URL** — when the generated URL isn't HTTPS (for example `http://localhost` from a command), passes are now built without `webServiceURL` instead of with an unusable one. Set `apple.webServiceUrl` to issue updatable passes from the CLI or workers.
+- **Recovery** — schedule `bin/console wallet-kit:pending-operations:recover` (see [docs/bundle.md](docs/bundle.md#recovery)).

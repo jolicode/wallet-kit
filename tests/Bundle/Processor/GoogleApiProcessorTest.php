@@ -9,18 +9,22 @@ use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
 use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
+use Jolicode\WalletKit\Bundle\Google\ThrottledGoogleDispatcher;
 use Jolicode\WalletKit\Bundle\Processor\GoogleApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
+use Jolicode\WalletKit\Tests\Bundle\InMemoryPendingOperationRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
-use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class GoogleApiProcessorTest extends TestCase
 {
@@ -51,30 +55,48 @@ final class GoogleApiProcessorTest extends TestCase
     }
 
     /**
-     * @param list<int> $statusCodes one per expected API call
+     * @param list<int|array{int, string}> $responses one per expected API call: a status code, or [status code, Retry-After]
      */
-    private function createProcessor(array $statusCodes): GoogleApiProcessor
+    private function createProcessor(array $responses): GoogleApiProcessor
     {
-        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$statusCodes): MockResponse {
+        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$responses): MockResponse {
             $this->requests[] = ['method' => $method, 'url' => $url, 'body' => (string) ($options['body'] ?? '')];
+            $response = array_shift($responses) ?? 200;
+            [$status, $retryAfter] = \is_array($response) ? $response : [$response, null];
 
-            return new MockResponse('{}', ['http_code' => array_shift($statusCodes) ?? 200]);
+            return new MockResponse('{}', ['http_code' => $status, 'response_headers' => null === $retryAfter ? [] : ['Retry-After' => $retryAfter]]);
         });
 
         $authHttpClient = new MockHttpClient(new MockResponse(json_encode(['access_token' => 'token', 'expires_in' => 3600], \JSON_THROW_ON_ERROR)));
         $authenticator = new GoogleOAuth2Authenticator($authHttpClient, new GoogleCredentials($this->serviceAccountPath));
 
-        $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['id' => 'issuer.generic', 'state' => 'ACTIVE']);
+        // The real wallet serializer, as wired by the bundle: the queued pair
+        // must survive the dispatcher → processor round trip.
+        $serializer = WalletSerializerFactory::create();
 
-        $denormalizer = $this->createStub(DenormalizerInterface::class);
-        $denormalizer->method('denormalize')->willReturn(new GoogleWalletPair(
+        return new GoogleApiProcessor(new GoogleWalletClient($httpClient, $serializer, $authenticator), $serializer);
+    }
+
+    private static function pair(string $suffix = ''): GoogleWalletPair
+    {
+        return new GoogleWalletPair(
             GoogleVerticalEnum::GENERIC,
-            new GenericClass(id: 'issuer.genericClass'),
-            new GenericObject(id: 'issuer.genericObject', classId: 'issuer.genericClass'),
-        ));
+            new GenericClass(id: 'issuer.genericClass' . $suffix, enableSmartTap: true),
+            new GenericObject(id: 'issuer.genericObject' . $suffix, classId: 'issuer.genericClass' . $suffix, state: StateEnum::ACTIVE),
+        );
+    }
 
-        return new GoogleApiProcessor(new GoogleWalletClient($httpClient, $normalizer, $authenticator), $denormalizer);
+    /**
+     * The "pair" exactly as ThrottledGoogleDispatcher stores it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function normalizedPair(string $suffix = ''): array
+    {
+        /** @var array<string, mixed> $pair */
+        $pair = WalletSerializerFactory::create()->normalize(self::pair($suffix));
+
+        return $pair;
     }
 
     /**
@@ -85,49 +107,94 @@ final class GoogleApiProcessorTest extends TestCase
         return new PendingOperation(WalletPlatformEnum::GOOGLE, 'batch', $payload);
     }
 
+    /**
+     * @param list<string> $fields
+     */
     #[DataProvider('providePairOperations')]
-    public function testPairOperationSendsExpectedRequest(string $operationType, string $expectedMethod, string $expectedUrlSuffix): void
+    public function testPairOperationSendsExpectedRequest(string $operationType, string $expectedMethod, string $expectedUrlSuffix, array $fields, array $expectedBody): void
     {
-        $result = $this->createProcessor([200])->process([self::operation(['operationType' => $operationType, 'pair' => [], 'fields' => ['state']])]);
+        $result = $this->createProcessor([200])->process([self::operation(['operationType' => $operationType, 'pair' => self::normalizedPair(), 'fields' => $fields])]);
 
         self::assertCount(1, $result->getSuccesses());
         self::assertSame([], $result->getFailures());
         self::assertSame($expectedMethod, $this->requests[0]['method']);
         self::assertStringEndsWith($expectedUrlSuffix, $this->requests[0]['url']);
+        self::assertSame($expectedBody, json_decode($this->requests[0]['body'], true));
     }
 
-    public function testPatchOperationSendsOnlyRequestedFields(): void
+    /**
+     * @return iterable<string, array{string, string, string, list<string>, array<string, mixed>}>
+     */
+    public static function providePairOperations(): iterable
     {
-        $this->createProcessor([200])->process([self::operation(['operationType' => 'patch_object', 'pair' => [], 'fields' => ['state']])]);
+        $class = ['id' => 'issuer.genericClass', 'enableSmartTap' => true];
+        $object = ['id' => 'issuer.genericObject', 'classId' => 'issuer.genericClass', 'state' => 'ACTIVE'];
 
-        self::assertSame(['id' => 'issuer.generic', 'state' => 'ACTIVE'], json_decode($this->requests[0]['body'], true));
+        yield 'create_class' => ['create_class', 'POST', '/genericClass', [], $class];
+        yield 'update_class' => ['update_class', 'PUT', '/genericClass/issuer.genericClass', [], $class];
+        yield 'patch_class' => ['patch_class', 'PATCH', '/genericClass/issuer.genericClass', ['enableSmartTap'], $class];
+        yield 'create_object' => ['create_object', 'POST', '/genericObject', [], $object];
+        yield 'update_object' => ['update_object', 'PUT', '/genericObject/issuer.genericObject', [], $object];
+        yield 'patch_object' => ['patch_object', 'PATCH', '/genericObject/issuer.genericObject', ['state'], ['id' => 'issuer.genericObject', 'state' => 'ACTIVE']];
+    }
+
+    public function testDispatcherToProcessorRoundTrip(): void
+    {
+        $repository = new InMemoryPendingOperationRepository();
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static fn (object $message): Envelope => new Envelope($message));
+
+        (new ThrottledGoogleDispatcher($bus, $repository, WalletSerializerFactory::create()))->dispatchBulkCreateOrUpdate([self::pair()]);
+
+        // The stored payload is plain JSON: it goes through the database as such.
+        $payload = json_decode(json_encode($repository->enqueued[0]->payload, \JSON_THROW_ON_ERROR), true, 512, \JSON_THROW_ON_ERROR);
+
+        $result = $this->createProcessor([200, 200])->process([self::operation($payload)]);
+
+        self::assertCount(1, $result->getSuccesses());
+        self::assertSame([], $result->getFailures());
+        self::assertSame(['POST', 'POST'], array_column($this->requests, 'method'));
+        self::assertSame(['id' => 'issuer.genericClass', 'enableSmartTap' => true], json_decode($this->requests[0]['body'], true));
+        self::assertSame(['id' => 'issuer.genericObject', 'classId' => 'issuer.genericClass', 'state' => 'ACTIVE'], json_decode($this->requests[1]['body'], true));
+    }
+
+    public function testCorruptPairIsRecordedAsFailure(): void
+    {
+        $result = $this->createProcessor([])->process([self::operation(['operationType' => 'create_object', 'pair' => ['vertical' => 'generic']])]);
+
+        self::assertCount(1, $result->getFailures());
+        self::assertSame([], $this->requests);
+    }
+
+    public function testRateLimitMidBatchKeepsEarlierOutcomesAndRequeuesTheRest(): void
+    {
+        $operations = [
+            self::operation(['operationType' => 'update_object', 'pair' => self::normalizedPair('1')]),
+            self::operation(['operationType' => 'update_object', 'pair' => self::normalizedPair('2')]),
+            self::operation(['operationType' => 'update_object', 'pair' => self::normalizedPair('3')]),
+        ];
+
+        $result = $this->createProcessor([200, [429, '30']])->process($operations);
+
+        self::assertSame([$operations[0]], $result->getSuccesses());
+        self::assertSame([], $result->getFailures());
+        self::assertSame([$operations[1], $operations[2]], $result->getRateLimited());
+        self::assertSame(30, $result->getRetryAfterSeconds());
+        self::assertCount(2, $this->requests, 'nothing is sent after the throttled call');
     }
 
     public function testPatchOperationWithoutFieldsIsRecordedAsFailure(): void
     {
-        $result = $this->createProcessor([200])->process([self::operation(['operationType' => 'patch_class', 'pair' => []])]);
+        $result = $this->createProcessor([200])->process([self::operation(['operationType' => 'patch_class', 'pair' => self::normalizedPair()])]);
 
         self::assertCount(1, $result->getFailures());
         self::assertStringContainsString('fields', $result->getFailures()[0]['error']);
         self::assertSame([], $this->requests);
     }
 
-    /**
-     * @return iterable<string, array{string, string, string}>
-     */
-    public static function providePairOperations(): iterable
-    {
-        yield 'create_class' => ['create_class', 'POST', '/genericClass'];
-        yield 'update_class' => ['update_class', 'PUT', '/genericClass/issuer.genericClass'];
-        yield 'patch_class' => ['patch_class', 'PATCH', '/genericClass/issuer.genericClass'];
-        yield 'create_object' => ['create_object', 'POST', '/genericObject'];
-        yield 'update_object' => ['update_object', 'PUT', '/genericObject/issuer.genericObject'];
-        yield 'patch_object' => ['patch_object', 'PATCH', '/genericObject/issuer.genericObject'];
-    }
-
     public function testRejectedSingleOperationIsRecordedAsFailure(): void
     {
-        $result = $this->createProcessor([400])->process([self::operation(['operationType' => 'update_object', 'pair' => []])]);
+        $result = $this->createProcessor([400])->process([self::operation(['operationType' => 'update_object', 'pair' => self::normalizedPair()])]);
 
         self::assertSame([], $result->getSuccesses());
         self::assertCount(1, $result->getFailures());
@@ -136,7 +203,7 @@ final class GoogleApiProcessorTest extends TestCase
 
     public function testRejectedCreateOrUpdateIsRecordedAsFailure(): void
     {
-        $result = $this->createProcessor([500])->process([self::operation(['operationType' => 'create_or_update', 'pair' => []])]);
+        $result = $this->createProcessor([500])->process([self::operation(['operationType' => 'create_or_update', 'pair' => self::normalizedPair()])]);
 
         self::assertCount(1, $result->getFailures());
     }
@@ -197,8 +264,8 @@ final class GoogleApiProcessorTest extends TestCase
 
     public function testUnknownOperationTypeIsRecordedAsFailure(): void
     {
-        $unknown = self::operation(['operationType' => 'delete_everything', 'pair' => []]);
-        $valid = self::operation(['operationType' => 'update_object', 'pair' => []]);
+        $unknown = self::operation(['operationType' => 'delete_everything', 'pair' => self::normalizedPair()]);
+        $valid = self::operation(['operationType' => 'update_object', 'pair' => self::normalizedPair()]);
 
         // UnknownOperationTypeException is caught by the processor, not thrown.
         $result = $this->createProcessor([200])->process([$unknown, $valid]);

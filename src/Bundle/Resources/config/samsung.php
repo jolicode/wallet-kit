@@ -44,7 +44,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.samsung.client', SamsungWalletClient::class)
         ->args([
             service('http_client'),
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('wallet_kit.auth.samsung_request'),
             service('wallet_kit.credentials.samsung'),
         ])
@@ -54,7 +54,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.processor.samsung_api', SamsungApiProcessor::class)
         ->args([
             service(SamsungWalletClient::class),
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('logger')->nullOnInvalid(),
         ])
         ->tag('wallet_kit.pending_operation_processor')
@@ -82,7 +82,7 @@ return static function (ContainerConfigurator $container): void {
             service(SamsungCallbackHandlerInterface::class)->nullOnInvalid(),
             service(SamsungCardDataProviderInterface::class)->nullOnInvalid(),
             service('wallet_kit.samsung.card_tokenizer'),
-            service('serializer'),
+            service('wallet_kit.serializer'),
         ])
         ->tag('controller.service_arguments')
     ;

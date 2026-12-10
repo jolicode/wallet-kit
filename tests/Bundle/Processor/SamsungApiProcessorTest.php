@@ -46,12 +46,16 @@ final class SamsungApiProcessorTest extends TestCase
         @unlink($this->samsungPublicKeyPath);
     }
 
-    private function createProcessor(int $statusCode = 200): SamsungApiProcessor
+    /**
+     * @param int|list<int> $statusCodes one status for every call, or one per call (200 once exhausted)
+     */
+    private function createProcessor(int|array $statusCodes = 200): SamsungApiProcessor
     {
-        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use ($statusCode): MockResponse {
+        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$statusCodes): MockResponse {
             $this->requests[] = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
+            $statusCode = \is_array($statusCodes) ? (array_shift($statusCodes) ?? 200) : $statusCodes;
 
-            return new MockResponse('{}', ['http_code' => $statusCode]);
+            return new MockResponse('{}', ['http_code' => $statusCode, 'response_headers' => 429 === $statusCode ? ['Retry-After' => '45'] : []]);
         });
 
         $credentials = new SamsungCredentials('partner-123', $this->privateKeyPath, 'cert-0001', $this->samsungPublicKeyPath, SamsungRegionEnum::EU);
@@ -162,5 +166,22 @@ final class SamsungApiProcessorTest extends TestCase
         self::assertSame($unknown, $result->getFailures()[0]['operation']);
         self::assertSame((new UnknownOperationTypeException('delete_everything'))->getMessage(), $result->getFailures()[0]['error']);
         self::assertCount(1, $this->requests, 'Only the valid operation reaches the API.');
+    }
+
+    public function testRateLimitMidBatchKeepsEarlierOutcomesAndRequeuesTheRest(): void
+    {
+        $operations = [];
+        foreach (['card-1', 'card-2', 'card-3'] as $cardId) {
+            $operations[] = self::operation(['operationType' => 'add_card_for_user', 'cardId' => $cardId, 'cardData' => ['type' => 'loyalty']]);
+        }
+
+        $result = $this->createProcessor([200, 429])->process($operations);
+
+        // The first card was added: it must not be replayed (it would be added twice).
+        self::assertSame([$operations[0]], $result->getSuccesses());
+        self::assertSame([], $result->getFailures());
+        self::assertSame([$operations[1], $operations[2]], $result->getRateLimited());
+        self::assertSame(45, $result->getRetryAfterSeconds());
+        self::assertCount(2, $this->requests);
     }
 }

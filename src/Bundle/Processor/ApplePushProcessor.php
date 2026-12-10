@@ -26,8 +26,8 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
     {
         $result = new ProcessResult();
 
-        /** @var array<string, PendingOperation> $tokenToOperation pushToken => originating operation */
-        $tokenToOperation = [];
+        /** @var array<string, list<PendingOperation>> $tokenToOperations pushToken => operations (duplicates share the APNs outcome) */
+        $tokenToOperations = [];
         /** @var array<string, list<string>> $grouped passTypeId => pushTokens */
         $grouped = [];
 
@@ -42,41 +42,76 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
 
             $pushToken = (string) $payload['pushToken'];
 
-            if (\array_key_exists($pushToken, $tokenToOperation)) {
-                continue; // duplicate token in batch; the first occurrence drives the APNs call
+            if (\array_key_exists($pushToken, $tokenToOperations)) {
+                // Duplicate token in the batch: pushed once, the outcome is shared.
+                $tokenToOperations[$pushToken][] = $operation;
+
+                continue;
             }
 
-            $tokenToOperation[$pushToken] = $operation;
+            $tokenToOperations[$pushToken] = [$operation];
             $grouped[(string) $payload['passTypeId']][] = $pushToken;
         }
 
         foreach ($grouped as $passTypeId => $pushTokens) {
-            $responses = $this->pushNotifier->sendBatchUpdateNotifications($pushTokens, $passTypeId);
+            try {
+                $responses = $this->pushNotifier->sendBatchUpdateNotifications($pushTokens, $passTypeId);
+            } catch (\Throwable $e) {
+                // e.g. APNs JWT minting failed: no token of this group was pushed.
+                self::failTokens($result, $tokenToOperations, $pushTokens, \sprintf('APNs push failed: %s', $e->getMessage()));
+
+                continue;
+            }
+
+            $answered = [];
 
             foreach ($responses as $response) {
-                $operation = $tokenToOperation[$response->getPushToken()] ?? null;
+                $pushToken = $response->getPushToken();
 
-                if (null === $operation) {
+                if (!\array_key_exists($pushToken, $tokenToOperations) || \array_key_exists($pushToken, $answered)) {
                     continue;
                 }
 
+                $answered[$pushToken] = true;
+
+                foreach ($tokenToOperations[$pushToken] as $operation) {
+                    if ($response->isDeviceTokenInactive()) {
+                        // 410: Apple asks us to stop pushing (the registration is dropped below).
+                        $result->addSuccess($operation);
+                    } elseif ($response->isRateLimited()) {
+                        // APNs throttled this token only: retry it later, without
+                        // re-pushing the tokens APNs already accepted.
+                        $result->addRateLimited($operation);
+                    } elseif ($response->isSuccessful()) {
+                        $result->addSuccess($operation);
+                    } else {
+                        $result->addFailure($operation, \sprintf('APNs rejected push (HTTP %d): %s', $response->getStatusCode(), $response->getErrorReason() ?? 'unknown reason'));
+                    }
+                }
+
                 if ($response->isDeviceTokenInactive()) {
-                    // 410: Apple asks us to stop pushing — drop the (stale) registration.
-                    $this->registrationRepository->unregisterByPushToken($response->getPushToken());
-                    $result->addSuccess($operation);
-                } elseif ($response->isRateLimited()) {
-                    // APNs throttled this token only: retry it later, without
-                    // re-pushing the tokens APNs already accepted.
-                    $result->addRateLimited($operation);
-                } elseif ($response->isSuccessful()) {
-                    $result->addSuccess($operation);
-                } else {
-                    $responseError = $response->getErrorReason() ?? 'unknown reason';
-                    $result->addFailure($operation, \sprintf('APNs rejected push (HTTP %d): %s', $response->getStatusCode(), $responseError));
+                    $this->registrationRepository->unregisterByPushToken($pushToken);
                 }
             }
+
+            // A token APNs gave no answer for must not stay "processing" forever.
+            $unanswered = array_values(array_filter($pushTokens, static fn (string $pushToken): bool => !\array_key_exists($pushToken, $answered)));
+            self::failTokens($result, $tokenToOperations, $unanswered, 'APNs returned no response for this push token.');
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<string, list<PendingOperation>> $tokenToOperations
+     * @param list<string>                          $pushTokens
+     */
+    private static function failTokens(ProcessResult $result, array $tokenToOperations, array $pushTokens, string $error): void
+    {
+        foreach ($pushTokens as $pushToken) {
+            foreach ($tokenToOperations[$pushToken] as $operation) {
+                $result->addFailure($operation, $error);
+            }
+        }
     }
 }

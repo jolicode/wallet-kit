@@ -18,11 +18,12 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set('wallet_kit.context_factory', WalletContextFactory::class)
         ->args([
-            service('router'),
+            service('router')->nullOnInvalid(),
             service(AppleCredentials::class)->nullOnInvalid(),
             service(GoogleCredentials::class)->nullOnInvalid(),
             service(SamsungCredentials::class)->nullOnInvalid(),
             param('wallet_kit.route_prefix'),
+            param('wallet_kit.apple.web_service_url'),
         ])
     ;
 

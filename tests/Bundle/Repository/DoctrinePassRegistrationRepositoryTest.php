@@ -8,6 +8,7 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\ORMSetup;
+use Doctrine\ORM\Tools\SchemaTool;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 use Jolicode\WalletKit\Bundle\Repository\DoctrinePassRegistrationRepository;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationOutcome;
@@ -37,14 +38,8 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
 
         $this->entityManager = new EntityManager($connection, $config);
 
-        $connection->executeStatement('CREATE TABLE wallet_kit_pass_registration (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            deviceId STRING NOT NULL,
-            passTypeId STRING NOT NULL,
-            serialNumber STRING NOT NULL,
-            pushToken STRING NOT NULL,
-            registeredAt STRING NOT NULL
-        )');
+        // The real mapping (explicit column names), not a hand-written DDL.
+        (new SchemaTool($this->entityManager))->createSchema([$this->entityManager->getClassMetadata(PassRegistration::class)]);
 
         $this->repository = new DoctrinePassRegistrationRepository($this->entityManager);
     }

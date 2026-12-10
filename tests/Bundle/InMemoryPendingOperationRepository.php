@@ -32,6 +32,10 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     {
     }
 
+    public function release(array $operations): void
+    {
+    }
+
     public function resetStaleProcessing(\DateTimeImmutable $olderThan): int
     {
         return 0;
@@ -40,5 +44,10 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     public function countPending(string $batchGroupId): int
     {
         return 0;
+    }
+
+    public function findPendingBatchGroups(): array
+    {
+        return [];
     }
 }

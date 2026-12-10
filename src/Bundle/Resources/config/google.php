@@ -39,7 +39,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.google.client', GoogleWalletClient::class)
         ->args([
             service('http_client'),
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('wallet_kit.auth.google_oauth2'),
         ])
     ;
@@ -48,7 +48,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.processor.google_api', GoogleApiProcessor::class)
         ->args([
             service(GoogleWalletClient::class),
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('logger')->nullOnInvalid(),
         ])
         ->tag('wallet_kit.pending_operation_processor')
@@ -56,7 +56,7 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set('wallet_kit.google.save_link_generator', GoogleSaveLinkGenerator::class)
         ->args([
-            service('serializer'),
+            service('wallet_kit.serializer'),
             service('wallet_kit.credentials.google'),
             param('wallet_kit.google.save_link_origins'),
             param('wallet_kit.google.save_link_ttl'),
