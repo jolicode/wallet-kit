@@ -22,9 +22,14 @@ final class ApplePushNotifier
     ) {
     }
 
+    /**
+     * Transport failures (DNS, connection reset, timeout…) are reported as an
+     * ApnsPushResponse with status 0 (see ApnsPushResponse::transportFailure()),
+     * never thrown.
+     */
     public function sendUpdateNotification(string $pushToken, string $passTypeId): ApnsPushResponse
     {
-        return $this->readResponse($pushToken, $passTypeId, $this->sendRequest($pushToken, $passTypeId));
+        return $this->readResponse($pushToken, $passTypeId, $this->trySendRequest($pushToken, $passTypeId));
     }
 
     /**
@@ -38,17 +43,17 @@ final class ApplePushNotifier
             return [];
         }
 
-        // Fire all requests lazily, then read every response: a single transport
-        // failure must not sink the whole batch — it records an failed response
-        // for that token only.
-        /** @var list<ResponseInterface> $responses */
+        // Fire all requests first (they run concurrently), then read every response.
+        // A transport failure — eager (request) or lazy (response) — never sinks the
+        // whole batch: it is recorded as a failed response for that token only.
+        /** @var list<ResponseInterface|ApnsPushResponse> $responses */
         $responses = [];
         foreach ($pushTokens as $pushToken) {
-            $responses[] = $this->sendRequest($pushToken, $passTypeId);
+            $responses[] = $this->trySendRequest($pushToken, $passTypeId);
         }
 
         $results = [];
-        foreach ($pushTokens as $i => $pushToken) {
+        foreach (array_values($pushTokens) as $i => $pushToken) {
             $results[] = $this->readResponse($pushToken, $passTypeId, $responses[$i]);
         }
 
@@ -60,18 +65,14 @@ final class ApplePushNotifier
      * failure: an expired provider token — the JWT is re-minted, then the
      * push is retried once.
      */
-    private function readResponse(string $pushToken, string $passTypeId, ResponseInterface $response): ApnsPushResponse
+    private function readResponse(string $pushToken, string $passTypeId, ResponseInterface|ApnsPushResponse $response): ApnsPushResponse
     {
-        try {
-            $result = $this->buildResponse($pushToken, $response);
-        } catch (TransportExceptionInterface $e) {
-            return ApnsPushResponse::transportFailure($pushToken, $e->getMessage());
-        }
+        $result = $this->tryBuildResponse($pushToken, $response);
 
         if (403 === $result->getStatusCode() && 'ExpiredProviderToken' === $result->getErrorReason()) {
             $this->jwtProvider->invalidate();
 
-            $retry = $this->buildResponse($pushToken, $this->sendRequest($pushToken, $passTypeId));
+            $retry = $this->tryBuildResponse($pushToken, $this->trySendRequest($pushToken, $passTypeId));
 
             if (!($retry->isFailed() && 'ExpiredProviderToken' === $retry->getErrorReason())) {
                 return $retry;
@@ -79,6 +80,28 @@ final class ApplePushNotifier
         }
 
         return $result;
+    }
+
+    private function trySendRequest(string $pushToken, string $passTypeId): ResponseInterface|ApnsPushResponse
+    {
+        try {
+            return $this->sendRequest($pushToken, $passTypeId);
+        } catch (HttpRequestException $e) {
+            return ApnsPushResponse::transportFailure($pushToken, $e->getMessage());
+        }
+    }
+
+    private function tryBuildResponse(string $pushToken, ResponseInterface|ApnsPushResponse $response): ApnsPushResponse
+    {
+        if ($response instanceof ApnsPushResponse) {
+            return $response;
+        }
+
+        try {
+            return $this->buildResponse($pushToken, $response);
+        } catch (HttpRequestException $e) {
+            return ApnsPushResponse::transportFailure($pushToken, $e->getMessage());
+        }
     }
 
     private function sendRequest(string $pushToken, string $passTypeId): ResponseInterface

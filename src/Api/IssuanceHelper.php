@@ -62,7 +62,7 @@ final class IssuanceHelper
      * an email or a QR code. For links that must stay valid, use samsungDataFetchUrl().
      *
      * @param string $cardId     card template ID from the Samsung Wallet Partners portal (max 32 chars)
-     * @param string $cdataToken signed card payload, produced by SamsungCardTokenizer
+     * @param string $cdataToken JWS-wrapped JWE card payload, produced by SamsungCardTokenizer
      *
      * @return string https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}
      */

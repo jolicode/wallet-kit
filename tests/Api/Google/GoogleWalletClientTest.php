@@ -123,22 +123,110 @@ final class GoogleWalletClientTest extends TestCase
         self::assertStringContainsString('genericClass/issuer.genericClass', $lastRequest['url']);
     }
 
-    public function testPatchClassSendsPatch(): void
+    public function testPatchClassSendsOnlyRequestedFields(): void
     {
         $lastRequest = null;
-        $httpClient = new MockHttpClient(function ($method, $url) use (&$lastRequest) {
-            $lastRequest = ['method' => $method, 'url' => $url];
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$lastRequest) {
+            $lastRequest = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
 
             return new MockResponse('{}', ['http_code' => 200]);
         });
 
         $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['id' => 'issuer.genericClass']);
+        $normalizer->method('normalize')->willReturn([
+            'id' => 'issuer.genericClass',
+            'hexBackgroundColor' => '#112233',
+            'issuerName' => 'Issuer',
+        ]);
 
         $client = $this->createClient($httpClient, $normalizer);
-        $client->patchClass($this->createPair());
+        $client->patchClass($this->createPair(), ['hexBackgroundColor']);
 
         self::assertSame('PATCH', $lastRequest['method']);
+        self::assertStringEndsWith('/genericClass/issuer.genericClass', $lastRequest['url']);
+        self::assertSame(['id' => 'issuer.genericClass', 'hexBackgroundColor' => '#112233'], $lastRequest['body']);
+    }
+
+    public function testPatchObjectSendsOnlyRequestedFields(): void
+    {
+        $lastRequest = null;
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$lastRequest) {
+            $lastRequest = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
+
+            return new MockResponse('{}', ['http_code' => 200]);
+        });
+
+        $normalizer = $this->createStub(NormalizerInterface::class);
+        $normalizer->method('normalize')->willReturn([
+            'id' => 'issuer.genericObject',
+            'classId' => 'issuer.genericClass',
+            'state' => 'EXPIRED',
+            'barcode' => ['type' => 'QR_CODE', 'value' => 'x'],
+        ]);
+
+        $client = $this->createClient($httpClient, $normalizer);
+        $client->patchObject($this->createPair(), ['state']);
+
+        self::assertSame('PATCH', $lastRequest['method']);
+        self::assertStringEndsWith('/genericObject/issuer.genericObject', $lastRequest['url']);
+        self::assertSame(['id' => 'issuer.genericObject', 'state' => 'EXPIRED'], $lastRequest['body']);
+    }
+
+    public function testPatchWithEmptyFieldListThrows(): void
+    {
+        $client = $this->createClient(new MockHttpClient(static fn () => self::fail('No request expected.')));
+
+        $this->expectException(\ValueError::class);
+        $client->patchClass($this->createPair(), []);
+    }
+
+    public function testPatchWithUnknownFieldThrows(): void
+    {
+        $normalizer = $this->createStub(NormalizerInterface::class);
+        $normalizer->method('normalize')->willReturn(['id' => 'issuer.genericObject', 'state' => 'ACTIVE']);
+
+        $client = $this->createClient(new MockHttpClient(static fn () => self::fail('No request expected.')), $normalizer);
+
+        $this->expectException(\ValueError::class);
+        $this->expectExceptionMessage('doesNotExist');
+        $client->patchObject($this->createPair(), ['state', 'doesNotExist']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unsafeIds(): iterable
+    {
+        yield 'slash' => ['issuer.a/b'];
+        yield 'query' => ['issuer.a?b=c'];
+        yield 'traversal' => ['..'];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('unsafeIds')]
+    public function testUnsafeIdsAreRejectedBeforeAnyRequest(string $id): void
+    {
+        $client = $this->createClient(new MockHttpClient(static fn () => self::fail('No request expected.')));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $client->getObject(GoogleVerticalEnum::GENERIC, $id);
+    }
+
+    public function testRateLimitOn429WithHtmlBody(): void
+    {
+        $httpClient = new MockHttpClient(new MockResponse('<html>Too Many Requests</html>', [
+            'http_code' => 429,
+            'response_headers' => ['Retry-After' => '30'],
+        ]));
+
+        $client = $this->createClient($httpClient);
+
+        try {
+            $client->getClass(GoogleVerticalEnum::GENERIC, 'issuer.genericClass');
+            self::fail('RateLimitException expected.');
+        } catch (RateLimitException $e) {
+            self::assertSame(30, $e->retryAfterSeconds);
+        }
     }
 
     public function testCreateObjectSendsPost(): void

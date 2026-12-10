@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Api\Samsung;
 
+use Jolicode\WalletKit\Api\Auth\Jwt;
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
+use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
-use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -22,7 +25,11 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 final class SamsungWalletClientTest extends TestCase
 {
+    private const HOST = 'https://tsapi-card.walletsvc.samsung.com';
+
     private string $privateKeyPath;
+    private string $samsungPublicKeyPath;
+    private \OpenSSLAsymmetricKey $samsungPrivateKey;
 
     protected function setUp(): void
     {
@@ -32,20 +39,28 @@ final class SamsungWalletClientTest extends TestCase
 
         $this->privateKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_key_') ?: '';
         file_put_contents($this->privateKeyPath, $privatePem);
+
+        $samsungKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($samsungKey);
+        $this->samsungPrivateKey = $samsungKey;
+        $this->samsungPublicKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_pub_') ?: '';
+        file_put_contents($this->samsungPublicKeyPath, openssl_pkey_get_details($samsungKey)['key']);
     }
 
     protected function tearDown(): void
     {
         @unlink($this->privateKeyPath);
+        @unlink($this->samsungPublicKeyPath);
     }
 
     private function createClient(MockHttpClient $httpClient, ?NormalizerInterface $normalizer = null): SamsungWalletClient
     {
-        $normalizer ??= $this->createStub(NormalizerInterface::class);
+        $normalizer ??= WalletSerializerFactory::create();
         $credentials = new SamsungCredentials(
             'partner-123',
             $this->privateKeyPath,
             'cert-0001',
+            publicKeyPath: $this->samsungPublicKeyPath,
             region: SamsungRegionEnum::EU,
         );
         $authenticator = new SamsungRequestAuthenticator($credentials);
@@ -53,13 +68,39 @@ final class SamsungWalletClientTest extends TestCase
         return new SamsungWalletClient($httpClient, $normalizer, $authenticator, $credentials);
     }
 
-    private function createCard(): Card
+    private function createTemplate(): CardTemplate
     {
-        return new Card(
-            type: CardTypeEnum::GENERIC,
+        return new CardTemplate(
+            templateRefId: '1234567890123456789',
+            title: 'Coupon',
+            countryCode: 'FR',
+            cardType: CardTypeEnum::COUPON,
             subType: CardSubTypeEnum::OTHERS,
-            data: [],
         );
+    }
+
+    /**
+     * Opens a JWS-wrapped JWE card token with the (test) Samsung private key.
+     *
+     * @return array<string, mixed>
+     */
+    private function openCardToken(string $token): array
+    {
+        $jws = explode('.', $token);
+        self::assertCount(3, $jws);
+
+        $jwe = explode('.', Jwt::base64UrlDecode($jws[1]));
+        self::assertCount(5, $jwe);
+        [$protected, $encryptedKey, $iv, $ciphertext, $tag] = $jwe;
+
+        self::assertTrue(openssl_private_decrypt(Jwt::base64UrlDecode($encryptedKey), $cek, $this->samsungPrivateKey, \OPENSSL_PKCS1_PADDING));
+        $plaintext = openssl_decrypt(Jwt::base64UrlDecode($ciphertext), 'aes-128-gcm', $cek, \OPENSSL_RAW_DATA, Jwt::base64UrlDecode($iv), Jwt::base64UrlDecode($tag), $protected);
+        self::assertIsString($plaintext);
+
+        $data = json_decode($plaintext, true);
+        self::assertIsArray($data);
+
+        return $data;
     }
 
     /**
@@ -80,70 +121,61 @@ final class SamsungWalletClientTest extends TestCase
         return $map;
     }
 
-    public function testCreateCardSendsTokenizedTemplateRequest(): void
+    public function testCreateCardTemplateSendsSingleWrappedCardTemplate(): void
     {
         $capture = null;
-        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$capture) {
-            $capture = ['method' => $method, 'url' => $url, 'headers' => $options['headers'] ?? [], 'body' => $options['body'] ?? null];
+        $response = $this->createClient(self::captureInto($capture))->createCardTemplate($this->createTemplate());
 
-            return new MockResponse('{"code":"0","msg":"SUCCESS"}', ['http_code' => 200]);
-        });
-
-        $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['card' => ['type' => 'generic']]);
-
-        $client = $this->createClient($httpClient, $normalizer);
-        $response = $client->createCard($this->createCard());
-
-        self::assertNotNull($capture);
         self::assertSame('POST', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template', $capture['url']);
-
-        $headers = self::headerMap($capture['headers']);
-        self::assertStringStartsWith('Bearer ey', $headers['Authorization'] ?? '');
-        self::assertSame('partner-123', $headers['x-smcs-partner-id'] ?? '');
-        self::assertArrayHasKey('x-request-id', $headers);
+        self::assertSame(self::HOST . '/partner/v1/card/template', $capture['url']);
+        self::assertSame('partner-123', $capture['headers']['x-smcs-partner-id']);
+        self::assertSame(['method' => 'POST', 'path' => '/partner/v1/card/template'], self::authBinding($capture['headers']));
+        self::assertSame(['ctemplate'], array_keys($capture['body']));
+        self::assertSame([
+            'cardTemplate' => [
+                'prtnrId' => 'partner-123',
+                'templateRefId' => '1234567890123456789',
+                'title' => 'Coupon',
+                'countryCode' => 'FR',
+                'cardType' => 'coupon',
+                'subType' => 'others',
+            ],
+        ], $this->openCardToken($capture['body']['ctemplate']));
         self::assertTrue($response->isSuccessful());
     }
 
-    public function testUpdateCardPostsToPathWithCardId(): void
+    public function testUpdateCardTemplatePostsToPathWithCardIdAndInjectsCardId(): void
     {
         $capture = null;
-        $httpClient = new MockHttpClient(function ($method, $url) use (&$capture) {
-            $capture = ['method' => $method, 'url' => $url];
+        $template = $this->createTemplate();
+        $template->saveInServerYn = true;
+        $this->createClient(self::captureInto($capture))->updateCardTemplate($template, 'card-123');
 
-            return new MockResponse('{"code":"0"}', ['http_code' => 200]);
-        });
+        self::assertSame(self::HOST . '/partner/v1/card/template/card-123', $capture['url']);
 
-        $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['card' => []]);
-
-        $client = $this->createClient($httpClient, $normalizer);
-        $client->updateCard($this->createCard(), 'card-123');
-
-        self::assertNotNull($capture);
-        self::assertSame('POST', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template/card-123', $capture['url']);
+        $payload = $this->openCardToken($capture['body']['ctemplate']);
+        self::assertArrayNotHasKey('card', $payload);
+        self::assertSame('partner-123', $payload['cardTemplate']['prtnrId']);
+        self::assertSame('card-123', $payload['cardTemplate']['cardId']);
+        self::assertSame('Y', $payload['cardTemplate']['saveInServerYn']);
     }
 
-    public function testPushCardUpdateUsesWltexEndpointWithCc2(): void
+    public function testCardIdIsEncodedInPaths(): void
     {
-        $capture = null;
-        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$capture) {
-            $capture = ['method' => $method, 'url' => $url, 'headers' => $options['headers'] ?? []];
+        $urls = [];
+        $client = $this->createClient(new MockHttpClient(static function ($method, $url) use (&$urls) {
+            $urls[] = $url;
 
-            return new MockResponse('{"code":"0"}', ['http_code' => 200]);
-        });
+            return new MockResponse('{}', ['http_code' => 200]);
+        }));
 
-        $client = $this->createClient($httpClient);
-        $client->pushCardUpdate('card-123', 'event-1', 'STATE_CHANGED');
+        $client->updateCardTemplate($this->createTemplate(), 'card/../x');
+        $client->addCardForUser('card/../x', []);
 
-        self::assertNotNull($capture);
-        self::assertSame('POST', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/wltex/cards/card-123?eventId=event-1&type=STATE_CHANGED', $capture['url']);
-
-        $headers = self::headerMap($capture['headers']);
-        self::assertSame('EU', $headers['x-smcs-cc2'] ?? '');
+        self::assertSame([
+            self::HOST . '/partner/v1/card/template/card%2F..%2Fx',
+            self::HOST . '/atw/v1/cards/card%2F..%2Fx',
+        ], $urls);
     }
 
     public function testRateLimitExceptionOn429CarriesRetryAfter(): void
@@ -156,7 +188,7 @@ final class SamsungWalletClientTest extends TestCase
         $client = $this->createClient($httpClient);
 
         try {
-            $client->createCard($this->createCard());
+            $client->createCardTemplate($this->createTemplate());
             self::fail('RateLimitException expected.');
         } catch (RateLimitException $e) {
             self::assertSame(60, $e->retryAfterSeconds);
@@ -173,7 +205,7 @@ final class SamsungWalletClientTest extends TestCase
         $client = $this->createClient($httpClient);
 
         try {
-            $client->createCard($this->createCard());
+            $client->createCardTemplate($this->createTemplate());
             self::fail('RateLimitException expected.');
         } catch (RateLimitException $e) {
             self::assertNull($e->retryAfterSeconds);
@@ -188,9 +220,9 @@ final class SamsungWalletClientTest extends TestCase
 
         $client = $this->createClient($httpClient);
 
-        $this->expectException(\Jolicode\WalletKit\Exception\Api\HttpRequestException::class);
+        $this->expectException(HttpRequestException::class);
         $this->expectExceptionMessage('non-JSON');
-        $client->createCard($this->createCard());
+        $client->createCardTemplate($this->createTemplate());
     }
 
     /**
@@ -238,7 +270,7 @@ final class SamsungWalletClientTest extends TestCase
         $response = $client->getCardTemplate('3hdpejr6qi380');
 
         self::assertSame('GET', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template/3hdpejr6qi380', $capture['url']);
+        self::assertSame(self::HOST . '/partner/v1/card/template/3hdpejr6qi380', $capture['url']);
         self::assertSame('partner-123', $capture['headers']['x-smcs-partner-id']);
         self::assertArrayHasKey('x-request-id', $capture['headers']);
         self::assertSame(['method' => 'GET', 'path' => '/partner/v1/card/template/3hdpejr6qi380'], self::authBinding($capture['headers']));
@@ -251,8 +283,8 @@ final class SamsungWalletClientTest extends TestCase
      */
     public static function provideListCardTemplatesPaging(): iterable
     {
-        yield 'with paging' => [0, 20, 'https://api-eu1.mpay.samsung.com/partner/v1/card/templates?offset=0&limit=20'];
-        yield 'without paging' => [null, null, 'https://api-eu1.mpay.samsung.com/partner/v1/card/templates'];
+        yield 'with paging' => [0, 20, self::HOST . '/partner/v1/card/templates?offset=0&limit=20'];
+        yield 'without paging' => [null, null, self::HOST . '/partner/v1/card/templates'];
     }
 
     #[DataProvider('provideListCardTemplatesPaging')]
@@ -282,10 +314,10 @@ final class SamsungWalletClientTest extends TestCase
         $client->updateCardForUser('1656147182764415319', ['type' => 'ticket', 'data' => []]);
 
         self::assertSame('POST', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/atw/v1/cards/1656147182764415319/updates', $capture['url']);
+        self::assertSame(self::HOST . '/atw/v1/cards/1656147182764415319/updates', $capture['url']);
         self::assertSame(['method' => 'POST', 'path' => '/atw/v1/cards/1656147182764415319/updates'], self::authBinding($capture['headers']));
         self::assertSame(['cdata'], array_keys($capture['body']));
-        self::assertSame(['card' => ['type' => 'ticket', 'data' => []]], self::jwtPayload($capture['body']['cdata']));
+        self::assertSame(['card' => ['type' => 'ticket', 'data' => []]], $this->openCardToken($capture['body']['cdata']));
     }
 
     public function testUpdateNotificationOnPublicDomain(): void
@@ -351,7 +383,7 @@ final class SamsungWalletClientTest extends TestCase
         $ndata = $capture['body']['ndata'];
         $header = json_decode(base64_decode(strtr(explode('.', $ndata)[0], '-_', '+/')), true);
         self::assertSame('NOTIFICATION', $header['cty']);
-        self::assertSame(['refIds' => ['ref-3', 'ref-4'], 'data' => ['name' => 'Logan']], self::jwtPayload($ndata));
+        self::assertSame(['refIds' => ['ref-3', 'ref-4'], 'data' => ['name' => 'Logan']], $this->openCardToken($ndata));
     }
 
     public function testCreateAndGetTargetedNotificationJob(): void
@@ -380,17 +412,17 @@ final class SamsungWalletClientTest extends TestCase
         $template = ['type' => 'M', 'messageType' => 'S', 'messageDetails' => [['languageCode' => 'en', 'message' => 'Hi {{name}}']]];
         $client->createNotificationTemplate('3hdpejr6qi380', $template);
         self::assertSame('POST', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template/3hdpejr6qi380/notification', $capture['url']);
+        self::assertSame(self::HOST . '/partner/v1/card/template/3hdpejr6qi380/notification', $capture['url']);
         self::assertSame(['ntemplate'], array_keys($capture['body']));
-        self::assertSame($template, self::jwtPayload($capture['body']['ntemplate']));
+        self::assertSame($template, $this->openCardToken($capture['body']['ntemplate']));
 
         $client->getNotificationTemplates('3hdpejr6qi380');
         self::assertSame('GET', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template/3hdpejr6qi380/notification', $capture['url']);
+        self::assertSame(self::HOST . '/partner/v1/card/template/3hdpejr6qi380/notification', $capture['url']);
 
         $client->getNotificationStatistics('3hdpejr6qi380', 1764820800000, 1765134000000, 'impression', 'notif-1');
         self::assertSame('GET', $capture['method']);
-        self::assertSame('https://api-eu1.mpay.samsung.com/partner/v1/card/template/3hdpejr6qi380/stats/notifications?notificationId=notif-1&start=1764820800000&end=1765134000000&metric=impression', $capture['url']);
+        self::assertSame(self::HOST . '/partner/v1/card/template/3hdpejr6qi380/stats/notifications?notificationId=notif-1&start=1764820800000&end=1765134000000&metric=impression', $capture['url']);
         self::assertSame(['method' => 'GET', 'path' => '/partner/v1/card/template/3hdpejr6qi380/stats/notifications'], self::authBinding($capture['headers']));
     }
 

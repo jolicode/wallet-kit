@@ -82,12 +82,7 @@ final class ProcessPendingOperationsHandler
         } catch (RateLimitException $e) {
             // Platform throttling: put the whole batch back and retry after a delay.
             $this->repository->markFailed($operations, 'rate-limited', \PHP_INT_MAX);
-            $retryAfter = $e->retryAfterSeconds ?? $batchInterval;
-
-            $this->messageBus->dispatch(
-                new ProcessPendingOperationsMessage($message->platform, $message->batchGroupId),
-                [new DelayStamp($retryAfter * 1000)],
-            );
+            $this->dispatchRetry($message, $e->retryAfterSeconds ?? $batchInterval);
 
             return;
         }
@@ -107,13 +102,27 @@ final class ProcessPendingOperationsHandler
             );
         }
 
-        $remaining = $this->repository->countPending($message->batchGroupId);
+        $rateLimited = $result->getRateLimited();
 
-        if ($remaining > 0) {
-            $this->messageBus->dispatch(
-                new ProcessPendingOperationsMessage($message->platform, $message->batchGroupId),
-                [new DelayStamp($batchInterval * 1000)],
-            );
+        if ([] !== $rateLimited) {
+            // Only the throttled operations go back (without burning attempts):
+            // operations the platform accepted are never re-sent.
+            $this->repository->markFailed($rateLimited, 'rate-limited', \PHP_INT_MAX);
+            $this->dispatchRetry($message, $result->getRetryAfterSeconds() ?? $batchInterval);
+
+            return;
         }
+
+        if ($this->repository->countPending($message->batchGroupId) > 0) {
+            $this->dispatchRetry($message, $batchInterval);
+        }
+    }
+
+    private function dispatchRetry(ProcessPendingOperationsMessage $message, int $delaySeconds): void
+    {
+        $this->messageBus->dispatch(
+            new ProcessPendingOperationsMessage($message->platform, $message->batchGroupId),
+            [new DelayStamp($delaySeconds * 1000)],
+        );
     }
 }

@@ -47,6 +47,24 @@ Builder and normalizer output is now checked against each platform's reference: 
 - `MissingRequiredFieldException`, `InvalidAppleWebServiceException`, `InvalidPayloadException` (all `WalletKitException`).
 - Conformance tests: every Google, Apple and Samsung model is instantiated fully populated and its output validated against the pinned platform references.
 
+### Fixed
+
+- **Samsung API host** — Partner API calls (templates, `/atw`, notification templates) now go to the public service domain `https://tsapi-card.walletsvc.samsung.com`. The previous `api-{us1,eu1,kr}.mpay.samsung.com` hosts don't exist (the EU default didn't even resolve).
+- **Samsung card data tokens** — `cdata` / `ctemplate` / `ntemplate` / `ndata` are now a JWS wrapping a JWE encrypted to Samsung's certificate (`RSA1_5` + `A128GCM`), as Samsung's security spec requires. Before, they were only signed.
+- **Samsung card templates** — the template calls now send `{"cardTemplate":{…}}` with `prtnrId` (plus `cardId` on update), built from the new `CardTemplate` model. Before, they sent a double-wrapped per-user `Card`.
+- **Samsung / Google path IDs** — IDs in URLs are now percent-encoded. Google class/object IDs outside `[A-Za-z0-9._-]` are rejected before any request.
+- **Google 429** — a rate-limit response with a non-JSON body (HTML, plain text) now raises `RateLimitException` instead of `HttpRequestException`.
+- **APNs batches** — a transport error on one token (an eager request failure, a response failure, or a failure on the `ExpiredProviderToken` retry) is now reported for that token only. It no longer stops the whole batch.
+- **APNs 429 in the bundle** — only the throttled operations are re-queued, and they don't use up an attempt. Pushes that APNs already accepted are no longer sent again (`ProcessResult::addRateLimited()`).
+
+### Changed (breaking)
+
+- `SamsungWalletClient::createCard()` / `updateCard()` are replaced by `createCardTemplate(CardTemplate)` / `updateCardTemplate(CardTemplate, string $cardId)`.
+- `SamsungWalletClient::pushCardUpdate()` (undocumented `/wltex/cards/{cardId}?eventId=…` route) is removed: use the documented `updateNotification(SamsungServerEndpoint, …)`.
+- `SamsungCredentials::$publicKeyPath` (Samsung's certificate) is required to build `cdata` / `ctemplate` / `ntemplate` / `ndata` tokens.
+- `GoogleWalletClient::patchClass()` / `patchObject()` now take a required `array $fields` and only send `id` plus those fields. Bundle `patch_class` / `patch_object` operations need a `fields` list (`ThrottledGoogleDispatcher::dispatchBulkOperation(…, fields: […])`).
+- Bundle: Samsung pending-operation payloads are now `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}` and `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an Update Notification). `ThrottledSamsungDispatcher` takes `CardTemplate` objects. Operations already queued with the old payloads will fail.
+
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 
 ### Added

@@ -87,7 +87,7 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                         ->scalarNode('publicKeyPath')
                             ->defaultNull()
-                            ->info('Samsung public certificate (PEM) — verifies inbound notification JWS signatures. Leave null to skip verification (logged warning).')
+                            ->info('Samsung public certificate (PEM) — encrypts cdata/ctemplate tokens and verifies inbound notification JWS signatures. Leave null to skip verification (logged warning).')
                         ->end()
                         ->enumNode('region')->values(['us', 'eu', 'kr'])->defaultValue('eu')->end()
                         ->integerNode('apiBatchSize')->min(1)->defaultValue(100)->end()

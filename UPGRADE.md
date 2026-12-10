@@ -63,3 +63,17 @@ Required-field validation runs after `mutateGoogle()` / `mutateSamsung()`, so a 
 ### Spec baselines
 
 `tools/spec/apple-pass-keyset.json` and `tools/spec/samsung-wallet-keyset.json` must be regenerated (`castor spec:baseline:apple`, `castor spec:baseline:samsung`).
+
+## Wallet API client fixes (unreleased)
+
+### Samsung
+
+- `createCard(Card)` / `updateCard(Card, $cardId)` → `createCardTemplate(CardTemplate)` / `updateCardTemplate(CardTemplate, $cardId)`. Templates are modelled by `Pass\Samsung\Model\CardTemplate`, not the per-user `Card`.
+- `pushCardUpdate($cardId, $eventId, $type)` is removed → `updateNotification(SamsungServerEndpoint::publicDomain($cc2), $cardId, $cardType, [['refId' => …, 'state' => …]])`.
+- Configure `SamsungCredentials::$publicKeyPath` (bundle: `samsung.publicKeyPath`) with Samsung's certificate: `cdata` / `ctemplate` / `ntemplate` / `ndata` tokens are now encrypted to it.
+- Bundle: Samsung pending operations use `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}`. Drain the queue before upgrading: operations with the old payloads fail.
+
+### Google
+
+- `patchClass($pair)` / `patchObject($pair)` → `patchClass($pair, $fields)` / `patchObject($pair, $fields)`: only `id` and the listed top-level fields are sent.
+- Bundle: `patch_class` / `patch_object` operations need `fields`: `dispatchBulkOperation($pairs, 'patch_object', fields: ['state'])`.

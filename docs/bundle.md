@@ -621,7 +621,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 $batchGroupId = $googleDispatcher->dispatchBulkCreateOrUpdate($pairs);
 
 // Any single operation on many pairs
-$batchGroupId = $googleDispatcher->dispatchBulkOperation($pairs, 'patch_object');
+$batchGroupId = $googleDispatcher->dispatchBulkOperation($pairs, 'patch_object', fields: ['state']); // patch_* need the fields to send
 
 // Same message added to many objects (or classes with target "class")
 $batchGroupId = $googleDispatcher->dispatchBulkMessage(
@@ -639,18 +639,18 @@ Source: [`ThrottledGoogleDispatcher`](../src/Bundle/Google/ThrottledGoogleDispat
 **ThrottledSamsungDispatcher** -- batches Samsung Wallet API calls:
 
 ```php
-use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Bundle\Samsung\ThrottledSamsungDispatcher;
 
-/** @var Card[] $cards */
-$batchGroupId = $samsungDispatcher->dispatchBulkCreate($cards);
+/** @var CardTemplate[] $templates */
+$batchGroupId = $samsungDispatcher->dispatchBulkCreate($templates);
 
-/** @var array<string, Card> $updates cardId => Card */
+/** @var array<string, CardTemplate> $updates cardId => CardTemplate */
 $batchGroupId = $samsungDispatcher->dispatchBulkUpdate($updates);
 
-// SamsungWalletClient::pushCardUpdate() for many cards
+// Update Notification (SamsungWalletClient::updateNotification()) for many cards
 $batchGroupId = $samsungDispatcher->dispatchBulkPush([
-    ['cardId' => 'card-id-123', 'eventId' => 'event-1', 'type' => 'CARD_UPDATED'],
+    ['cardId' => 'card-id-123', 'cardType' => 'coupon', 'refId' => 'coupon-001', 'state' => 'UPDATED', 'cc2' => 'fr'],
 ]);
 
 // Server-initiated "Add to Samsung Wallet" (SamsungWalletClient::addCardForUser()) for many users
@@ -659,7 +659,9 @@ $batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
 ]);
 ```
 
-Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create`, `update`, `push`, `add_card_for_user`.
+Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), and `add_card_for_user`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
+
+**Rate limiting.** When a platform throttles a single operation (for example, APNs answers `429` for one push token), only that operation goes back to the queue. It is retried after the delay and does not use up an attempt. Operations that the platform already accepted are never sent again. When a whole batch is throttled (`RateLimitException` from the Google or Samsung clients), the whole batch is re-queued.
 
 Source: [`ThrottledSamsungDispatcher`](../src/Bundle/Samsung/ThrottledSamsungDispatcher.php)
 
@@ -840,9 +842,9 @@ final class WalletController
         // Google: generate a save link
         $googleUrl = $this->googleSaveLink->generateSaveLink($built->google());
 
-        // Samsung: create the card via API
-        $samsungCard = $built->samsung();
-        $this->samsungClient->createCard($samsungCard);
+        // Samsung: link to the "Add to Samsung Wallet" page with an encrypted card
+        // data token (see docs/samsung.md); templates are managed separately
+        // through $this->samsungClient->createCardTemplate().
 
         return new JsonResponse([
             'google_save_url' => $googleUrl,

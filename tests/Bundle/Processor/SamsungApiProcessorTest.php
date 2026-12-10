@@ -8,20 +8,20 @@ use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
-use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 final class SamsungApiProcessorTest extends TestCase
 {
     private string $privateKeyPath;
+    private string $samsungPublicKeyPath;
 
-    /** @var list<array{method: string, url: string}> */
+    /** @var list<array{method: string, url: string, body: mixed}> */
     private array $requests = [];
 
     protected function setUp(): void
@@ -29,29 +29,35 @@ final class SamsungApiProcessorTest extends TestCase
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
         self::assertNotFalse($key);
         openssl_pkey_export($key, $privatePem);
-
         $this->privateKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_key_') ?: '';
         file_put_contents($this->privateKeyPath, $privatePem);
+
+        // The same key pair stands in for Samsung's certificate: only encryption is exercised here.
+        $this->samsungPublicKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_pub_') ?: '';
+        file_put_contents($this->samsungPublicKeyPath, openssl_pkey_get_details($key)['key']);
+
         $this->requests = [];
     }
 
     protected function tearDown(): void
     {
         @unlink($this->privateKeyPath);
+        @unlink($this->samsungPublicKeyPath);
     }
 
-    private function createProcessor(int $statusCode): SamsungApiProcessor
+    private function createProcessor(int $statusCode = 200): SamsungApiProcessor
     {
-        $httpClient = new MockHttpClient(function (string $method, string $url) use ($statusCode): MockResponse {
-            $this->requests[] = ['method' => $method, 'url' => $url];
+        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use ($statusCode): MockResponse {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
 
             return new MockResponse('{}', ['http_code' => $statusCode]);
         });
 
-        $credentials = new SamsungCredentials('partner-123', $this->privateKeyPath, 'cert-0001', region: SamsungRegionEnum::EU);
-        $client = new SamsungWalletClient($httpClient, $this->createStub(NormalizerInterface::class), new SamsungRequestAuthenticator($credentials), $credentials);
+        $credentials = new SamsungCredentials('partner-123', $this->privateKeyPath, 'cert-0001', $this->samsungPublicKeyPath, SamsungRegionEnum::EU);
+        $serializer = WalletSerializerFactory::create();
+        $client = new SamsungWalletClient($httpClient, $serializer, new SamsungRequestAuthenticator($credentials), $credentials);
 
-        return new SamsungApiProcessor($client, $this->createStub(DenormalizerInterface::class));
+        return new SamsungApiProcessor($client, $serializer);
     }
 
     /**
@@ -64,7 +70,7 @@ final class SamsungApiProcessorTest extends TestCase
 
     public function testAddCardForUser(): void
     {
-        $result = $this->createProcessor(200)->process([self::operation([
+        $result = $this->createProcessor()->process([self::operation([
             'operationType' => 'add_card_for_user',
             'cardId' => 'card-1',
             'cardData' => ['type' => 'loyalty'],
@@ -78,7 +84,7 @@ final class SamsungApiProcessorTest extends TestCase
 
     public function testAddCardForUserRequiresCardData(): void
     {
-        $result = $this->createProcessor(200)->process([self::operation(['operationType' => 'add_card_for_user', 'cardId' => 'card-1'])]);
+        $result = $this->createProcessor()->process([self::operation(['operationType' => 'add_card_for_user', 'cardId' => 'card-1'])]);
 
         self::assertCount(1, $result->getFailures());
         self::assertSame([], $this->requests);
@@ -86,14 +92,56 @@ final class SamsungApiProcessorTest extends TestCase
 
     public function testAddCardForUserRejectsNonArrayCardData(): void
     {
-        $result = $this->createProcessor(200)->process([self::operation(['operationType' => 'add_card_for_user', 'cardId' => 'card-1', 'cardData' => 'nope'])]);
+        $result = $this->createProcessor()->process([self::operation(['operationType' => 'add_card_for_user', 'cardId' => 'card-1', 'cardData' => 'nope'])]);
 
         self::assertCount(1, $result->getFailures());
     }
 
+    public function testPushOperationSendsUpdateNotification(): void
+    {
+        $operation = self::operation([
+            'operationType' => 'push',
+            'cardId' => 'card-1',
+            'cardType' => 'coupon',
+            'refId' => 'ref-1',
+            'state' => 'UPDATED',
+            'fields' => ['balance'],
+            'cc2' => 'fr',
+        ]);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertSame([$operation], $result->getSuccesses());
+        self::assertSame('https://tsapi-card.walletsvc.samsung.com/fr/wltex/cards/card-1/updates', $this->requests[0]['url']);
+        self::assertSame(['card' => ['type' => 'coupon', 'data' => [['refId' => 'ref-1', 'state' => 'UPDATED', 'fields' => 'balance']]]], $this->requests[0]['body']);
+    }
+
+    public function testPushOperationWithLegacyPayloadFails(): void
+    {
+        $result = $this->createProcessor()->process([self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'eventId' => 'e', 'type' => 'coupon'])]);
+
+        self::assertSame([], $result->getSuccesses());
+        self::assertStringContainsString('cardType', $result->getFailures()[0]['error']);
+        self::assertSame([], $this->requests);
+    }
+
+    public function testCreateAndUpdateOperationsSendCardTemplates(): void
+    {
+        $template = ['cardTemplate' => ['templateRefId' => '1', 'title' => 'T', 'countryCode' => 'FR', 'cardType' => 'coupon', 'subType' => 'others']];
+        $create = self::operation(['operationType' => 'create', 'cardTemplate' => $template]);
+        $update = self::operation(['operationType' => 'update', 'cardId' => 'card-1', 'cardTemplate' => $template]);
+
+        $result = $this->createProcessor()->process([$create, $update]);
+
+        self::assertSame([$create, $update], $result->getSuccesses());
+        self::assertSame('https://tsapi-card.walletsvc.samsung.com/partner/v1/card/template', $this->requests[0]['url']);
+        self::assertSame('https://tsapi-card.walletsvc.samsung.com/partner/v1/card/template/card-1', $this->requests[1]['url']);
+        self::assertArrayHasKey('ctemplate', $this->requests[0]['body']);
+    }
+
     public function testRejectedCallIsRecordedAsFailure(): void
     {
-        $result = $this->createProcessor(404)->process([self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'eventId' => 'evt', 'type' => 'UPDATED'])]);
+        $result = $this->createProcessor(404)->process([self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'cc2' => 'fr'])]);
 
         self::assertSame([], $result->getSuccesses());
         self::assertCount(1, $result->getFailures());

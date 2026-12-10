@@ -60,9 +60,13 @@ $response = $client->getClass(GoogleVerticalEnum::GENERIC, '3388000000012345.my_
 // Full update (PUT)
 $response = $client->updateClass($pair);
 
-// Partial update (PATCH)
-$response = $client->patchClass($pair);
+// Partial update (PATCH): only "id" + the listed top-level fields are sent
+$response = $client->patchClass($pair, ['hexBackgroundColor']);
 ```
+
+`patchClass()` / `patchObject()` throw `\ValueError` when the field list is empty or names a field that the normalized resource does not have. A field left at `null` is not normalized, so it can't be patched this way. Use `update*()` to replace the whole resource.
+
+Class and object IDs must match `[A-Za-z0-9._-]+` (Google's `{issuerId}.{identifier}` format). Any other ID throws `\InvalidArgumentException` before a request is sent.
 
 ### Objects
 
@@ -73,12 +77,12 @@ $response = $client->getObject(GoogleVerticalEnum::GENERIC, '3388000000012345.my
 
 $response = $client->updateObject($pair);
 
-$response = $client->patchObject($pair);
+$response = $client->patchObject($pair, ['state']);
 ```
 
 ### Sparse updates
 
-`patchClass()` / `patchObject()` send the whole normalized model. To touch only a few properties and leave everything else on Google's side untouched, send an already normalized array with `patchClassFields()` / `patchObjectFields()`:
+To patch from an already normalized array instead of a pair, use `patchClassFields()` / `patchObjectFields()`:
 
 ```php
 $response = $client->patchObjectFields(GoogleVerticalEnum::LOYALTY, '3388000000012345.member_42', [
@@ -419,7 +423,7 @@ $saveLink = $generator->generateSaveLink($pair);
 
 // 5. Later: update the object
 $pair->passObject->id = '3388000000012345.membership_obj_001';
-$response = $client->patchObject($pair);
+$response = $client->patchObject($pair, ['loyaltyPoints']);
 
 if ($response->isSuccessful()) {
     // updated

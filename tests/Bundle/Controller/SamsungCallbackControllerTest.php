@@ -49,7 +49,7 @@ final class SamsungCallbackControllerTest extends TestCase
                 SamsungJwsSigner::PARTNER_ID,
                 $partnerKeyPath,
                 SamsungJwsSigner::CERTIFICATE_ID,
-                null,
+                self::$signer->certificatePath,
                 SamsungRegionEnum::EU,
             )),
             $normalizer,
@@ -124,9 +124,8 @@ final class SamsungCallbackControllerTest extends TestCase
         self::assertSame([['card-1', 'ref-1', ['title', 'logo']]], $this->provider->calls);
 
         $cdata = json_decode($response->getContent() ?: '', true)['cdata'];
-        [$header, $payload] = explode('.', $cdata);
-        self::assertSame('CARD', json_decode(Jwt::base64UrlDecode($header), true)['cty']);
-        self::assertSame(['card' => ['type' => 'generic']], json_decode(Jwt::base64UrlDecode($payload), true));
+        self::assertSame('CARD', json_decode(Jwt::base64UrlDecode(explode('.', $cdata)[0]), true)['cty']);
+        self::assertSame(['card' => ['type' => 'generic']], self::$signer->openCardToken($cdata));
     }
 
     public function testGetCardDataUnknownCardReturns204(): void

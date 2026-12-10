@@ -52,4 +52,20 @@ final class SamsungJwsSigner
 
         return $header . '.' . $payload . '.' . Jwt::base64UrlEncode($signature);
     }
+
+    /**
+     * Opens a partner card data token (JWS wrapping a JWE encrypted to this certificate).
+     *
+     * @return array<string, mixed>
+     */
+    public function openCardToken(string $token): array
+    {
+        $jwe = explode('.', Jwt::base64UrlDecode(explode('.', $token)[1]));
+        [$protected, $encryptedKey, $iv, $ciphertext, $tag] = $jwe;
+
+        openssl_private_decrypt(Jwt::base64UrlDecode($encryptedKey), $cek, $this->key, \OPENSSL_PKCS1_PADDING);
+        $plaintext = openssl_decrypt(Jwt::base64UrlDecode($ciphertext), 'aes-128-gcm', $cek, \OPENSSL_RAW_DATA, Jwt::base64UrlDecode($iv), Jwt::base64UrlDecode($tag), $protected);
+
+        return json_decode((string) $plaintext, true, 512, \JSON_THROW_ON_ERROR);
+    }
 }

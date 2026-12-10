@@ -36,23 +36,31 @@ final class GoogleWalletClient
 
     public function getClass(GoogleVerticalEnum $vertical, string $classId): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::classSegment($vertical) . '/' . $classId;
+        $url = self::BASE_URL . self::classSegment($vertical) . '/' . self::idSegment($classId);
 
         return $this->request('GET', $url);
     }
 
     public function updateClass(GoogleWalletPair $pair): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . $pair->issuerClass->id;
+        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment($pair->issuerClass->id);
         $body = $this->normalizer->normalize($pair->issuerClass);
 
         return $this->request('PUT', $url, $body);
     }
 
-    public function patchClass(GoogleWalletPair $pair): GoogleApiResponse
+    /**
+     * Partial update: only "id" and the given top-level $fields are sent, so
+     * every other field is left untouched by Google.
+     *
+     * @param list<string> $fields top-level class fields to patch, e.g. ['hexBackgroundColor']
+     *
+     * @throws \ValueError when $fields is empty or names a field the normalized class does not carry
+     */
+    public function patchClass(GoogleWalletPair $pair, array $fields): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . $pair->issuerClass->id;
-        $body = $this->normalizer->normalize($pair->issuerClass);
+        $url = self::BASE_URL . self::classSegment($pair->vertical) . '/' . self::idSegment($pair->issuerClass->id);
+        $body = self::onlyFields($this->normalizer->normalize($pair->issuerClass), $fields);
 
         return $this->request('PATCH', $url, $body);
     }
@@ -67,23 +75,31 @@ final class GoogleWalletClient
 
     public function getObject(GoogleVerticalEnum $vertical, string $objectId): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::objectSegment($vertical) . '/' . $objectId;
+        $url = self::BASE_URL . self::objectSegment($vertical) . '/' . self::idSegment($objectId);
 
         return $this->request('GET', $url);
     }
 
     public function updateObject(GoogleWalletPair $pair): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . $pair->passObject->id;
+        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment($pair->passObject->id);
         $body = $this->normalizer->normalize($pair->passObject);
 
         return $this->request('PUT', $url, $body);
     }
 
-    public function patchObject(GoogleWalletPair $pair): GoogleApiResponse
+    /**
+     * Partial update: only "id" and the given top-level $fields are sent, so
+     * every other field is left untouched by Google.
+     *
+     * @param list<string> $fields top-level object fields to patch, e.g. ['state']
+     *
+     * @throws \ValueError when $fields is empty or names a field the normalized object does not carry
+     */
+    public function patchObject(GoogleWalletPair $pair, array $fields): GoogleApiResponse
     {
-        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . $pair->passObject->id;
-        $body = $this->normalizer->normalize($pair->passObject);
+        $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment($pair->passObject->id);
+        $body = self::onlyFields($this->normalizer->normalize($pair->passObject), $fields);
 
         return $this->request('PATCH', $url, $body);
     }
@@ -323,6 +339,14 @@ final class GoogleWalletClient
             throw new HttpRequestException(\sprintf('Google Wallet API request failed: %s', $e->getMessage()), $e);
         }
 
+        // Checked before decoding: throttling answers are often HTML / plain text.
+        if (429 === $statusCode) {
+            $retryAfter = $response->getHeaders(false)['retry-after'][0] ?? null;
+
+            // Retry-After may be an HTTP-date; only numeric seconds keep meaning here.
+            throw new RateLimitException($content, ctype_digit((string) $retryAfter) ? (int) $retryAfter : null);
+        }
+
         // Some endpoints answer with an empty body on 2xx — tolerate that, and
         // wrap malformed bodies (HTML proxies…) instead of leaking \JsonException.
         try {
@@ -333,14 +357,49 @@ final class GoogleWalletClient
         /** @var array<string, mixed> $data */
         $data = \is_array($decoded) ? $decoded : [];
 
-        if (429 === $statusCode) {
-            $retryAfter = $response->getHeaders(false)['retry-after'][0] ?? null;
+        return new GoogleApiResponse($statusCode, $data, $content);
+    }
 
-            // Retry-After may be an HTTP-date; only numeric seconds keep meaning here.
-            throw new RateLimitException($content, ctype_digit((string) $retryAfter) ? (int) $retryAfter : null);
+    /**
+     * Validates a class/object ID before it becomes a URL path segment: Google
+     * IDs are "{issuerId}.{identifier}" where the identifier only uses
+     * alphanumerics, ".", "_" or "-".
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function idSegment(string $id): string
+    {
+        if (1 !== preg_match('/^[A-Za-z0-9._-]+$/', $id) || '' === trim($id, '.')) {
+            throw new \InvalidArgumentException(\sprintf('Invalid Google Wallet ID "%s": only alphanumerics, ".", "_" and "-" are allowed.', $id));
         }
 
-        return new GoogleApiResponse($statusCode, $data, $content);
+        return rawurlencode($id);
+    }
+
+    /**
+     * @param list<string> $fields
+     *
+     * @return array<string, mixed>
+     */
+    private static function onlyFields(mixed $normalized, array $fields): array
+    {
+        if ([] === $fields) {
+            throw new \ValueError('A patch needs at least one field; use update*() to replace the whole resource.');
+        }
+        if (!\is_array($normalized)) {
+            throw new \LogicException('The normalizer must return an array for Google Wallet resources.');
+        }
+
+        $unknown = array_values(array_filter($fields, static fn (string $field): bool => !\array_key_exists($field, $normalized)));
+
+        if ([] !== $unknown) {
+            throw new \ValueError(\sprintf('Cannot patch field(s) "%s": not present in the normalized resource.', implode('", "', $unknown)));
+        }
+
+        /** @var array<string, mixed> $body */
+        $body = array_intersect_key($normalized, array_flip([...$fields, 'id']));
+
+        return $body;
     }
 
     private function resourceUrl(string ...$segments): string

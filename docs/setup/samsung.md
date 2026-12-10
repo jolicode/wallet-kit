@@ -49,15 +49,11 @@ Once approved, the portal unlocks the API section where you can register keys an
 
 ## Step 2 — Choose your region
 
-Samsung runs three independent regional stacks — **US, EU, KR** — and they are strictly isolated:
+Samsung exposes **one public API domain for every region**: `https://tsapi-card.walletsvc.samsung.com` (`SamsungRegionEnum::US`, `EU` (default) or `KR`).
 
-| Region | Base URL                                              | Enum case                      |
-| ------ | ----------------------------------------------------- | ------------------------------ |
-| US     | `https://api-us1.mpay.samsung.com/wallet/v2.1/`       | `SamsungRegionEnum::US`        |
-| EU     | `https://api-eu1.mpay.samsung.com/wallet/v2.1/`       | `SamsungRegionEnum::EU` (default) |
-| KR     | `https://api-kr.mpay.samsung.com/wallet/v2.1/`        | `SamsungRegionEnum::KR`        |
+Server API calls (update notifications…) are routed per card with [`SamsungServerEndpoint`](../../src/Api/Samsung/SamsungServerEndpoint.php): `publicDomain($cc2)` with the `cc2` that Samsung sends in "Send Card State", or `callback($url)` when your service uses Samsung's *private domain*.
 
-**The region you register on determines the only API endpoint you can use** — a Partner ID issued by the EU portal cannot be used against the US API, and vice-versa. Pick the region where your users live, and where the Samsung account signed in on your test Galaxy phone is billed. A mismatch between the partner region and the phone's Samsung account region is the most common "my card does not appear in Samsung Wallet" cause.
+Pick the region where your users live, and make sure the Samsung account on your test Galaxy phone is in the same region. When the two don't match, the card usually doesn't show up in Samsung Wallet.
 
 ---
 
@@ -133,7 +129,7 @@ Required keys:
 
 Copy [`examples/samsung/test-api.php`](../../examples/samsung/test-api.php) into your folder. The script reads everything from `.env.local` — no edits needed.
 
-It builds an **Offer (coupon) pass** via `WalletPass::offer(...)` with `->withSamsung(refId: ...)`, then POSTs it to the regional Samsung Wallet API via `SamsungWalletClient::createCard()`. If you want to try another vertical (loyalty, event ticket, gift card, …), swap the `WalletPass::offer(...)` call — the builder reports missing required parameters clearly at runtime.
+It creates a **coupon card template** ([`CardTemplate`](../../src/Pass/Samsung/Model/CardTemplate.php)) with `SamsungWalletClient::createCardTemplate()`. The `ctemplate` token is encrypted to Samsung's certificate, so the script also needs `SAMSUNG_CERTIFICATE_ID` and `SAMSUNG_PUBLIC_KEY_PATH` (the Samsung certificate you downloaded from the portal).
 
 Run:
 
@@ -144,8 +140,8 @@ php test-api.php
 Expected output:
 
 ```
-→ Creating Samsung card in region EU...
-✓ Card created (cardId: 01HX...).
+→ Creating Samsung card template...
+✓ Card template created (cardId: 01HX...).
 
    SAMSUNG_CARD_ID=01HX...
    (copy this into your .env.local to use test-push.php)
@@ -192,15 +188,13 @@ If it fails, see the [Debugging](#debugging) section below.
 
 ## Step 9 — Test a push update
 
-To confirm that `pushCardUpdate` works, set `SAMSUNG_CARD_ID` in `.env.local` to the value printed in Step 6, then copy [`examples/samsung/test-push.php`](../../examples/samsung/test-push.php) into your folder and run:
+To confirm that update notifications work, set `SAMSUNG_CARD_ID` in `.env.local` to the value printed in Step 6. Also set `SAMSUNG_REF_ID` to the `refId` of a card a user added, and `SAMSUNG_CC2` to the `cc2` from its "Send Card State" callback. Then copy [`examples/samsung/test-push.php`](../../examples/samsung/test-push.php) into your folder and run:
 
 ```bash
 php test-push.php
 ```
 
-A `✓ Push update accepted` response means Samsung queued the notification. On the phone, open the card in Samsung Wallet and pull down to refresh — any server-side changes propagate at this point.
-
-Note that Samsung's server-to-device push is a *hint*: to actually change what the user sees, you must also `updateCard()` or `updateCardState()` on the API. `pushCardUpdate()` just nudges the phone to re-fetch.
+A `✓ Update notification accepted` response means Samsung queued the notification (`POST /{cc2}/wltex/cards/{cardId}/updates`). Samsung Wallet then fetches the card's fresh data from your "Get Card Data" endpoint, so update your data there first.
 
 ---
 
@@ -220,7 +214,7 @@ Partner account is registered but the specific service / API scope is not yet en
 
 ### 404 on every endpoint
 
-Region mismatch — you are hitting `api-eu1.*` with a partner registered on `api-us1.*` (or vice-versa). Fix `SAMSUNG_REGION` in `.env.local`.
+For update notifications on the public domain, check the `{cc2}` prefix: it must be the `cc2` from the card's "Send Card State" callback (`SAMSUNG_CC2`). For template calls, check that `SAMSUNG_CARD_ID` is the `cardId` returned by Step 6.
 
 ### 429 `Too Many Requests`
 
