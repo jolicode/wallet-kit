@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
+use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -61,14 +63,26 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.samsung.notification_verifier', SamsungNotificationVerifier::class)
         ->args([
             param('wallet_kit.samsung.public_key_path'),
+            param('wallet_kit.samsung.partner_id'),
+            param('wallet_kit.samsung.certificate_id'),
             service('logger')->nullOnInvalid(),
         ])
     ;
 
+    $services->set('wallet_kit.samsung.card_tokenizer', SamsungCardTokenizer::class)
+        ->args([
+            service('wallet_kit.credentials.samsung'),
+        ])
+    ;
+    $services->alias(SamsungCardTokenizer::class, 'wallet_kit.samsung.card_tokenizer');
+
     $services->set('wallet_kit.controller.samsung_callback', SamsungCallbackController::class)
         ->args([
-            service(SamsungCallbackHandlerInterface::class)->nullOnInvalid(),
             service('wallet_kit.samsung.notification_verifier'),
+            service(SamsungCallbackHandlerInterface::class)->nullOnInvalid(),
+            service(SamsungCardDataProviderInterface::class)->nullOnInvalid(),
+            service('wallet_kit.samsung.card_tokenizer'),
+            service('serializer'),
         ])
         ->tag('controller.service_arguments')
     ;

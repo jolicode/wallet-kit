@@ -5,27 +5,50 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Controller\Google;
 
 use Jolicode\WalletKit\Bundle\Google\GoogleCallbackHandlerInterface;
+use Jolicode\WalletKit\Bundle\Google\GoogleCallbackNonceStore;
+use Jolicode\WalletKit\Bundle\Google\GoogleCallbackVerifier;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Receives Google Wallet save/delete callbacks (callbackOptions.url).
+ *
+ * Google posts an ECv2SigningOnly envelope whose signedMessage carries
+ * classId, objectId, eventType ("save"/"del"), expTimeMillis and nonce.
+ */
 final class GoogleCallbackController
 {
+    private readonly LoggerInterface $logger;
+
     public function __construct(
         private readonly ?GoogleCallbackHandlerInterface $handler = null,
+        private readonly ?GoogleCallbackVerifier $verifier = null,
+        private readonly ?GoogleCallbackNonceStore $nonceStore = null,
         private readonly ?string $secretToken = null,
+        ?LoggerInterface $logger = null,
     ) {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     public function handleCallback(Request $request): Response
     {
+        // Optional extra guard: Google sends no custom header, so the secret travels
+        // in the callback URL itself (callbackOptions.url = ".../google/callback?token=…").
         if (null !== $this->secretToken && !$this->hasValidSecret($request)) {
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
-        /* @var array<string, mixed> $body */
+        $content = $request->getContent();
+
         try {
-            $body = json_decode($request->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+            $body = json_decode($content, true, 512, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!\is_array($body)) {
             return new Response('', Response::HTTP_BAD_REQUEST);
         }
 
@@ -33,33 +56,56 @@ final class GoogleCallbackController
             return new Response('', Response::HTTP_OK);
         }
 
-        if (\array_key_exists('eventType', $body)) {
-            $eventType = (string) $body['eventType'];
-            $classId = '';
-            $objectId = '';
+        if (null === $this->verifier) {
+            // Fail closed: dispatching unverified events would let anyone fake saves/deletions.
+            $this->logger->error('Google Wallet callback rejected: signature verification is not configured. Set wallet_kit.google.issuerId.');
 
-            if (\array_key_exists('classId', $body)) {
-                $classId = (string) $body['classId'];
-            }
-            if (\array_key_exists('objectId', $body)) {
-                $objectId = (string) $body['objectId'];
-            }
-
-            match ($eventType) {
-                'save' => $this->handler->onPassSaved($classId, $objectId),
-                'del' => $this->handler->onPassDeleted($classId, $objectId),
-                default => null,
-            };
+            return new Response('', Response::HTTP_UNAUTHORIZED);
         }
+
+        $message = $this->verifier->verify($content);
+
+        if (null === $message) {
+            return new Response('', Response::HTTP_UNAUTHORIZED);
+        }
+
+        $nonce = self::stringField($message, 'nonce');
+
+        if ('' !== $nonce && null !== $this->nonceStore
+            && !$this->nonceStore->markSeen($nonce, (int) $message['expTimeMillis'])
+        ) {
+            // Duplicate delivery: acknowledge without dispatching again.
+            return new Response('', Response::HTTP_OK);
+        }
+
+        $classId = self::stringField($message, 'classId');
+        $objectId = self::stringField($message, 'objectId');
+
+        match (self::stringField($message, 'eventType')) {
+            'save' => $this->handler->onPassSaved($classId, $objectId),
+            'del' => $this->handler->onPassDeleted($classId, $objectId),
+            default => null,
+        };
 
         return new Response('', Response::HTTP_OK);
     }
 
+    /**
+     * @param array<mixed> $data
+     */
+    private static function stringField(array $data, string $key): string
+    {
+        if (!\array_key_exists($key, $data) || !\is_scalar($data[$key])) {
+            return '';
+        }
+
+        return (string) $data[$key];
+    }
+
     private function hasValidSecret(Request $request): bool
     {
-        $header = $request->headers->get('Authorization') ?? '';
-        $provided = str_starts_with($header, 'Bearer ') ? substr($header, 7) : $header;
+        $provided = $request->query->get('token');
 
-        return hash_equals($this->secretToken ?? '', trim($provided));
+        return \is_string($provided) && hash_equals($this->secretToken ?? '', $provided);
     }
 }

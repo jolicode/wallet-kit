@@ -17,6 +17,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class AppleWebServiceController
 {
+    /**
+     * IMF-fixdate (RFC 7231). Same as \DateTimeInterface::RFC7231, which is deprecated
+     * since PHP 8.5; the literal "GMT" means dates must be converted to UTC first.
+     */
+    private const HTTP_DATE_FORMAT = 'D, d M Y H:i:s \G\M\T';
+
     private readonly LoggerInterface $logger;
 
     public function __construct(
@@ -35,7 +41,6 @@ final class AppleWebServiceController
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
-        /* @var array<string, mixed> $body */
         try {
             $body = json_decode($request->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
@@ -43,10 +48,16 @@ final class AppleWebServiceController
             return new Response('', Response::HTTP_BAD_REQUEST);
         }
 
-        $pushToken = '';
-        if (\array_key_exists('pushToken', $body)) {
-            $pushToken = (string) $body['pushToken'];
+        if (!\is_array($body)
+            || !\array_key_exists('pushToken', $body)
+            || !\is_string($body['pushToken'])
+            || '' === trim($body['pushToken'])
+        ) {
+            // A registration without a usable push token could never be notified.
+            return new Response('', Response::HTTP_BAD_REQUEST);
         }
+
+        $pushToken = trim($body['pushToken']);
 
         $result = $this->registrationRepository->register($deviceId, $passTypeId, $serialNumber, $pushToken);
 
@@ -105,28 +116,37 @@ final class AppleWebServiceController
         return new Response('', Response::HTTP_OK);
     }
 
+    /**
+     * "Get the list of updatable passes": Apple sends this request WITHOUT any
+     * Authorization header, so it is not authenticated. The answer is scoped to
+     * the passes this device is registered for, so nothing leaks beyond what the
+     * device already holds.
+     */
     public function getSerialNumbers(Request $request, string $deviceId, string $passTypeId): Response
     {
-        if (!$this->authenticateDeviceRequest($request, $deviceId, $passTypeId)) {
-            return new Response('', Response::HTTP_UNAUTHORIZED);
+        $registered = $this->registrationRepository->findSerialNumbers($deviceId, $passTypeId);
+
+        if ([] === $registered) {
+            return new Response('', Response::HTTP_NO_CONTENT);
         }
 
+        $serialNumbers = $registered;
         $passesUpdatedSince = $request->query->get('passesUpdatedSince');
-        $serialNumbers = [];
 
         if (\is_string($passesUpdatedSince) && '' !== $passesUpdatedSince) {
-            try {
-                $since = new \DateTimeImmutable($passesUpdatedSince);
-            } catch (\Exception) {
+            $since = self::parseUpdatedSinceTag($passesUpdatedSince);
+
+            if (null === $since) {
                 return new Response('', Response::HTTP_BAD_REQUEST);
             }
 
-            $serialNumbers = $this->passProvider->getUpdatedSerialNumbers($passTypeId, $since);
-        } else {
-            $serialNumbers = $this->registrationRepository->findSerialNumbers($deviceId, $passTypeId);
+            $serialNumbers = array_values(array_intersect(
+                $registered,
+                $this->passProvider->getUpdatedSerialNumbers($passTypeId, $since),
+            ));
         }
 
-        if (0 === \count($serialNumbers)) {
+        if ([] === $serialNumbers) {
             return new Response('', Response::HTTP_NO_CONTENT);
         }
 
@@ -134,7 +154,9 @@ final class AppleWebServiceController
 
         return new JsonResponse([
             'serialNumbers' => $serialNumbers,
-            'lastUpdated' => $lastUpdated->format(\DateTimeInterface::ATOM),
+            // Opaque tag echoed back by the device as ?passesUpdatedSince=: a Unix
+            // timestamp is URL-safe (an ATOM date's "+" would decode to a space).
+            'lastUpdated' => (string) $lastUpdated->getTimestamp(),
         ]);
     }
 
@@ -148,13 +170,12 @@ final class AppleWebServiceController
 
         $ifModifiedSinceHeader = $request->headers->get('If-Modified-Since');
         if (null !== $lastModified && null !== $ifModifiedSinceHeader) {
-            try {
-                $ifModifiedSince = new \DateTimeImmutable($ifModifiedSinceHeader);
-                if ($lastModified <= $ifModifiedSince) {
-                    return new Response('', Response::HTTP_NOT_MODIFIED);
-                }
-            } catch (\Exception) {
-                // Invalid header — fall through and return the pass.
+            $ifModifiedSince = self::parseHttpDate($ifModifiedSinceHeader);
+
+            // HTTP dates have second precision: compare whole seconds, otherwise a
+            // lastModified carrying microseconds would never match.
+            if (null !== $ifModifiedSince && $lastModified->getTimestamp() <= $ifModifiedSince->getTimestamp()) {
+                return new Response('', Response::HTTP_NOT_MODIFIED);
             }
         }
 
@@ -165,7 +186,7 @@ final class AppleWebServiceController
 
         $headers = ['Content-Type' => 'application/vnd.apple.pkpass'];
         if (null !== $lastModified) {
-            $headers['Last-Modified'] = $lastModified->format(\DateTimeInterface::RFC7231);
+            $headers['Last-Modified'] = $lastModified->setTimezone(new \DateTimeZone('UTC'))->format(self::HTTP_DATE_FORMAT);
         }
 
         return new Response($pkpassContent, Response::HTTP_OK, $headers);
@@ -235,29 +256,6 @@ final class AppleWebServiceController
         return null !== $token && hash_equals($expected, $token);
     }
 
-    /**
-     * The serial-numbers endpoint has no serial in the URL: Apple authenticates
-     * with the token of any pass the device is registered to for this pass type.
-     */
-    private function authenticateDeviceRequest(Request $request, string $deviceId, string $passTypeId): bool
-    {
-        $token = $this->extractApplePassToken($request);
-
-        if (null === $token) {
-            return false;
-        }
-
-        foreach ($this->registrationRepository->findSerialNumbers($deviceId, $passTypeId) as $serialNumber) {
-            $expected = $this->passProvider->getAuthenticationToken($passTypeId, $serialNumber);
-
-            if (null !== $expected && hash_equals($expected, $token)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private function extractApplePassToken(Request $request): ?string
     {
         $header = $request->headers->get('Authorization') ?? '';
@@ -283,5 +281,37 @@ final class AppleWebServiceController
         }
 
         return $latest ?? new \DateTimeImmutable();
+    }
+
+    /**
+     * Parses the tag previously returned as "lastUpdated": a Unix timestamp, or
+     * (tags issued by earlier versions) an ATOM date whose "+" was decoded to a space.
+     */
+    private static function parseUpdatedSinceTag(string $tag): ?\DateTimeImmutable
+    {
+        if (ctype_digit($tag)) {
+            return new \DateTimeImmutable('@' . $tag);
+        }
+
+        try {
+            return new \DateTimeImmutable(str_replace(' ', '+', $tag));
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    private static function parseHttpDate(string $value): ?\DateTimeImmutable
+    {
+        $date = \DateTimeImmutable::createFromFormat(self::HTTP_DATE_FORMAT, $value, new \DateTimeZone('UTC'));
+
+        if (false !== $date) {
+            return $date;
+        }
+
+        try {
+            return new \DateTimeImmutable($value);
+        } catch (\Exception) {
+            return null;
+        }
     }
 }

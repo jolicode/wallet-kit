@@ -36,10 +36,21 @@ final class Configuration implements ConfigurationInterface
                 ->arrayNode('google')
                     ->children()
                         ->scalarNode('serviceAccountJsonPath')->isRequired()->cannotBeEmpty()->end()
-                        // Google does not sign callbacks. When set, the callback controller
-                        // requires this shared secret in the Authorization header — pair it
-                        // with a proxy/edge rule, see docs/bundle.md.
-                        ->scalarNode('secretToken')->defaultNull()->end()
+                        ->scalarNode('issuerId')
+                            ->defaultNull()
+                            ->info('Your Google Wallet issuer id: the recipient id of signed callbacks. Required to accept callbacks (they are rejected while null).')
+                        ->end()
+                        ->scalarNode('callbackKeysUrl')
+                            ->defaultValue('https://pay.google.com/gp/m/issuer/keys')
+                            ->info('Where Google publishes the root keys that sign Wallet callbacks.')
+                        ->end()
+                        // Google signs callbacks (ECv2SigningOnly), which the bundle verifies.
+                        // This optional secret is an additional guard: when set, the callback
+                        // URL must carry it as ?token=… (put it in callbackOptions.url).
+                        ->scalarNode('secretToken')
+                            ->defaultNull()
+                            ->info('Optional shared secret expected in the callback URL query string (?token=...).')
+                        ->end()
                         ->integerNode('apiBatchSize')->min(1)->defaultValue(50)->end()
                         ->integerNode('apiBatchInterval')->min(0)->defaultValue(60)->end()
                     ->end()
