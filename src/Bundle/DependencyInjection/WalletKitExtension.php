@@ -57,6 +57,8 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.google.secret_token', $googleConfig['secretToken']);
             $container->setParameter('wallet_kit.google.issuer_id', null === $googleConfig['issuerId'] ? null : (string) $googleConfig['issuerId']);
             $container->setParameter('wallet_kit.google.callback_keys_url', $googleConfig['callbackKeysUrl']);
+            $container->setParameter('wallet_kit.google.save_link_origins', array_values($googleConfig['saveLinkOrigins']));
+            $container->setParameter('wallet_kit.google.save_link_ttl', $googleConfig['saveLinkTtl']);
 
             $loader->load('google.php');
 

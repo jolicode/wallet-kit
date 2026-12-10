@@ -11,6 +11,7 @@ use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -88,7 +89,85 @@ final class IssuanceHelperTest extends TestCase
         $cdata = 'eyJhbGciOiJSUzI1NiJ9.eyJjYXJkIjp7fX0.wK_K-signature';
         $url = $helper->samsungAddToWalletUrl('card-123', $cdata);
 
-        // Data Transmit Link: /wallet/card/{cardId}?cdata={signed card payload}
-        self::assertSame('https://a.wallet.samsung.com/wallet/card/card-123?cdata=' . $cdata, $url);
+        // Data Transmit Link: /atw/v3/{cardId}#Clip?cdata={signed card payload}
+        self::assertSame('https://a.swallet.link/atw/v3/card-123#Clip?cdata=' . $cdata, $url);
+    }
+
+    public function testSamsungAddToWalletUrlEncodesTheToken(): void
+    {
+        $url = (new IssuanceHelper())->samsungAddToWalletUrl('card-123', 'a+b/c=');
+
+        self::assertSame('https://a.swallet.link/atw/v3/card-123#Clip?cdata=a%2Bb%2Fc%3D', $url);
+    }
+
+    public function testSamsungDataFetchUrl(): void
+    {
+        $url = (new IssuanceHelper())->samsungDataFetchUrl('card-123', 'ref-abc', 'YMtt');
+
+        self::assertSame('https://a.swallet.link/atw/v3/YMtt/card-123#Clip?pdata=ref-abc', $url);
+    }
+
+    public function testSamsungDataFetchUrlEncodesTheRefId(): void
+    {
+        $url = (new IssuanceHelper())->samsungDataFetchUrl('card-123', 'ref id/&#?=', 'AB12');
+
+        self::assertSame('https://a.swallet.link/atw/v3/AB12/card-123#Clip?pdata=ref%20id%2F%26%23%3F%3D', $url);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function invalidSamsungDataFetchArguments(): iterable
+    {
+        yield 'certificate ID too short' => ['card-123', 'ref', 'abc'];
+        yield 'certificate ID too long' => ['card-123', 'ref', 'abcde'];
+        yield 'certificate ID not alphanumeric' => ['card-123', 'ref', 'ab-1'];
+        yield 'empty refId' => ['card-123', '', 'YMtt'];
+        yield 'refId over 128 chars' => ['card-123', str_repeat('r', 129), 'YMtt'];
+        yield 'empty card ID' => ['', 'ref', 'YMtt'];
+        yield 'card ID over 32 chars' => [str_repeat('c', 33), 'ref', 'YMtt'];
+    }
+
+    #[DataProvider('invalidSamsungDataFetchArguments')]
+    public function testSamsungDataFetchUrlRejectsInvalidArguments(string $cardId, string $refId, string $certificateId): void
+    {
+        $this->expectException(\ValueError::class);
+
+        (new IssuanceHelper())->samsungDataFetchUrl($cardId, $refId, $certificateId);
+    }
+
+    public function testSamsungDataFetchUrlAcceptsLimitLengths(): void
+    {
+        $cardId = str_repeat('c', 32);
+        $refId = str_repeat('r', 128);
+
+        $url = (new IssuanceHelper())->samsungDataFetchUrl($cardId, $refId, 'YMtt');
+
+        self::assertSame('https://a.swallet.link/atw/v3/YMtt/' . $cardId . '#Clip?pdata=' . $refId, $url);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function invalidSamsungTransmitArguments(): iterable
+    {
+        yield 'empty card ID' => ['', 'token'];
+        yield 'card ID over 32 chars' => [str_repeat('c', 33), 'token'];
+        yield 'empty token' => ['card-123', ''];
+    }
+
+    #[DataProvider('invalidSamsungTransmitArguments')]
+    public function testSamsungAddToWalletUrlRejectsInvalidArguments(string $cardId, string $cdataToken): void
+    {
+        $this->expectException(\ValueError::class);
+
+        (new IssuanceHelper())->samsungAddToWalletUrl($cardId, $cdataToken);
+    }
+
+    public function testAppleAddToWalletUrlRejectsNonHttps(): void
+    {
+        $this->expectException(\ValueError::class);
+
+        (new IssuanceHelper())->appleAddToWalletUrl('http://example.com/pass/download/123');
     }
 }

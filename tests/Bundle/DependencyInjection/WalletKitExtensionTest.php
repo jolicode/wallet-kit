@@ -230,6 +230,26 @@ final class WalletKitExtensionTest extends TestCase
         ]);
 
         self::assertNull($container->getParameter('wallet_kit.google.secret_token'));
+        self::assertSame([], $container->getParameter('wallet_kit.google.save_link_origins'));
+        self::assertNull($container->getParameter('wallet_kit.google.save_link_ttl'));
+    }
+
+    public function testGoogleSaveLinkOptionsAreWiredIntoTheGenerator(): void
+    {
+        $container = $this->createProcessedContainer([
+            'google' => [
+                'serviceAccountJsonPath' => '/sa.json',
+                'saveLinkOrigins' => ['https://example.com', 'http://localhost:8080'],
+                'saveLinkTtl' => 600,
+            ],
+        ]);
+
+        self::assertSame(['https://example.com', 'http://localhost:8080'], $container->getParameter('wallet_kit.google.save_link_origins'));
+        self::assertSame(600, $container->getParameter('wallet_kit.google.save_link_ttl'));
+
+        $definition = $container->getDefinition('wallet_kit.google.save_link_generator');
+        self::assertSame('%wallet_kit.google.save_link_origins%', (string) $definition->getArgument(2));
+        self::assertSame('%wallet_kit.google.save_link_ttl%', (string) $definition->getArgument(3));
     }
 
     public function testIssuanceHelperIsAlwaysRegisteredWithOptionalGoogleGenerator(): void

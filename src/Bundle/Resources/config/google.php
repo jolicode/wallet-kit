@@ -58,6 +58,8 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service('serializer'),
             service('wallet_kit.credentials.google'),
+            param('wallet_kit.google.save_link_origins'),
+            param('wallet_kit.google.save_link_ttl'),
         ])
     ;
     $services->alias(GoogleSaveLinkGenerator::class, 'wallet_kit.google.save_link_generator');

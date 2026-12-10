@@ -11,6 +11,7 @@
 - [Service availability](#service-availability)
 - [Card state management](#card-state-management)
 - [Card types](#card-types)
+- [Add to Samsung Wallet links](#add-to-samsung-wallet-links)
 - [Credentials reference](#credentials-reference)
 - [Full example](#full-example)
 - [Without the bundle](#without-the-bundle)
@@ -249,6 +250,38 @@ $card = new Card(CardTypeEnum::DIGITAL_KEY, CardSubTypeEnum::HOTELS, [
     ),
 ]);
 ```
+
+---
+
+## Add to Samsung Wallet links
+
+[`IssuanceHelper`](../src/Api/IssuanceHelper.php) builds the two link types of Samsung's [Add Card Links](https://developer.samsung.com/wallet/AddCardsToSamsungWallet/AddCardLinks.html). In both, `cardId` is the card template ID from the Samsung Wallet Partners portal (at most 32 characters).
+
+| Link | Method | Output | Use it when |
+|------|--------|--------|-------------|
+| Data Transmit | `samsungAddToWalletUrl($cardId, $cdataToken)` | `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` | The card data travels in the link. The token expires about 30 seconds after it is issued: build the link when the user clicks. |
+| Data Fetch | `samsungDataFetchUrl($cardId, $refId, $certificateId)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?pdata={refId}` | Samsung Wallet fetches the card from your "Get Card Data" endpoint (`{partner server}/cards/{cardId}/{refId}`). The link does not expire: suits emails and QR codes. |
+
+```php
+use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
+
+$helper = new IssuanceHelper();
+
+// Data Transmit Link — generate on click (e.g. in a controller that redirects).
+$cdata = (new SamsungCardTokenizer($credentials))->tokenize('CARD', ['card' => $normalizedCard]);
+$url = $helper->samsungAddToWalletUrl($cardId, $cdata);
+
+// Data Fetch Link — $refId must be unguessable (max 128 chars): anyone with the link can add the card.
+$url = $helper->samsungDataFetchUrl($cardId, $refId, $credentials->certificateId);
+```
+
+Notes:
+
+- Samsung caps `cdata` at 2048 characters; keep the card payload small for Data Transmit Links.
+- `SamsungCardTokenizer` produces a signed (JWS) token, not the JWE-in-JWS form of Samsung's full security spec. See its docblock.
+- Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `\ValueError`.
+- With the Symfony bundle, the Get Card Data endpoint behind Data Fetch Links is answered by your `SamsungCardDataProviderInterface` implementation (see [Google and Samsung callbacks](bundle.md#google-and-samsung-callbacks)).
 
 ---
 

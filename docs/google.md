@@ -201,26 +201,51 @@ Rate-limited responses (HTTP 429) throw `RateLimitException` with the `Retry-Aft
 
 ## Save links
 
-[`GoogleSaveLinkGenerator`](../src/Api/Google/GoogleSaveLinkGenerator.php) produces an "Add to Google Wallet" URL entirely offline -- no HTTP call is made. The pass object is embedded in a signed JWT appended to `https://pay.google.com/gp/v/save/`.
+[`GoogleSaveLinkGenerator`](../src/Api/Google/GoogleSaveLinkGenerator.php) produces an "Add to Google Wallet" URL entirely offline -- no HTTP call is made. The passes are embedded in a signed [savetowallet JWT](https://developers.google.com/wallet/reference/rest/v1/Jwt) appended to `https://pay.google.com/gp/v/save/`. The JWT is signed with the service-account private key using RS256.
 
 ```php
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 
-$generator = new GoogleSaveLinkGenerator($normalizer, $credentials);
-
-$url = $generator->generateSaveLink($pair);
-// https://pay.google.com/gp/v/save/{jwt}
+$generator = new GoogleSaveLinkGenerator(
+    $normalizer,
+    $credentials,
+    origins: ['https://www.example.com'], // optional, see below
+    linkTtlSeconds: null,                 // optional, see below
+);
 ```
-
-This is useful for distributing passes via email, QR codes, or web buttons without first creating the class/object through the REST API. The JWT is signed with the service-account private key using RS256 and expires after one hour.
 
 Requires the `openssl` PHP extension.
 
-### Raw JWTs and multi-object links
+### Payload modes
 
-`generateJwt($pair)` returns the signed JWT on its own (the save link is `https://pay.google.com/gp/v/save/` + this JWT), e.g. to send it through `GoogleWalletClient::insertJwt()`.
+| Method | Payload | Use it when |
+|--------|---------|-------------|
+| `generateSaveLink($pair)` | full class + full object | Nothing exists on Google's side yet. Longest link. |
+| `generateObjectOnlySaveLink(...$pairs)` | full objects only | The class already exists on Google's side. |
+| `generateSaveLinkForObjectIds($vertical, ...$objectIds)` | `{"id": …}` only ("skinny" JWT) | The objects were inserted through the REST API first (`createOrUpdatePass()`). Shortest link, and you can still update or disable the objects. |
 
-`signJwt($payload, $origins)` signs any "savetowallet" payload — several objects in one link, or objects referencing classes already inserted through the REST API. `$origins` lists the domains allowed to render the JavaScript save button:
+To put several passes in one link — possibly across verticals, and mixing the forms above — build a [`GoogleSaveLinkPayload`](../src/Api/Google/GoogleSaveLinkPayload.php):
+
+```php
+use Jolicode\WalletKit\Api\Google\GoogleSaveLinkPayload;
+use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
+
+$payload = (new GoogleSaveLinkPayload())
+    ->addPair($ticketPair)                                    // class + object
+    ->addPair($secondTicketPair)                              // a class shared by several objects is sent once
+    ->addPair($loyaltyPair, includeClass: false)              // object only
+    ->addObjectReference(GoogleVerticalEnum::OFFER, 'issuer.offer-42'); // ID only
+
+$url = $generator->generate($payload);
+```
+
+An empty payload throws `\InvalidArgumentException`.
+
+### Raw JWTs
+
+`generateJwt($pair)` returns the signed JWT on its own (the save link is `https://pay.google.com/gp/v/save/` + this JWT), e.g. to send it through `GoogleWalletClient::insertJwt()`. A JWT sent that way travels in a request body, so the URL length limit does not apply.
+
+`signJwt($payload, $origins)` signs an already-normalized "savetowallet" payload. Keys follow the Google naming: `{vertical}Classes` / `{vertical}Objects` (`genericObjects`, `loyaltyClasses`…). `$origins` replaces the origins given to the constructor for this JWT; leave it empty to use them:
 
 ```php
 $jwt = $generator->signJwt([
@@ -229,11 +254,26 @@ $jwt = $generator->signJwt([
         $normalizer->normalize($secondTicket),
     ],
 ], origins: ['https://tickets.example.com']);
-
-$url = 'https://pay.google.com/gp/v/save/' . $jwt;
 ```
 
-Payload keys follow the Google naming: `{vertical}Classes` / `{vertical}Objects` (`genericObjects`, `loyaltyClasses`, `flightObjects`…).
+Prefer `generate()` with a `GoogleSaveLinkPayload` for save links: it normalizes the models, sends shared classes once and checks the URL length.
+
+### Length limit
+
+Google documents that save links longer than about 1800 characters may fail. When the full URL is longer than `GoogleSaveLinkGenerator::MAX_URL_LENGTH` (1800), the generator throws [`SaveLinkTooLongException`](../src/Exception/Api/SaveLinkTooLongException.php) (with `$length` and `$limit`). To recover, insert the class and object through the REST API and link to the object IDs only:
+
+```php
+$client->createOrUpdatePass($pair);
+$url = $generator->generateSaveLinkForObjectIds($pair->vertical, $pair->passObject->id);
+```
+
+### `origins`
+
+The `origins` claim lists the domains allowed to show the "Add to Google Wallet" button for this JWT (used by the JavaScript web button). Each entry must look like `scheme://host[:port]`, otherwise the constructor (or `signJwt()`) throws `\InvalidArgumentException`. The claim is always sent; it is an empty list by default.
+
+### Link lifetime (`exp`)
+
+By default the JWT has **no `exp` claim**, as in Google's spec and samples: links keep working in emails and QR codes. Pass `linkTtlSeconds` to add `exp = iat + ttl`. Without `exp`, a leaked link with a full payload stays usable; prefer ID-only links when you need to revoke passes (disable the object through the API).
 
 ---
 
@@ -397,7 +437,7 @@ When not using the Symfony bundle, wire the services manually as shown above. Th
 | `GoogleCredentials` | Path to service-account JSON file |
 | `GoogleOAuth2Authenticator` | `HttpClientInterface`, `GoogleCredentials` |
 | `GoogleWalletClient` | `HttpClientInterface`, `NormalizerInterface`, `GoogleOAuth2Authenticator` |
-| `GoogleSaveLinkGenerator` | `NormalizerInterface`, `GoogleCredentials` |
+| `GoogleSaveLinkGenerator` | `NormalizerInterface`, `GoogleCredentials`, optional `origins` and `linkTtlSeconds` |
 
 With the Symfony bundle, add the `google` key to your configuration:
 
@@ -406,6 +446,8 @@ With the Symfony bundle, add the `google` key to your configuration:
 wallet_kit:
     google:
         serviceAccountJsonPath: '%kernel.project_dir%/config/google-service-account.json'
+        saveLinkOrigins: ['https://www.example.com'] # optional, "origins" claim
+        saveLinkTtl: ~                               # optional, seconds; adds an "exp" claim
 ```
 
 The bundle registers all four services and their class aliases automatically. Inject them by type-hinting `GoogleWalletClient`, `GoogleSaveLinkGenerator`, `GoogleOAuth2Authenticator`, or `GoogleCredentials`.

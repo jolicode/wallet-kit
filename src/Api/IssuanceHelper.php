@@ -10,6 +10,16 @@ use Jolicode\WalletKit\Exception\Api\MissingServiceException;
 
 final class IssuanceHelper
 {
+    /**
+     * Base of Samsung's "Add to Samsung Wallet" links (Add Card Links, v3).
+     *
+     * @see https://developer.samsung.com/wallet/AddCardsToSamsungWallet/AddCardLinks.html
+     */
+    private const SAMSUNG_ATW_BASE = 'https://a.swallet.link/atw/v3';
+
+    private const SAMSUNG_CARD_ID_MAX_LENGTH = 32;
+    private const SAMSUNG_REF_ID_MAX_LENGTH = 128;
+
     public function __construct(
         private readonly ?GoogleSaveLinkGenerator $googleSaveLinkGen = null,
     ) {
@@ -28,7 +38,9 @@ final class IssuanceHelper
     }
 
     /**
-     * Google: generates a save link with the JWT-encoded pass.
+     * Google: generates a save link with the JWT-encoded pass (class + object).
+     *
+     * For object-only, ID-only or multi-pass links, use GoogleSaveLinkGenerator directly.
      *
      * @return string https://pay.google.com/gp/v/save/{jwt}
      */
@@ -42,15 +54,68 @@ final class IssuanceHelper
     }
 
     /**
-     * Samsung: "Data Transmit Link" — opens the Add to Samsung Wallet page with the
-     * card payload in the "cdata" query token.
+     * Samsung "Data Transmit Link": the card data travels inside the link, in the
+     * "cdata" token.
      *
-     * @param string $cardId     card identifier from the Samsung Partner site
+     * The token expires shortly after it is issued (about 30 seconds), so generate
+     * it — and this URL — when the user clicks the button, not when rendering a page,
+     * an email or a QR code. For links that must stay valid, use samsungDataFetchUrl().
+     *
+     * @param string $cardId     card template ID from the Samsung Wallet Partners portal (max 32 chars)
      * @param string $cdataToken signed card payload, produced by SamsungCardTokenizer
-     *                           (base64url — already query-safe)
+     *
+     * @return string https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}
      */
     public function samsungAddToWalletUrl(string $cardId, string $cdataToken): string
     {
-        return \sprintf('https://a.wallet.samsung.com/wallet/card/%s?cdata=%s', rawurlencode($cardId), $cdataToken);
+        self::assertSamsungCardId($cardId);
+
+        if ('' === $cdataToken) {
+            throw new \ValueError('The Samsung "cdata" token must not be empty.');
+        }
+
+        return \sprintf('%s/%s#Clip?cdata=%s', self::SAMSUNG_ATW_BASE, rawurlencode($cardId), rawurlencode($cdataToken));
+    }
+
+    /**
+     * Samsung "Data Fetch Link": the link only carries a reference; Samsung Wallet
+     * then calls your "Get Card Data" endpoint ({partner server}/cards/{cardId}/{refId})
+     * to fetch the card. The link does not expire, so it suits emails and QR codes.
+     *
+     * The refId must not be guessable (e.g. a random token): anyone holding the link
+     * can add the card.
+     *
+     * @param string $cardId        card template ID from the Samsung Wallet Partners portal (max 32 chars)
+     * @param string $refId         your reference for this card instance (max 128 chars, unguessable)
+     * @param string $certificateId partner certificate ID (4 alphanumeric chars), see SamsungCredentials::$certificateId
+     *
+     * @return string https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?pdata={refId}
+     */
+    public function samsungDataFetchUrl(string $cardId, string $refId, string $certificateId): string
+    {
+        self::assertSamsungCardId($cardId);
+
+        if ('' === $refId || \strlen($refId) > self::SAMSUNG_REF_ID_MAX_LENGTH) {
+            throw new \ValueError(\sprintf('The Samsung refId must be between 1 and %d characters.', self::SAMSUNG_REF_ID_MAX_LENGTH));
+        }
+
+        if (1 !== preg_match('/^[A-Za-z0-9]{4}$/', $certificateId)) {
+            throw new \ValueError('The Samsung certificate ID must be exactly 4 alphanumeric characters.');
+        }
+
+        return \sprintf(
+            '%s/%s/%s#Clip?pdata=%s',
+            self::SAMSUNG_ATW_BASE,
+            rawurlencode($certificateId),
+            rawurlencode($cardId),
+            rawurlencode($refId),
+        );
+    }
+
+    private static function assertSamsungCardId(string $cardId): void
+    {
+        if ('' === $cardId || \strlen($cardId) > self::SAMSUNG_CARD_ID_MAX_LENGTH) {
+            throw new \ValueError(\sprintf('The Samsung card ID must be between 1 and %d characters.', self::SAMSUNG_CARD_ID_MAX_LENGTH));
+        }
     }
 }

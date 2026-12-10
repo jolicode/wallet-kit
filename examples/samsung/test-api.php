@@ -20,7 +20,7 @@ require __DIR__ . '/vendor/autoload.php';
 
 $partnerId = $_ENV['SAMSUNG_PARTNER_ID'] ?? throw new RuntimeException('Missing SAMSUNG_PARTNER_ID in .env');
 $privateKeyPath = $_ENV['SAMSUNG_PRIVATE_KEY_PATH'] ?? throw new RuntimeException('Missing SAMSUNG_PRIVATE_KEY_PATH in .env');
-$serviceId = $_ENV['SAMSUNG_SERVICE_ID'] ?? null;
+$certificateId = $_ENV['SAMSUNG_CERTIFICATE_ID'] ?? throw new RuntimeException('Missing SAMSUNG_CERTIFICATE_ID in .env');
 $regionName = $_ENV['SAMSUNG_REGION'] ?? 'EU';
 
 if (!is_file($privateKeyPath)) {
@@ -57,7 +57,7 @@ $built = WalletPass::offer(
 $credentials = new SamsungCredentials(
     partnerId: $partnerId,
     privateKeyPath: $privateKeyPath,
-    serviceId: '' === $serviceId ? null : $serviceId,
+    certificateId: $certificateId,
     region: $region,
 );
 $serializer = WalletSerializerFactory::create();
@@ -87,8 +87,12 @@ echo "   SAMSUNG_CARD_ID={$cardId}\n";
 echo "   (copy this into your .env.local to use test-push.php)\n\n";
 
 // === Add-to-Wallet URL ===
+// "Data Fetch Link": carries only the refId; Samsung Wallet then calls your
+// "Get Card Data" endpoint to fetch the card. Unlike the "Data Transmit Link"
+// (samsungAddToWalletUrl() with a SamsungCardTokenizer "cdata" token), it does
+// not expire after ~30 seconds, so it survives a QR code or an email.
 $helper = new IssuanceHelper();
-$url = $helper->samsungAddToWalletUrl($cardId, $partnerId);
+$url = $helper->samsungDataFetchUrl($cardId, $refId, $certificateId);
 
 echo "=== Add-to-Wallet URL ===\n";
 echo $url . "\n";
