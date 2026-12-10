@@ -22,6 +22,10 @@ class SamsungImageNormalizer implements NormalizerInterface
     {
         $data = [];
 
+        if (null !== $object->url) {
+            $data['url'] = $object->url;
+        }
+
         if (null !== $object->darkUrl) {
             $data['darkUrl'] = $object->darkUrl;
         }

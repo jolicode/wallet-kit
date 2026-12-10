@@ -1,0 +1,3593 @@
+{
+ "_source": "https://walletobjects.googleapis.com/$discovery/rest?version=v1 (trimmed: schemas reachable from the 14 vertical class/object resources; descriptions dropped; \"required\" derived from \"Required.\" in descriptions)",
+ "revision": "20261209",
+ "schemas": {
+  "ActivationOptions": {
+   "activationUrl": {
+    "type": "string"
+   },
+   "allowReactivation": {
+    "type": "boolean"
+   }
+  },
+  "ActivationStatus": {
+   "state": {
+    "enum": [
+     "UNKNOWN_STATE",
+     "NOT_ACTIVATED",
+     "not_activated",
+     "ACTIVATED",
+     "activated"
+    ],
+    "type": "string"
+   }
+  },
+  "AirportInfo": {
+   "airportIataCode": {
+    "type": "string"
+   },
+   "airportNameOverride": {
+    "$ref": "LocalizedString"
+   },
+   "gate": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "terminal": {
+    "type": "string"
+   }
+  },
+  "AppLinkData": {
+   "androidAppLinkInfo": {
+    "$ref": "AppLinkDataAppLinkInfo"
+   },
+   "displayText": {
+    "$ref": "LocalizedString"
+   },
+   "iosAppLinkInfo": {
+    "$ref": "AppLinkDataAppLinkInfo",
+    "deprecated": true
+   },
+   "webAppLinkInfo": {
+    "$ref": "AppLinkDataAppLinkInfo"
+   }
+  },
+  "AppLinkDataAppLinkInfo": {
+   "appLogoImage": {
+    "$ref": "Image",
+    "deprecated": true
+   },
+   "appTarget": {
+    "$ref": "AppLinkDataAppLinkInfoAppTarget"
+   },
+   "description": {
+    "$ref": "LocalizedString",
+    "deprecated": true
+   },
+   "title": {
+    "$ref": "LocalizedString",
+    "deprecated": true
+   }
+  },
+  "AppLinkDataAppLinkInfoAppTarget": {
+   "packageName": {
+    "type": "string"
+   },
+   "targetUri": {
+    "$ref": "Uri"
+   }
+  },
+  "Barcode": {
+   "alternateText": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "renderEncoding": {
+    "enum": [
+     "RENDER_ENCODING_UNSPECIFIED",
+     "UTF_8"
+    ],
+    "type": "string"
+   },
+   "showCodeText": {
+    "$ref": "LocalizedString"
+   },
+   "type": {
+    "enum": [
+     "BARCODE_TYPE_UNSPECIFIED",
+     "AZTEC",
+     "aztec",
+     "CODE_39",
+     "code39",
+     "CODE_128",
+     "code128",
+     "CODABAR",
+     "codabar",
+     "DATA_MATRIX",
+     "dataMatrix",
+     "EAN_8",
+     "ean8",
+     "EAN_13",
+     "ean13",
+     "EAN13",
+     "ITF_14",
+     "itf14",
+     "PDF_417",
+     "pdf417",
+     "PDF417",
+     "QR_CODE",
+     "qrCode",
+     "qrcode",
+     "UPC_A",
+     "upcA",
+     "TEXT_ONLY",
+     "textOnly"
+    ],
+    "type": "string"
+   },
+   "value": {
+    "type": "string"
+   }
+  },
+  "BarcodeSectionDetail": {
+   "fieldSelector": {
+    "$ref": "FieldSelector"
+   }
+  },
+  "BoardingAndSeatingInfo": {
+   "boardingDoor": {
+    "enum": [
+     "BOARDING_DOOR_UNSPECIFIED",
+     "FRONT",
+     "front",
+     "BACK",
+     "back"
+    ],
+    "type": "string"
+   },
+   "boardingGroup": {
+    "type": "string"
+   },
+   "boardingPosition": {
+    "type": "string"
+   },
+   "boardingPrivilegeImage": {
+    "$ref": "Image"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "seatAssignment": {
+    "$ref": "LocalizedString"
+   },
+   "seatClass": {
+    "type": "string"
+   },
+   "seatNumber": {
+    "type": "string"
+   },
+   "sequenceNumber": {
+    "type": "string"
+   }
+  },
+  "BoardingAndSeatingPolicy": {
+   "boardingPolicy": {
+    "enum": [
+     "BOARDING_POLICY_UNSPECIFIED",
+     "ZONE_BASED",
+     "zoneBased",
+     "GROUP_BASED",
+     "groupBased",
+     "BOARDING_POLICY_OTHER",
+     "boardingPolicyOther"
+    ],
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "seatClassPolicy": {
+    "enum": [
+     "SEAT_CLASS_POLICY_UNSPECIFIED",
+     "CABIN_BASED",
+     "cabinBased",
+     "CLASS_BASED",
+     "classBased",
+     "TIER_BASED",
+     "tierBased",
+     "SEAT_CLASS_POLICY_OTHER",
+     "seatClassPolicyOther"
+    ],
+    "type": "string"
+   }
+  },
+  "CallbackOptions": {
+   "updateRequestUrl": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "url": {
+    "type": "string"
+   }
+  },
+  "CardBarcodeSectionDetails": {
+   "firstBottomDetail": {
+    "$ref": "BarcodeSectionDetail"
+   },
+   "firstTopDetail": {
+    "$ref": "BarcodeSectionDetail"
+   },
+   "secondTopDetail": {
+    "$ref": "BarcodeSectionDetail"
+   }
+  },
+  "CardRowOneItem": {
+   "item": {
+    "$ref": "TemplateItem"
+   }
+  },
+  "CardRowTemplateInfo": {
+   "oneItem": {
+    "$ref": "CardRowOneItem"
+   },
+   "threeItems": {
+    "$ref": "CardRowThreeItems"
+   },
+   "twoItems": {
+    "$ref": "CardRowTwoItems"
+   }
+  },
+  "CardRowThreeItems": {
+   "endItem": {
+    "$ref": "TemplateItem"
+   },
+   "middleItem": {
+    "$ref": "TemplateItem"
+   },
+   "startItem": {
+    "$ref": "TemplateItem"
+   }
+  },
+  "CardRowTwoItems": {
+   "endItem": {
+    "$ref": "TemplateItem"
+   },
+   "startItem": {
+    "$ref": "TemplateItem"
+   }
+  },
+  "CardTemplateOverride": {
+   "cardRowTemplateInfos": {
+    "items": {
+     "$ref": "CardRowTemplateInfo"
+    },
+    "type": "array"
+   }
+  },
+  "ClassTemplateInfo": {
+   "cardBarcodeSectionDetails": {
+    "$ref": "CardBarcodeSectionDetails"
+   },
+   "cardTemplateOverride": {
+    "$ref": "CardTemplateOverride"
+   },
+   "detailsTemplateOverride": {
+    "$ref": "DetailsTemplateOverride"
+   },
+   "listTemplateOverride": {
+    "$ref": "ListTemplateOverride"
+   }
+  },
+  "DateTime": {
+   "date": {
+    "type": "string"
+   }
+  },
+  "DetailsItemInfo": {
+   "item": {
+    "$ref": "TemplateItem"
+   }
+  },
+  "DetailsTemplateOverride": {
+   "detailsItemInfos": {
+    "items": {
+     "$ref": "DetailsItemInfo"
+    },
+    "type": "array"
+   }
+  },
+  "DeviceContext": {
+   "deviceToken": {
+    "type": "string"
+   }
+  },
+  "DiscoverableProgram": {
+   "merchantSigninInfo": {
+    "$ref": "DiscoverableProgramMerchantSigninInfo"
+   },
+   "merchantSignupInfo": {
+    "$ref": "DiscoverableProgramMerchantSignupInfo"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "TRUSTED_TESTERS",
+     "trustedTesters",
+     "LIVE",
+     "live",
+     "DISABLED",
+     "disabled"
+    ],
+    "type": "string"
+   }
+  },
+  "DiscoverableProgramMerchantSigninInfo": {
+   "signinWebsite": {
+    "$ref": "Uri"
+   }
+  },
+  "DiscoverableProgramMerchantSignupInfo": {
+   "signupSharedDatas": {
+    "items": {
+     "enum": [
+      "SHARED_DATA_TYPE_UNSPECIFIED",
+      "FIRST_NAME",
+      "LAST_NAME",
+      "STREET_ADDRESS",
+      "ADDRESS_LINE_1",
+      "ADDRESS_LINE_2",
+      "ADDRESS_LINE_3",
+      "CITY",
+      "STATE",
+      "ZIPCODE",
+      "COUNTRY",
+      "EMAIL",
+      "PHONE"
+     ],
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "signupWebsite": {
+    "$ref": "Uri"
+   }
+  },
+  "EventDateTime": {
+   "customDoorsOpenLabel": {
+    "$ref": "LocalizedString"
+   },
+   "doorsOpen": {
+    "type": "string"
+   },
+   "doorsOpenLabel": {
+    "enum": [
+     "DOORS_OPEN_LABEL_UNSPECIFIED",
+     "DOORS_OPEN",
+     "doorsOpen",
+     "GATES_OPEN",
+     "gatesOpen"
+    ],
+    "type": "string"
+   },
+   "end": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "start": {
+    "type": "string"
+   }
+  },
+  "EventReservationInfo": {
+   "confirmationCode": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   }
+  },
+  "EventSeat": {
+   "gate": {
+    "$ref": "LocalizedString"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "row": {
+    "$ref": "LocalizedString"
+   },
+   "seat": {
+    "$ref": "LocalizedString"
+   },
+   "section": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "EventTicketClass": {
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "confirmationCodeLabel": {
+    "enum": [
+     "CONFIRMATION_CODE_LABEL_UNSPECIFIED",
+     "CONFIRMATION_CODE",
+     "confirmationCode",
+     "CONFIRMATION_NUMBER",
+     "confirmationNumber",
+     "ORDER_NUMBER",
+     "orderNumber",
+     "RESERVATION_NUMBER",
+     "reservationNumber"
+    ],
+    "type": "string"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "customConfirmationCodeLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customGateLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customRowLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customSeatLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customSectionLabel": {
+    "$ref": "LocalizedString"
+   },
+   "dateTime": {
+    "$ref": "EventDateTime"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "eventId": {
+    "type": "string"
+   },
+   "eventName": {
+    "$ref": "LocalizedString",
+    "required": true
+   },
+   "finePrint": {
+    "$ref": "LocalizedString"
+   },
+   "gateLabel": {
+    "enum": [
+     "GATE_LABEL_UNSPECIFIED",
+     "GATE",
+     "gate",
+     "DOOR",
+     "door",
+     "ENTRANCE",
+     "entrance"
+    ],
+    "type": "string"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "logo": {
+    "$ref": "Image"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "rowLabel": {
+    "enum": [
+     "ROW_LABEL_UNSPECIFIED",
+     "ROW",
+     "row"
+    ],
+    "type": "string"
+   },
+   "seatLabel": {
+    "enum": [
+     "SEAT_LABEL_UNSPECIFIED",
+     "SEAT",
+     "seat"
+    ],
+    "type": "string"
+   },
+   "sectionLabel": {
+    "enum": [
+     "SECTION_LABEL_UNSPECIFIED",
+     "SECTION",
+     "section",
+     "THEATER",
+     "theater"
+    ],
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "venue": {
+    "$ref": "EventVenue"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "wideLogo": {
+    "$ref": "Image"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "EventTicketObject": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "EventTicketClass"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "faceValue": {
+    "$ref": "Money"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linkedOfferIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "reservationInfo": {
+    "$ref": "EventReservationInfo"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "seatInfo": {
+    "$ref": "EventSeat"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "ticketHolderName": {
+    "type": "string"
+   },
+   "ticketNumber": {
+    "type": "string"
+   },
+   "ticketType": {
+    "$ref": "LocalizedString"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "EventVenue": {
+   "address": {
+    "$ref": "LocalizedString"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "name": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "ExpiryNotification": {
+   "enableNotification": {
+    "type": "boolean"
+   }
+  },
+  "FieldReference": {
+   "dateFormat": {
+    "enum": [
+     "DATE_FORMAT_UNSPECIFIED",
+     "DATE_TIME",
+     "dateTime",
+     "DATE_ONLY",
+     "dateOnly",
+     "TIME_ONLY",
+     "timeOnly",
+     "DATE_TIME_YEAR",
+     "dateTimeYear",
+     "DATE_YEAR",
+     "dateYear",
+     "YEAR_MONTH",
+     "YEAR_MONTH_DAY"
+    ],
+    "type": "string"
+   },
+   "fieldPath": {
+    "type": "string"
+   }
+  },
+  "FieldSelector": {
+   "fields": {
+    "items": {
+     "$ref": "FieldReference"
+    },
+    "type": "array"
+   }
+  },
+  "FirstRowOption": {
+   "fieldOption": {
+    "$ref": "FieldSelector"
+   },
+   "transitOption": {
+    "enum": [
+     "TRANSIT_OPTION_UNSPECIFIED",
+     "ORIGIN_AND_DESTINATION_NAMES",
+     "originAndDestinationNames",
+     "ORIGIN_AND_DESTINATION_CODES",
+     "originAndDestinationCodes",
+     "ORIGIN_NAME",
+     "originName"
+    ],
+    "type": "string"
+   }
+  },
+  "FlightCarrier": {
+   "airlineAllianceLogo": {
+    "$ref": "Image"
+   },
+   "airlineLogo": {
+    "$ref": "Image"
+   },
+   "airlineName": {
+    "$ref": "LocalizedString"
+   },
+   "carrierIataCode": {
+    "type": "string"
+   },
+   "carrierIcaoCode": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "wideAirlineLogo": {
+    "$ref": "Image"
+   }
+  },
+  "FlightClass": {
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "boardingAndSeatingPolicy": {
+    "$ref": "BoardingAndSeatingPolicy"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "destination": {
+    "$ref": "AirportInfo",
+    "required": true
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "flightHeader": {
+    "$ref": "FlightHeader",
+    "required": true
+   },
+   "flightStatus": {
+    "enum": [
+     "FLIGHT_STATUS_UNSPECIFIED",
+     "SCHEDULED",
+     "scheduled",
+     "ACTIVE",
+     "active",
+     "LANDED",
+     "landed",
+     "CANCELLED",
+     "cancelled",
+     "REDIRECTED",
+     "redirected",
+     "DIVERTED",
+     "diverted"
+    ],
+    "type": "string"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "languageOverride": {
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localBoardingDateTime": {
+    "type": "string"
+   },
+   "localEstimatedOrActualArrivalDateTime": {
+    "type": "string"
+   },
+   "localEstimatedOrActualDepartureDateTime": {
+    "type": "string"
+   },
+   "localGateClosingDateTime": {
+    "type": "string"
+   },
+   "localScheduledArrivalDateTime": {
+    "type": "string"
+   },
+   "localScheduledDepartureDateTime": {
+    "required": true,
+    "type": "string"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "origin": {
+    "$ref": "AirportInfo",
+    "required": true
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "FlightHeader": {
+   "carrier": {
+    "$ref": "FlightCarrier"
+   },
+   "flightNumber": {
+    "type": "string"
+   },
+   "flightNumberDisplayOverride": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "operatingCarrier": {
+    "$ref": "FlightCarrier"
+   },
+   "operatingFlightNumber": {
+    "type": "string"
+   }
+  },
+  "FlightObject": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "boardingAndSeatingInfo": {
+    "$ref": "BoardingAndSeatingInfo"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "FlightClass"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "passengerName": {
+    "required": true,
+    "type": "string"
+   },
+   "reservationInfo": {
+    "$ref": "ReservationInfo",
+    "required": true
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "securityProgramLogo": {
+    "$ref": "Image"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "FrequentFlyerInfo": {
+   "frequentFlyerNumber": {
+    "type": "string"
+   },
+   "frequentFlyerProgramName": {
+    "$ref": "LocalizedString"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   }
+  },
+  "GenericClass": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   }
+  },
+  "GenericObject": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "cardTitle": {
+    "$ref": "LocalizedString",
+    "required": true
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "genericType": {
+    "enum": [
+     "GENERIC_TYPE_UNSPECIFIED",
+     "GENERIC_SEASON_PASS",
+     "GENERIC_UTILITY_BILLS",
+     "GENERIC_PARKING_PASS",
+     "GENERIC_VOUCHER",
+     "GENERIC_GYM_MEMBERSHIP",
+     "GENERIC_LIBRARY_MEMBERSHIP",
+     "GENERIC_RESERVATIONS",
+     "GENERIC_AUTO_INSURANCE",
+     "GENERIC_HOME_INSURANCE",
+     "GENERIC_ENTRY_TICKET",
+     "GENERIC_RECEIPT",
+     "GENERIC_LOYALTY_CARD",
+     "GENERIC_BUSINESS_CARD",
+     "GENERIC_BARCODE_PASS",
+     "GENERIC_MEMBERSHIP_CARD",
+     "GENERIC_STUDENT_CARD",
+     "GENERIC_TRANSIT_PASS",
+     "GENERIC_VEHICLE_REGISTRATION",
+     "GENERIC_OTHER"
+    ],
+    "type": "string"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "header": {
+    "$ref": "LocalizedString",
+    "required": true
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "logo": {
+    "$ref": "Image"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifications": {
+    "$ref": "Notifications"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "type": "string"
+   },
+   "subheader": {
+    "$ref": "LocalizedString"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "wideLogo": {
+    "$ref": "Image"
+   }
+  },
+  "GiftCardClass": {
+   "allowBarcodeRedemption": {
+    "type": "boolean"
+   },
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "cardNumberLabel": {
+    "type": "string"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "eventNumberLabel": {
+    "type": "string"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localizedCardNumberLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedEventNumberLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "localizedMerchantName": {
+    "$ref": "LocalizedString"
+   },
+   "localizedPinLabel": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "merchantName": {
+    "type": "string"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "pinLabel": {
+    "type": "string"
+   },
+   "programLogo": {
+    "$ref": "Image"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "wideProgramLogo": {
+    "$ref": "Image"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "GiftCardObject": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "balance": {
+    "$ref": "Money"
+   },
+   "balanceUpdateTime": {
+    "$ref": "DateTime"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "cardNumber": {
+    "required": true,
+    "type": "string"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "GiftCardClass"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "eventNumber": {
+    "type": "string"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "pin": {
+    "type": "string"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "GroupingInfo": {
+   "groupingId": {
+    "type": "string"
+   },
+   "sortIndex": {
+    "format": "int32",
+    "type": "integer"
+   }
+  },
+  "Image": {
+   "contentDescription": {
+    "$ref": "LocalizedString"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "privateImageId": {
+    "type": "string"
+   },
+   "sourceUri": {
+    "$ref": "ImageUri"
+   }
+  },
+  "ImageModuleData": {
+   "id": {
+    "type": "string"
+   },
+   "mainImage": {
+    "$ref": "Image"
+   }
+  },
+  "ImageUri": {
+   "description": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "localizedDescription": {
+    "$ref": "LocalizedString",
+    "deprecated": true
+   },
+   "uri": {
+    "type": "string"
+   }
+  },
+  "InfoModuleData": {
+   "labelValueRows": {
+    "items": {
+     "$ref": "LabelValueRow"
+    },
+    "type": "array"
+   },
+   "showLastUpdateTime": {
+    "deprecated": true,
+    "type": "boolean"
+   }
+  },
+  "LabelValue": {
+   "label": {
+    "type": "string"
+   },
+   "localizedLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedValue": {
+    "$ref": "LocalizedString"
+   },
+   "value": {
+    "type": "string"
+   }
+  },
+  "LabelValueRow": {
+   "columns": {
+    "items": {
+     "$ref": "LabelValue"
+    },
+    "type": "array"
+   }
+  },
+  "LatLongPoint": {
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "latitude": {
+    "format": "double",
+    "type": "number"
+   },
+   "longitude": {
+    "format": "double",
+    "type": "number"
+   }
+  },
+  "LinksModuleData": {
+   "uris": {
+    "items": {
+     "$ref": "Uri"
+    },
+    "type": "array"
+   }
+  },
+  "ListTemplateOverride": {
+   "firstRowOption": {
+    "$ref": "FirstRowOption"
+   },
+   "secondRowOption": {
+    "$ref": "FieldSelector"
+   },
+   "thirdRowOption": {
+    "$ref": "FieldSelector",
+    "deprecated": true
+   }
+  },
+  "LocalizedString": {
+   "defaultValue": {
+    "$ref": "TranslatedString"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "translatedValues": {
+    "items": {
+     "$ref": "TranslatedString"
+    },
+    "type": "array"
+   }
+  },
+  "LoyaltyClass": {
+   "accountIdLabel": {
+    "type": "string"
+   },
+   "accountNameLabel": {
+    "type": "string"
+   },
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "discoverableProgram": {
+    "$ref": "DiscoverableProgram"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localizedAccountIdLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedAccountNameLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "localizedProgramName": {
+    "$ref": "LocalizedString"
+   },
+   "localizedRewardsTier": {
+    "$ref": "LocalizedString"
+   },
+   "localizedRewardsTierLabel": {
+    "$ref": "LocalizedString"
+   },
+   "localizedSecondaryRewardsTier": {
+    "$ref": "LocalizedString"
+   },
+   "localizedSecondaryRewardsTierLabel": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "programLogo": {
+    "$ref": "Image",
+    "required": true
+   },
+   "programName": {
+    "required": true,
+    "type": "string"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "rewardsTier": {
+    "type": "string"
+   },
+   "rewardsTierLabel": {
+    "type": "string"
+   },
+   "secondaryRewardsTier": {
+    "type": "string"
+   },
+   "secondaryRewardsTierLabel": {
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "wideProgramLogo": {
+    "$ref": "Image"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "LoyaltyObject": {
+   "accountId": {
+    "type": "string"
+   },
+   "accountName": {
+    "type": "string"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "LoyaltyClass"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linkedOfferIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "loyaltyPoints": {
+    "$ref": "LoyaltyPoints"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "secondaryLoyaltyPoints": {
+    "$ref": "LoyaltyPoints"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "LoyaltyPoints": {
+   "balance": {
+    "$ref": "LoyaltyPointsBalance"
+   },
+   "label": {
+    "type": "string"
+   },
+   "localizedLabel": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "LoyaltyPointsBalance": {
+   "double": {
+    "format": "double",
+    "type": "number"
+   },
+   "int": {
+    "format": "int32",
+    "type": "integer"
+   },
+   "money": {
+    "$ref": "Money"
+   },
+   "string": {
+    "type": "string"
+   }
+  },
+  "MerchantLocation": {
+   "latitude": {
+    "format": "double",
+    "type": "number"
+   },
+   "longitude": {
+    "format": "double",
+    "type": "number"
+   }
+  },
+  "Message": {
+   "body": {
+    "type": "string"
+   },
+   "displayInterval": {
+    "$ref": "TimeInterval"
+   },
+   "header": {
+    "type": "string"
+   },
+   "id": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "localizedBody": {
+    "$ref": "LocalizedString"
+   },
+   "localizedHeader": {
+    "$ref": "LocalizedString"
+   },
+   "messageType": {
+    "enum": [
+     "MESSAGE_TYPE_UNSPECIFIED",
+     "TEXT",
+     "text",
+     "EXPIRATION_NOTIFICATION",
+     "expirationNotification",
+     "TEXT_AND_NOTIFY"
+    ],
+    "type": "string"
+   }
+  },
+  "ModuleViewConstraints": {
+   "displayInterval": {
+    "$ref": "TimeInterval"
+   }
+  },
+  "Money": {
+   "currencyCode": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "micros": {
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "Notifications": {
+   "expiryNotification": {
+    "$ref": "ExpiryNotification"
+   },
+   "upcomingNotification": {
+    "$ref": "UpcomingNotification"
+   }
+  },
+  "OfferClass": {
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "details": {
+    "type": "string"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "finePrint": {
+    "type": "string"
+   },
+   "helpUri": {
+    "$ref": "Uri"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localizedDetails": {
+    "$ref": "LocalizedString"
+   },
+   "localizedFinePrint": {
+    "$ref": "LocalizedString"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "localizedProvider": {
+    "$ref": "LocalizedString"
+   },
+   "localizedShortTitle": {
+    "$ref": "LocalizedString"
+   },
+   "localizedTitle": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "provider": {
+    "required": true,
+    "type": "string"
+   },
+   "redemptionChannel": {
+    "enum": [
+     "REDEMPTION_CHANNEL_UNSPECIFIED",
+     "INSTORE",
+     "instore",
+     "ONLINE",
+     "online",
+     "BOTH",
+     "both",
+     "TEMPORARY_PRICE_REDUCTION",
+     "temporaryPriceReduction"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "shortTitle": {
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "title": {
+    "required": true,
+    "type": "string"
+   },
+   "titleImage": {
+    "$ref": "Image"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "wideTitleImage": {
+    "$ref": "Image"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "OfferObject": {
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "OfferClass"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "PassConstraints": {
+   "nfcConstraint": {
+    "items": {
+     "enum": [
+      "NFC_CONSTRAINT_UNSPECIFIED",
+      "BLOCK_PAYMENT",
+      "BLOCK_CLOSED_LOOP_TRANSIT"
+     ],
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "screenshotEligibility": {
+    "enum": [
+     "SCREENSHOT_ELIGIBILITY_UNSPECIFIED",
+     "ELIGIBLE",
+     "INELIGIBLE"
+    ],
+    "type": "string"
+   }
+  },
+  "PurchaseDetails": {
+   "accountId": {
+    "type": "string"
+   },
+   "confirmationCode": {
+    "type": "string"
+   },
+   "purchaseDateTime": {
+    "type": "string"
+   },
+   "purchaseReceiptNumber": {
+    "type": "string"
+   },
+   "ticketCost": {
+    "$ref": "TicketCost"
+   }
+  },
+  "ReservationInfo": {
+   "confirmationCode": {
+    "type": "string"
+   },
+   "eticketNumber": {
+    "type": "string"
+   },
+   "frequentFlyerInfo": {
+    "$ref": "FrequentFlyerInfo"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   }
+  },
+  "Review": {
+   "comments": {
+    "type": "string"
+   }
+  },
+  "RotatingBarcode": {
+   "alternateText": {
+    "type": "string"
+   },
+   "initialRotatingBarcodeValues": {
+    "$ref": "RotatingBarcodeValues"
+   },
+   "renderEncoding": {
+    "enum": [
+     "RENDER_ENCODING_UNSPECIFIED",
+     "UTF_8"
+    ],
+    "type": "string"
+   },
+   "showCodeText": {
+    "$ref": "LocalizedString"
+   },
+   "totpDetails": {
+    "$ref": "RotatingBarcodeTotpDetails"
+   },
+   "type": {
+    "enum": [
+     "BARCODE_TYPE_UNSPECIFIED",
+     "AZTEC",
+     "aztec",
+     "CODE_39",
+     "code39",
+     "CODE_128",
+     "code128",
+     "CODABAR",
+     "codabar",
+     "DATA_MATRIX",
+     "dataMatrix",
+     "EAN_8",
+     "ean8",
+     "EAN_13",
+     "ean13",
+     "EAN13",
+     "ITF_14",
+     "itf14",
+     "PDF_417",
+     "pdf417",
+     "PDF417",
+     "QR_CODE",
+     "qrCode",
+     "qrcode",
+     "UPC_A",
+     "upcA",
+     "TEXT_ONLY",
+     "textOnly"
+    ],
+    "type": "string"
+   },
+   "valuePattern": {
+    "type": "string"
+   }
+  },
+  "RotatingBarcodeTotpDetails": {
+   "algorithm": {
+    "enum": [
+     "TOTP_ALGORITHM_UNSPECIFIED",
+     "TOTP_SHA1"
+    ],
+    "type": "string"
+   },
+   "parameters": {
+    "items": {
+     "$ref": "RotatingBarcodeTotpDetailsTotpParameters"
+    },
+    "type": "array"
+   },
+   "periodMillis": {
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "RotatingBarcodeTotpDetailsTotpParameters": {
+   "key": {
+    "type": "string"
+   },
+   "valueLength": {
+    "format": "int32",
+    "type": "integer"
+   }
+  },
+  "RotatingBarcodeValues": {
+   "periodMillis": {
+    "format": "int64",
+    "required": true,
+    "type": "string"
+   },
+   "startDateTime": {
+    "required": true,
+    "type": "string"
+   },
+   "values": {
+    "items": {
+     "type": "string"
+    },
+    "required": true,
+    "type": "array"
+   }
+  },
+  "SaveRestrictions": {
+   "restrictToEmailSha256": {
+    "type": "string"
+   }
+  },
+  "SecurityAnimation": {
+   "animationType": {
+    "enum": [
+     "ANIMATION_UNSPECIFIED",
+     "FOIL_SHIMMER",
+     "foilShimmer"
+    ],
+    "type": "string"
+   }
+  },
+  "TemplateItem": {
+   "firstValue": {
+    "$ref": "FieldSelector"
+   },
+   "predefinedItem": {
+    "enum": [
+     "PREDEFINED_ITEM_UNSPECIFIED",
+     "FREQUENT_FLYER_PROGRAM_NAME_AND_NUMBER",
+     "frequentFlyerProgramNameAndNumber",
+     "FLIGHT_NUMBER_AND_OPERATING_FLIGHT_NUMBER",
+     "flightNumberAndOperatingFlightNumber"
+    ],
+    "type": "string"
+   },
+   "secondValue": {
+    "$ref": "FieldSelector"
+   }
+  },
+  "TextModuleData": {
+   "body": {
+    "type": "string"
+   },
+   "header": {
+    "type": "string"
+   },
+   "id": {
+    "type": "string"
+   },
+   "localizedBody": {
+    "$ref": "LocalizedString"
+   },
+   "localizedHeader": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "TicketCost": {
+   "discountMessage": {
+    "$ref": "LocalizedString"
+   },
+   "faceValue": {
+    "$ref": "Money"
+   },
+   "purchasePrice": {
+    "$ref": "Money"
+   }
+  },
+  "TicketLeg": {
+   "arrivalDateTime": {
+    "type": "string"
+   },
+   "carriage": {
+    "type": "string"
+   },
+   "departureDateTime": {
+    "type": "string"
+   },
+   "destinationName": {
+    "$ref": "LocalizedString"
+   },
+   "destinationStationCode": {
+    "type": "string"
+   },
+   "fareName": {
+    "$ref": "LocalizedString"
+   },
+   "originName": {
+    "$ref": "LocalizedString"
+   },
+   "originStationCode": {
+    "type": "string"
+   },
+   "platform": {
+    "type": "string"
+   },
+   "ticketSeat": {
+    "$ref": "TicketSeat"
+   },
+   "ticketSeats": {
+    "items": {
+     "$ref": "TicketSeat"
+    },
+    "type": "array"
+   },
+   "transitOperatorName": {
+    "$ref": "LocalizedString"
+   },
+   "transitTerminusName": {
+    "$ref": "LocalizedString"
+   },
+   "zone": {
+    "type": "string"
+   }
+  },
+  "TicketRestrictions": {
+   "otherRestrictions": {
+    "$ref": "LocalizedString"
+   },
+   "routeRestrictions": {
+    "$ref": "LocalizedString"
+   },
+   "routeRestrictionsDetails": {
+    "$ref": "LocalizedString"
+   },
+   "timeRestrictions": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "TicketSeat": {
+   "coach": {
+    "type": "string"
+   },
+   "customFareClass": {
+    "$ref": "LocalizedString"
+   },
+   "fareClass": {
+    "enum": [
+     "FARE_CLASS_UNSPECIFIED",
+     "ECONOMY",
+     "economy",
+     "FIRST",
+     "first",
+     "BUSINESS",
+     "business"
+    ],
+    "type": "string"
+   },
+   "seat": {
+    "type": "string"
+   },
+   "seatAssignment": {
+    "$ref": "LocalizedString"
+   }
+  },
+  "TimeInterval": {
+   "end": {
+    "$ref": "DateTime"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "start": {
+    "$ref": "DateTime"
+   }
+  },
+  "TransitClass": {
+   "activationOptions": {
+    "$ref": "ActivationOptions"
+   },
+   "allowMultipleUsersPerObject": {
+    "deprecated": true,
+    "type": "boolean"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "classTemplateInfo": {
+    "$ref": "ClassTemplateInfo"
+   },
+   "countryCode": {
+    "type": "string"
+   },
+   "customCarriageLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customCoachLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customConcessionCategoryLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customConfirmationCodeLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customDiscountMessageLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customFareClassLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customFareNameLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customOtherRestrictionsLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customPlatformLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customPurchaseFaceValueLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customPurchasePriceLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customPurchaseReceiptNumberLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customRouteRestrictionsDetailsLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customRouteRestrictionsLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customSeatLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customTicketNumberLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customTimeRestrictionsLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customTransitTerminusNameLabel": {
+    "$ref": "LocalizedString"
+   },
+   "customZoneLabel": {
+    "$ref": "LocalizedString"
+   },
+   "enableSingleLegItinerary": {
+    "type": "boolean"
+   },
+   "enableSmartTap": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "homepageUri": {
+    "$ref": "Uri"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData",
+    "deprecated": true
+   },
+   "issuerName": {
+    "required": true,
+    "type": "string"
+   },
+   "languageOverride": {
+    "type": "string"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "localizedIssuerName": {
+    "$ref": "LocalizedString"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "logo": {
+    "$ref": "Image",
+    "required": true
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "multipleDevicesAndHoldersAllowedStatus": {
+    "enum": [
+     "STATUS_UNSPECIFIED",
+     "MULTIPLE_HOLDERS",
+     "ONE_USER_ALL_DEVICES",
+     "ONE_USER_ONE_DEVICE",
+     "multipleHolders",
+     "oneUserAllDevices",
+     "oneUserOneDevice"
+    ],
+    "type": "string"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "redemptionIssuers": {
+    "items": {
+     "format": "int64",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "review": {
+    "$ref": "Review"
+   },
+   "reviewStatus": {
+    "enum": [
+     "REVIEW_STATUS_UNSPECIFIED",
+     "UNDER_REVIEW",
+     "underReview",
+     "APPROVED",
+     "approved",
+     "REJECTED",
+     "rejected",
+     "DRAFT",
+     "draft"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "securityAnimation": {
+    "$ref": "SecurityAnimation"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "transitOperatorName": {
+    "$ref": "LocalizedString"
+   },
+   "transitType": {
+    "enum": [
+     "TRANSIT_TYPE_UNSPECIFIED",
+     "BUS",
+     "bus",
+     "RAIL",
+     "rail",
+     "TRAM",
+     "tram",
+     "FERRY",
+     "ferry",
+     "OTHER",
+     "other"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   },
+   "viewUnlockRequirement": {
+    "enum": [
+     "VIEW_UNLOCK_REQUIREMENT_UNSPECIFIED",
+     "UNLOCK_NOT_REQUIRED",
+     "UNLOCK_REQUIRED_TO_VIEW"
+    ],
+    "type": "string"
+   },
+   "watermark": {
+    "$ref": "Image"
+   },
+   "wideLogo": {
+    "$ref": "Image"
+   },
+   "wordMark": {
+    "$ref": "Image",
+    "deprecated": true
+   }
+  },
+  "TransitObject": {
+   "activationStatus": {
+    "$ref": "ActivationStatus"
+   },
+   "appLinkData": {
+    "$ref": "AppLinkData"
+   },
+   "barcode": {
+    "$ref": "Barcode"
+   },
+   "classId": {
+    "required": true,
+    "type": "string"
+   },
+   "classReference": {
+    "$ref": "TransitClass"
+   },
+   "concessionCategory": {
+    "enum": [
+     "CONCESSION_CATEGORY_UNSPECIFIED",
+     "ADULT",
+     "adult",
+     "CHILD",
+     "child",
+     "SENIOR",
+     "senior"
+    ],
+    "type": "string"
+   },
+   "customConcessionCategory": {
+    "$ref": "LocalizedString"
+   },
+   "customTicketStatus": {
+    "$ref": "LocalizedString"
+   },
+   "deviceContext": {
+    "$ref": "DeviceContext"
+   },
+   "disableExpirationNotification": {
+    "type": "boolean"
+   },
+   "groupingInfo": {
+    "$ref": "GroupingInfo"
+   },
+   "hasLinkedDevice": {
+    "type": "boolean"
+   },
+   "hasUsers": {
+    "type": "boolean"
+   },
+   "heroImage": {
+    "$ref": "Image"
+   },
+   "hexBackgroundColor": {
+    "type": "string"
+   },
+   "id": {
+    "required": true,
+    "type": "string"
+   },
+   "imageModulesData": {
+    "items": {
+     "$ref": "ImageModuleData"
+    },
+    "type": "array"
+   },
+   "infoModuleData": {
+    "$ref": "InfoModuleData"
+   },
+   "linkedObjectIds": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "linksModuleData": {
+    "$ref": "LinksModuleData"
+   },
+   "locations": {
+    "deprecated": true,
+    "items": {
+     "$ref": "LatLongPoint"
+    },
+    "type": "array"
+   },
+   "merchantLocations": {
+    "items": {
+     "$ref": "MerchantLocation"
+    },
+    "type": "array"
+   },
+   "messages": {
+    "items": {
+     "$ref": "Message"
+    },
+    "type": "array"
+   },
+   "notifyPreference": {
+    "enum": [
+     "NOTIFICATION_SETTINGS_FOR_UPDATES_UNSPECIFIED",
+     "NOTIFY_ON_UPDATE"
+    ],
+    "type": "string"
+   },
+   "passConstraints": {
+    "$ref": "PassConstraints"
+   },
+   "passengerNames": {
+    "type": "string"
+   },
+   "passengerType": {
+    "enum": [
+     "PASSENGER_TYPE_UNSPECIFIED",
+     "SINGLE_PASSENGER",
+     "singlePassenger",
+     "MULTIPLE_PASSENGERS",
+     "multiplePassengers"
+    ],
+    "type": "string"
+   },
+   "purchaseDetails": {
+    "$ref": "PurchaseDetails"
+   },
+   "rotatingBarcode": {
+    "$ref": "RotatingBarcode"
+   },
+   "saveRestrictions": {
+    "$ref": "SaveRestrictions"
+   },
+   "smartTapRedemptionValue": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "STATE_UNSPECIFIED",
+     "ACTIVE",
+     "active",
+     "COMPLETED",
+     "completed",
+     "EXPIRED",
+     "expired",
+     "INACTIVE",
+     "inactive"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "textModulesData": {
+    "items": {
+     "$ref": "TextModuleData"
+    },
+    "type": "array"
+   },
+   "ticketLeg": {
+    "$ref": "TicketLeg"
+   },
+   "ticketLegs": {
+    "items": {
+     "$ref": "TicketLeg"
+    },
+    "type": "array"
+   },
+   "ticketNumber": {
+    "type": "string"
+   },
+   "ticketRestrictions": {
+    "$ref": "TicketRestrictions"
+   },
+   "ticketStatus": {
+    "enum": [
+     "TICKET_STATUS_UNSPECIFIED",
+     "USED",
+     "used",
+     "REFUNDED",
+     "refunded",
+     "EXCHANGED",
+     "exchanged"
+    ],
+    "type": "string"
+   },
+   "tripId": {
+    "type": "string"
+   },
+   "tripType": {
+    "enum": [
+     "TRIP_TYPE_UNSPECIFIED",
+     "ROUND_TRIP",
+     "roundTrip",
+     "ONE_WAY",
+     "oneWay"
+    ],
+    "required": true,
+    "type": "string"
+   },
+   "validTimeInterval": {
+    "$ref": "TimeInterval"
+   },
+   "valueAddedModuleData": {
+    "items": {
+     "$ref": "ValueAddedModuleData"
+    },
+    "type": "array"
+   },
+   "version": {
+    "deprecated": true,
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "TranslatedString": {
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "language": {
+    "type": "string"
+   },
+   "value": {
+    "type": "string"
+   }
+  },
+  "UpcomingNotification": {
+   "enableNotification": {
+    "type": "boolean"
+   }
+  },
+  "Uri": {
+   "description": {
+    "type": "string"
+   },
+   "id": {
+    "type": "string"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "localizedDescription": {
+    "$ref": "LocalizedString"
+   },
+   "uri": {
+    "type": "string"
+   }
+  },
+  "ValueAddedModuleData": {
+   "body": {
+    "$ref": "LocalizedString"
+   },
+   "header": {
+    "$ref": "LocalizedString"
+   },
+   "image": {
+    "$ref": "Image"
+   },
+   "sortIndex": {
+    "format": "int32",
+    "type": "integer"
+   },
+   "uri": {
+    "type": "string"
+   },
+   "viewConstraints": {
+    "$ref": "ModuleViewConstraints"
+   }
+  }
+ }
+}

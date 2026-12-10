@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\GiftCard;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
- * @phpstan-import-type SamsungLocationType from Location
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type GiftCardAttributesType array{
  *     title: string,
@@ -20,13 +25,20 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     logoImage?: SamsungImageType,
+ *     logoImage?: string,
+ *     'logoImage.darkUrl'?: string,
+ *     'logoImage.lightUrl'?: string,
  *     user?: string,
  *     startDate?: int,
  *     endDate?: int,
- *     barcode?: SamsungBarcodeType,
+ *     'barcode.value'?: string,
+ *     'barcode.serialType'?: SerialType,
+ *     'barcode.ptFormat'?: PtFormat,
+ *     'barcode.ptSubFormat'?: PtSubFormat,
+ *     'barcode.pin'?: string,
+ *     'barcode.errorCorrectionLevel'?: string,
  *     bgColor?: string,
- *     fontColor?: string,
+ *     fontColor?: FontColor,
  *     bgImage?: string,
  *     mainImg?: string,
  *     blinkColor?: string,
@@ -37,7 +49,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     amount?: string,
  *     balance?: string,
  *     summaryUrl?: string,
- *     locations?: list<SamsungLocationType>,
+ *     locations?: string,
  *     preventCaptureYn?: string,
  * }
  */
@@ -58,7 +70,7 @@ class GiftCardAttributes
         public ?int $endDate = null,
         public ?SamsungBarcode $barcode = null,
         public ?Color $bgColor = null,
-        public ?Color $fontColor = null,
+        public ?FontColorEnum $fontColor = null,
         public ?string $bgImage = null,
         public ?string $mainImg = null,
         public ?Color $blinkColor = null,

@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Pass\Android\Normalizer;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\ConfirmationCodeLabelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\DoorsOpenLabelEnum;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventReservationInfo;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventSeat;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventVenue;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeRenderEncodingEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeTypeEnum;
@@ -31,10 +35,12 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
+use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventDateTimeNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventReservationInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventTicketObjectNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket\EventVenueNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\AirportInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\BoardingAndSeatingInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Flight\FlightCarrierNormalizer;
@@ -86,11 +92,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class EventTicketNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -133,6 +142,8 @@ final class EventTicketNormalizerTest extends TestCase
             new GiftCardObjectNormalizer(),
             new EventSeatNormalizer(),
             new EventReservationInfoNormalizer(),
+            new EventVenueNormalizer(),
+            new EventDateTimeNormalizer(),
             new EventTicketClassNormalizer(),
             new EventTicketObjectNormalizer(),
             new AirportInfoNormalizer(),
@@ -159,19 +170,25 @@ final class EventTicketNormalizerTest extends TestCase
         $class = new EventTicketClass(
             id: 'event-class-1',
             issuerName: 'Concert Venue',
-            eventName: 'Rock Concert 2025',
+            eventName: new LocalizedString(new TranslatedString('en', 'Rock Concert 2025')),
             reviewStatus: ReviewStatusEnum::APPROVED,
-            localizedEventName: new LocalizedString(new TranslatedString('en', 'Rock Concert 2025')),
             eventId: 'EVT-001',
             hexBackgroundColor: Color::fromHex('#1A1A2E'),
             countryCode: 'US',
             logo: new Image(new ImageUri('https://example.com/logo.png')),
             heroImage: new Image(new ImageUri('https://example.com/hero.png')),
-            venue: new LocalizedString(new TranslatedString('en', 'Madison Square Garden')),
-            dateTime: new LocalizedString(new TranslatedString('en', '2025-07-20 20:00')),
-            finePrint: 'No refunds. No exchanges.',
-            localizedFinePrint: new LocalizedString(new TranslatedString('en', 'No refunds. No exchanges.')),
-            confirmationCodeLabel: new LocalizedString(new TranslatedString('en', 'Confirmation Code')),
+            venue: new EventVenue(
+                name: new LocalizedString(new TranslatedString('en', 'Madison Square Garden')),
+                address: new LocalizedString(new TranslatedString('en', '4 Pennsylvania Plaza, New York, NY 10001')),
+            ),
+            dateTime: new EventDateTime(
+                start: '2025-07-20T20:00:00-04:00',
+                end: '2025-07-20T23:00:00-04:00',
+                doorsOpen: '2025-07-20T19:00:00-04:00',
+                doorsOpenLabel: DoorsOpenLabelEnum::DOORS_OPEN,
+            ),
+            finePrint: new LocalizedString(new TranslatedString('en', 'No refunds. No exchanges.')),
+            confirmationCodeLabel: ConfirmationCodeLabelEnum::ORDER_NUMBER,
             customSeatLabel: new LocalizedString(new TranslatedString('en', 'Your Seat')),
             enableSmartTap: true,
             securityAnimation: new SecurityAnimation(SecurityAnimationTypeEnum::FOIL_SHIMMER),
@@ -196,7 +213,6 @@ final class EventTicketNormalizerTest extends TestCase
             ticketType: new LocalizedString(new TranslatedString('en', 'VIP')),
             faceValue: new Money('15000000', 'USD'),
             groupingInfo: new GroupingInfo('event-group', 1),
-            hexBackgroundColor: Color::fromHex('#1A1A2E'),
             barcode: new Barcode(BarcodeTypeEnum::QR_CODE, 'EVT1234567890', 'Event Ticket', BarcodeRenderEncodingEnum::UTF_8),
             messages: [new Message('Reminder', 'Concert is tomorrow!', 'msg-1')],
             validTimeInterval: new TimeInterval(new GoogleDateTime('2025-07-20T00:00:00Z'), new GoogleDateTime('2025-07-21T00:00:00Z')),
@@ -205,11 +221,18 @@ final class EventTicketNormalizerTest extends TestCase
         );
 
         $classData = $this->serializer->normalize($class);
+
+        self::assertGoogleConformsTo('EventTicketClass', $classData);
         $objectData = $this->serializer->normalize($object);
+        self::assertGoogleConformsTo('EventTicketObject', $objectData);
 
         self::assertSame('event-class-1', $classData['id']);
-        self::assertSame('Rock Concert 2025', $classData['eventName']);
-        self::assertSame('Madison Square Garden', $classData['venue']['defaultValue']['value']);
+        self::assertSame('Rock Concert 2025', $classData['eventName']['defaultValue']['value']);
+        self::assertSame('Madison Square Garden', $classData['venue']['name']['defaultValue']['value']);
+        self::assertSame('2025-07-20T20:00:00-04:00', $classData['dateTime']['start']);
+        self::assertSame('DOORS_OPEN', $classData['dateTime']['doorsOpenLabel']);
+        self::assertSame('No refunds. No exchanges.', $classData['finePrint']['defaultValue']['value']);
+        self::assertSame('ORDER_NUMBER', $classData['confirmationCodeLabel']);
 
         self::assertSame('event-object-1', $objectData['id']);
         self::assertSame('42A', $objectData['seatInfo']['seat']['defaultValue']['value']);

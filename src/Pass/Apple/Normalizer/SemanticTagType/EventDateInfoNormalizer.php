@@ -22,16 +22,24 @@ class EventDateInfoNormalizer implements NormalizerInterface
     {
         $data = [];
 
-        if (null !== $object->startDate) {
-            $data['startDate'] = $object->startDate;
+        if (null !== $object->date) {
+            $data['date'] = $object->date;
         }
 
-        if (null !== $object->endDate) {
-            $data['endDate'] = $object->endDate;
+        if (null !== $object->ignoreTimeComponents) {
+            $data['ignoreTimeComponents'] = $object->ignoreTimeComponents;
         }
 
         if (null !== $object->timeZone) {
             $data['timeZone'] = $object->timeZone;
+        }
+
+        if (null !== $object->unannounced) {
+            $data['unannounced'] = $object->unannounced;
+        }
+
+        if (null !== $object->undetermined) {
+            $data['undetermined'] = $object->undetermined;
         }
 
         return $data;

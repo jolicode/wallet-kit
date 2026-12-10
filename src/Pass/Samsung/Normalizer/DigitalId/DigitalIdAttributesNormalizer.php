@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Normalizer\DigitalId;
 
 use Jolicode\WalletKit\Pass\Samsung\Model\DigitalId\DigitalIdAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -34,7 +35,7 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
         ];
 
         if (null !== $object->logoImage) {
-            $data['logoImage'] = $this->normalizer->normalize($object->logoImage, $format, $context);
+            $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
         }
 
         if (null !== $object->secondHolderName) {
@@ -86,7 +87,7 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
         }
 
         if (null !== $object->barcode) {
-            $data['barcode'] = $this->normalizer->normalize($object->barcode, $format, $context);
+            $data += SamsungFlatKeys::prefix('barcode', $this->normalizer->normalize($object->barcode, $format, $context));
         }
 
         if (null !== $object->bgColor) {
@@ -94,7 +95,7 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
         }
 
         if (null !== $object->fontColor) {
-            $data['fontColor'] = $object->fontColor->hex();
+            $data['fontColor'] = $object->fontColor->value;
         }
 
         if (null !== $object->bgImage) {

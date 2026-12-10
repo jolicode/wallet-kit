@@ -26,16 +26,20 @@ class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, Norma
     {
         $data = [];
 
-        if (null !== $object->totpParameters) {
-            $totpParameters = [];
-            foreach ($object->totpParameters as $totpParameter) {
-                $totpParameters[] = $this->normalizer->normalize($totpParameter, $format, $context);
+        if (null !== $object->parameters) {
+            $parameters = [];
+            foreach ($object->parameters as $parameter) {
+                $parameters[] = $this->normalizer->normalize($parameter, $format, $context);
             }
-            $data['totpParameters'] = $totpParameters;
+            $data['parameters'] = $parameters;
         }
 
         if (null !== $object->periodMillis) {
             $data['periodMillis'] = $object->periodMillis;
+        }
+
+        if (null !== $object->algorithm) {
+            $data['algorithm'] = $object->algorithm->value;
         }
 
         return $data;

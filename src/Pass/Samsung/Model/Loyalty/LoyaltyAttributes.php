@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\Loyalty;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
- * @phpstan-import-type SamsungLocationType from Location
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type LoyaltyAttributesType array{
  *     title: string,
@@ -20,12 +25,18 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     logoImage?: SamsungImageType,
+ *     logoImage?: string,
+ *     'logoImage.darkUrl'?: string,
+ *     'logoImage.lightUrl'?: string,
  *     startDate?: int,
  *     endDate?: int,
- *     barcode?: SamsungBarcodeType,
+ *     'barcode.value'?: string,
+ *     'barcode.serialType'?: SerialType,
+ *     'barcode.ptFormat'?: PtFormat,
+ *     'barcode.ptSubFormat'?: PtSubFormat,
+ *     'barcode.errorCorrectionLevel'?: string,
  *     bgColor?: string,
- *     fontColor?: string,
+ *     fontColor?: FontColor,
  *     bgImage?: string,
  *     blinkColor?: string,
  *     noticeDesc?: string,
@@ -35,8 +46,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     amount?: string,
  *     balance?: string,
  *     summaryUrl?: string,
- *     locations?: list<SamsungLocationType>,
+ *     locations?: string,
  *     preventCaptureYn?: string,
+ *     user?: string,
  * }
  */
 class LoyaltyAttributes
@@ -55,7 +67,7 @@ class LoyaltyAttributes
         public ?int $endDate = null,
         public ?SamsungBarcode $barcode = null,
         public ?Color $bgColor = null,
-        public ?Color $fontColor = null,
+        public ?FontColorEnum $fontColor = null,
         public ?string $bgImage = null,
         public ?Color $blinkColor = null,
         public ?string $noticeDesc = null,
@@ -67,6 +79,7 @@ class LoyaltyAttributes
         public ?string $summaryUrl = null,
         public ?array $locations = null,
         public ?bool $preventCapture = null,
+        public ?string $user = null,
     ) {
     }
 }

@@ -55,8 +55,21 @@ final class CommonWalletState
 
     public ?LinksModuleData $linksModuleData = null;
 
+    public ?string $samsungMainImage = null;
+
+    public ?string $samsungLogoUrl = null;
+
+    public ?string $samsungLogoDarkUrl = null;
+
+    public ?string $samsungLogoLightUrl = null;
+
+    public ?string $samsungNotice = null;
+
     /** @var callable(Pass): void|null */
     public $applePassMutator;
+
+    /** @var callable(\Jolicode\WalletKit\Builder\GoogleWalletPair): void|null */
+    public $googlePairMutator;
 
     /** @var callable(Card): void|null */
     public $samsungCardMutator;

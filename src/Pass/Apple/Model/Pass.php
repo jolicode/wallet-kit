@@ -50,6 +50,21 @@ use Jolicode\WalletKit\Common\Color;
  *     semantics?: SemanticTagsType,
  *     preferredStyleSchemes?: list<string>,
  *     userInfo?: array<string, mixed>,
+ *     changeSeatURL?: string,
+ *     entertainmentURL?: string,
+ *     managementURL?: string,
+ *     orderFoodURL?: string,
+ *     purchaseAdditionalBaggageURL?: string,
+ *     purchaseLoungeAccessURL?: string,
+ *     purchaseWifiURL?: string,
+ *     registerServiceAnimalURL?: string,
+ *     reportLostBagURL?: string,
+ *     requestWheelchairURL?: string,
+ *     trackBagsURL?: string,
+ *     transitProviderEmail?: string,
+ *     transitProviderPhoneNumber?: string,
+ *     transitProviderWebsiteURL?: string,
+ *     upgradeURL?: string,
  * }
  */
 class Pass
@@ -120,6 +135,23 @@ class Pass
 
         // -- Developer payload --
         public ?array $userInfo = null,
+
+        // -- Service URLs and transit provider contact (top-level keys, iOS 26+) --
+        public ?string $changeSeatURL = null,
+        public ?string $entertainmentURL = null,
+        public ?string $managementURL = null,
+        public ?string $orderFoodURL = null,
+        public ?string $purchaseAdditionalBaggageURL = null,
+        public ?string $purchaseLoungeAccessURL = null,
+        public ?string $purchaseWifiURL = null,
+        public ?string $registerServiceAnimalURL = null,
+        public ?string $reportLostBagURL = null,
+        public ?string $requestWheelchairURL = null,
+        public ?string $trackBagsURL = null,
+        public ?string $transitProviderEmail = null,
+        public ?string $transitProviderPhoneNumber = null,
+        public ?string $transitProviderWebsiteURL = null,
+        public ?string $upgradeURL = null,
     ) {
     }
 }

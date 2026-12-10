@@ -16,6 +16,24 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {
     use NormalizerAwareTrait;
 
+    private const array SERVICE_URL_KEYS = [
+        'changeSeatURL',
+        'entertainmentURL',
+        'managementURL',
+        'orderFoodURL',
+        'purchaseAdditionalBaggageURL',
+        'purchaseLoungeAccessURL',
+        'purchaseWifiURL',
+        'registerServiceAnimalURL',
+        'reportLostBagURL',
+        'requestWheelchairURL',
+        'trackBagsURL',
+        'transitProviderEmail',
+        'transitProviderPhoneNumber',
+        'transitProviderWebsiteURL',
+        'upgradeURL',
+    ];
+
     /**
      * @param Pass                 $object
      * @param array<string, mixed> $context
@@ -139,8 +157,15 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['preferredStyleSchemes'] = $object->preferredStyleSchemes;
         }
 
-        if (null !== $object->userInfo) {
+        // An empty PHP array would encode as a JSON array ("[]"), not the intended empty dictionary.
+        if (null !== $object->userInfo && [] !== $object->userInfo) {
             $data['userInfo'] = $object->userInfo;
+        }
+
+        foreach (self::SERVICE_URL_KEYS as $key) {
+            if (null !== $object->{$key}) {
+                $data[$key] = $object->{$key};
+            }
         }
 
         return $data;

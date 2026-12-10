@@ -26,7 +26,12 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
 final class FlightWalletBuilder extends AbstractWalletBuilder
 {
+    /** Google flight times are local airport times, without offset. */
+    private const string LOCAL_DATE_TIME_FORMAT = 'Y-m-d\\TH:i:s';
+
     private ?BoardingAndSeatingInfo $boardingAndSeatingInfo = null;
+
+    private ?string $localScheduledDepartureDateTime = null;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -42,6 +47,17 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
     public function withBoardingAndSeatingInfo(?BoardingAndSeatingInfo $info): self
     {
         $this->boardingAndSeatingInfo = $info;
+
+        return $this;
+    }
+
+    /**
+     * Scheduled departure in the origin airport's local time (Google requires it without offset).
+     * Defaults to the start of the Google validity window when not set.
+     */
+    public function withLocalScheduledDepartureDateTime(?\DateTimeInterface $departure): self
+    {
+        $this->localScheduledDepartureDateTime = $departure?->format(self::LOCAL_DATE_TIME_FORMAT);
 
         return $this;
     }
@@ -82,6 +98,7 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
                 origin: $this->origin,
                 destination: $this->destination,
                 flightHeader: $this->flightHeader,
+                localScheduledDepartureDateTime: $this->resolvedLocalScheduledDepartureDateTime(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
@@ -102,32 +119,80 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
                 groupingInfo: $this->resolvedGoogleGrouping(),
             );
 
-            $googlePair = new GoogleWalletPair(GoogleVerticalEnum::FLIGHT, $flightClass, $flightObject);
+            $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::FLIGHT, $flightClass, $flightObject));
         }
 
         $samsungCard = null;
         if ($this->context->hasSamsung()) {
-            $s = $this->context->samsung;
+            $s = $this->samsungContext();
+            $seating = $this->boardingAndSeatingInfo;
             $attributes = new BoardingPassAttributes(
                 title: 'Flight ' . ($this->flightHeader->flightNumber ?? ''),
-                providerName: $this->context->hasApple() ? $this->context->apple->organizationName : ($this->context->hasGoogle() ? $this->context->googleIssuerName() : ''),
+                providerName: $this->resolvedSamsungProviderName(),
                 bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
                 appLinkLogo: $s->appLinkLogo ?? '',
                 appLinkName: $s->appLinkName ?? '',
                 appLinkData: $s->appLinkData ?? '',
+                providerLogo: $this->resolvedSamsungLogo(),
                 user: $this->passengerName,
                 vehicleNumber: $this->flightHeader->flightNumber,
-                departCode: $this->origin->airportIataCode,
-                arriveCode: $this->destination->airportIataCode,
-                departTerminal: $this->origin->terminal,
-                arriveTerminal: $this->destination->terminal,
-                gate: $this->origin->gate,
+                seatClass: $seating?->seatClass,
+                seatNumber: $seating?->seatNumber,
                 reservationNumber: $this->reservationInfo->confirmationCode,
+                departName: self::airportName($this->origin),
+                departCode: $this->origin->airportIataCode,
+                departTerminal: $this->origin->terminal,
+                arriveName: self::airportName($this->destination),
+                arriveCode: $this->destination->airportIataCode,
+                arriveTerminal: $this->destination->terminal,
+                departGate: $this->origin->gate,
+                boardingGroup: $seating?->boardingGroup,
+                boardingSeqNo: $seating?->sequenceNumber,
                 barcode: $this->primarySamsungBarcode(),
+                noticeDesc: $this->resolvedSamsungNotice(),
+                arriveGate: $this->destination->gate,
+                fontColor: $this->resolvedSamsungFontColor(),
             );
             $samsungCard = $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $attributes);
         }
 
         return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    }
+
+    protected function validateGooglePair(GoogleWalletPair $pair): void
+    {
+        \assert($pair->issuerClass instanceof FlightClass);
+        self::requireGoogleField(
+            $pair->issuerClass->localScheduledDepartureDateTime,
+            'FlightClass',
+            'localScheduledDepartureDateTime',
+            'Call withLocalScheduledDepartureDateTime() or set a validity window start.',
+        );
+    }
+
+    private function resolvedLocalScheduledDepartureDateTime(): ?string
+    {
+        if (null !== $this->localScheduledDepartureDateTime) {
+            return $this->localScheduledDepartureDateTime;
+        }
+
+        $start = $this->common->validTimeInterval?->start?->date;
+        if (null === $start || '' === $start) {
+            return null;
+        }
+
+        // Keep the wall-clock time as given and drop the offset: Google expects local airport time.
+        return (new \DateTimeImmutable($start))->format(self::LOCAL_DATE_TIME_FORMAT);
+    }
+
+    protected function validateSamsungAttributes(object $attributes): void
+    {
+        // user, vehicleNumber, seatClass, depart*/arrive* are "conditional" (required for airlines) in the Card Specifications.
+        self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'appLinkLogo', 'appLinkName', 'appLinkData']);
+    }
+
+    private static function airportName(AirportInfo $airport): ?string
+    {
+        return $airport->airportNameOverride->defaultValue->value ?? $airport->airportIataCode;
     }
 }

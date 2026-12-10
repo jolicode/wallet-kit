@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type BoardingPassAttributesType array{
  *     title: string,
@@ -19,7 +26,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     providerLogo?: SamsungImageType,
+ *     providerLogo?: string,
+ *     'providerLogo.darkUrl'?: string,
+ *     'providerLogo.lightUrl'?: string,
  *     user?: string,
  *     vehicleNumber?: string,
  *     seatClass?: string,
@@ -35,17 +44,28 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     estimatedOrActualEndDate?: int,
  *     boardingTime?: int,
  *     gateClosingTime?: int,
- *     gate?: string,
+ *     departGate?: string,
+ *     arriveGate?: string,
  *     boardingGroup?: string,
  *     boardingSeqNo?: string,
  *     baggageAllowance?: string,
- *     barcode?: SamsungBarcodeType,
+ *     'barcode.value'?: string,
+ *     'barcode.serialType'?: SerialType,
+ *     'barcode.ptFormat'?: PtFormat,
+ *     'barcode.ptSubFormat'?: PtSubFormat,
+ *     'barcode.errorCorrectionLevel'?: string,
  *     noticeDesc?: string,
  *     preventCaptureYn?: string,
+ *     fontColor?: FontColor,
+ *     blinkColor?: string,
+ *     locations?: string,
  * }
  */
 class BoardingPassAttributes
 {
+    /**
+     * @param list<Location>|null $locations
+     */
     public function __construct(
         public string $title,
         public string $providerName,
@@ -69,13 +89,17 @@ class BoardingPassAttributes
         public ?int $estimatedOrActualEndDate = null,
         public ?int $boardingTime = null,
         public ?int $gateClosingTime = null,
-        public ?string $gate = null,
+        public ?string $departGate = null,
         public ?string $boardingGroup = null,
         public ?string $boardingSeqNo = null,
         public ?string $baggageAllowance = null,
         public ?SamsungBarcode $barcode = null,
         public ?string $noticeDesc = null,
         public ?bool $preventCapture = null,
+        public ?string $arriveGate = null,
+        public ?FontColorEnum $fontColor = null,
+        public ?Color $blinkColor = null,
+        public ?array $locations = null,
     ) {
     }
 }

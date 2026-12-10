@@ -43,7 +43,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
  * @phpstan-import-type NotifyPreference from NotifyPreferenceEnum
  * @phpstan-import-type ReviewType from Review
  *
- * @phpstan-type TransitClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, transitType: TransitType, localizedIssuerName?: LocalizedStringType, transitOperatorName?: LocalizedStringType, localizedTransitOperatorName?: LocalizedStringType, logo?: ImageType, wideLogo?: ImageType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, enableSingleLegItinerary?: bool, languageOverride?: string, customTransitTypeLabel?: LocalizedStringType, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType}
+ * @phpstan-type TransitClassType array{id: string, issuerName: string, reviewStatus: ReviewStatus, transitType: TransitType, localizedIssuerName?: LocalizedStringType, transitOperatorName?: LocalizedStringType, logo?: ImageType, wideLogo?: ImageType, hexBackgroundColor?: string, countryCode?: string, heroImage?: ImageType, enableSmartTap?: bool, redemptionIssuers?: list<string>, multipleDevicesAndHoldersAllowedStatus?: MultipleDevicesAndHoldersAllowedStatus, callbackOptions?: CallbackOptionsType, securityAnimation?: SecurityAnimationType, viewUnlockRequirement?: ViewUnlockRequirement, messages?: list<GoogleMessageType>, imageModulesData?: list<ImageModuleDataType>, textModulesData?: list<TextModuleDataType>, linksModuleData?: LinksModuleDataType, homepageUri?: UriType, appLinkData?: AppLinkDataType, enableSingleLegItinerary?: bool, languageOverride?: string, merchantLocations?: list<MerchantLocationType>, valueAddedModuleData?: list<ValueAddedModuleDataType>, notifyPreference?: NotifyPreference, review?: ReviewType}
  */
 class TransitClass
 {
@@ -62,7 +62,6 @@ class TransitClass
         public TransitTypeEnum $transitType,
         public ?LocalizedString $localizedIssuerName = null,
         public ?LocalizedString $transitOperatorName = null,
-        public ?LocalizedString $localizedTransitOperatorName = null,
         public ?Image $logo = null,
         public ?Image $wideLogo = null,
         public ?Color $hexBackgroundColor = null,
@@ -82,7 +81,6 @@ class TransitClass
         public ?AppLinkData $appLinkData = null,
         public ?bool $enableSingleLegItinerary = null,
         public ?string $languageOverride = null,
-        public ?LocalizedString $customTransitTypeLabel = null,
         public ?array $merchantLocations = null,
         public ?array $valueAddedModuleData = null,
         public ?NotifyPreferenceEnum $notifyPreference = null,

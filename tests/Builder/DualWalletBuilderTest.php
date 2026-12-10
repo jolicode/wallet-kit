@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Exception\ApplePassNotAvailableException;
 use Jolicode\WalletKit\Exception\GoogleWalletPairNotAvailableException;
 use Jolicode\WalletKit\Exception\SamsungCardNotAvailableException;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightHeader;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
@@ -108,6 +109,7 @@ final class DualWalletBuilderTest extends TestCase
     public function testLoyaltyBuildNormalizes(): void
     {
         $built = WalletPass::loyalty($this->context(), 'Rewards')
+            ->withProgramLogo('https://example.com/logo.png')
             ->withAccount('Jane Doe', 'ACC-9')
             ->build();
 
@@ -143,7 +145,9 @@ final class DualWalletBuilderTest extends TestCase
             $header,
             new AirportInfo(airportIataCode: 'SFO'),
             new AirportInfo(airportIataCode: 'LAX'),
-        )->build();
+        )
+            ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:00:00'))
+            ->build();
 
         self::assertSame(PassTypeEnum::BOARDING_PASS, $built->apple()->passType);
         self::assertSame(GoogleVerticalEnum::FLIGHT, $built->googleVertical());
@@ -159,6 +163,7 @@ final class DualWalletBuilderTest extends TestCase
             TransitTypeEnum::BUS,
             TripTypeEnum::ONE_WAY,
         )
+            ->withLogo('https://example.com/logo.png')
             ->withTicketNumber('BUS-7')
             ->build();
 
@@ -298,7 +303,10 @@ final class DualWalletBuilderTest extends TestCase
             appLinkData: 'https://example.com',
         );
 
-        $built = WalletPass::offer($ctx, 'Summer sale', 'Example Provider', RedemptionChannelEnum::BOTH)->build();
+        $built = WalletPass::offer($ctx, 'Summer sale', 'Example Provider', RedemptionChannelEnum::BOTH)
+            ->withGoogleValidityWindow('2026-06-01T00:00:00Z', '2026-09-01T00:00:00Z')
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->build();
 
         $card = $built->samsung();
         self::assertSame('coupon', $card->type->value);
@@ -313,9 +321,10 @@ final class DualWalletBuilderTest extends TestCase
 
     public function testSamsungOnlyBuildAppleAccessorThrows(): void
     {
-        $ctx = (new WalletPlatformContext())->withSamsung(refId: 'ref-001');
-
-        $built = WalletPass::generic($ctx)->build();
+        $built = WalletPass::generic($this->samsungGenericContext())
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->withSamsungNotice('Notice')
+            ->build();
 
         $this->expectException(ApplePassNotAvailableException::class);
         $built->apple();
@@ -323,9 +332,10 @@ final class DualWalletBuilderTest extends TestCase
 
     public function testSamsungOnlyBuildGoogleAccessorThrows(): void
     {
-        $ctx = (new WalletPlatformContext())->withSamsung(refId: 'ref-001');
-
-        $built = WalletPass::generic($ctx)->build();
+        $built = WalletPass::generic($this->samsungGenericContext())
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->withSamsungNotice('Notice')
+            ->build();
 
         $this->expectException(GoogleWalletPairNotAvailableException::class);
         $built->google();
@@ -360,7 +370,10 @@ final class DualWalletBuilderTest extends TestCase
                 appLinkData: 'https://example.com',
             );
 
-        $built = WalletPass::offer($ctx, 'Deal', 'Shop', RedemptionChannelEnum::INSTORE)->build();
+        $built = WalletPass::offer($ctx, 'Deal', 'Shop', RedemptionChannelEnum::INSTORE)
+            ->withGoogleValidityWindow('2026-06-01T00:00:00Z', '2026-09-01T00:00:00Z')
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->build();
 
         self::assertSame(PassTypeEnum::COUPON, $built->apple()->passType);
         self::assertSame(GoogleVerticalEnum::OFFER, $built->googleVertical());
@@ -372,9 +385,9 @@ final class DualWalletBuilderTest extends TestCase
 
     public function testMutateSamsung(): void
     {
-        $ctx = (new WalletPlatformContext())->withSamsung(refId: 'ref-mut');
-
-        $built = WalletPass::generic($ctx)
+        $built = WalletPass::generic($this->samsungGenericContext())
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->withSamsungNotice('Notice')
             ->mutateSamsung(static function ($card): void {
                 $card->data[0]->refId = 'ref-mutated';
             })
@@ -390,6 +403,7 @@ final class DualWalletBuilderTest extends TestCase
             appLinkLogo: 'https://example.com/logo.png',
             appLinkName: 'Airlines',
             appLinkData: 'https://example.com',
+            providerName: 'Example Airlines',
         );
 
         $built = WalletPass::flight(
@@ -399,7 +413,10 @@ final class DualWalletBuilderTest extends TestCase
             new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'ZZ'), flightNumber: '101'),
             new AirportInfo(airportIataCode: 'SFO'),
             new AirportInfo(airportIataCode: 'LAX'),
-        )->build();
+        )
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withSamsungLogo('https://example.com/logo.png')
+            ->build();
 
         $card = $built->samsung();
         self::assertSame('boardingpass', $card->type->value);
@@ -419,15 +436,23 @@ final class DualWalletBuilderTest extends TestCase
             appLinkLogo: 'https://example.com/logo.png',
             appLinkName: 'Transit',
             appLinkData: 'https://example.com',
+            providerName: 'City Bus',
         );
 
         $built = WalletPass::transit($ctx, TransitTypeEnum::BUS, TripTypeEnum::ONE_WAY)
             ->withTicketNumber('BUS-7')
+            ->withSeatNumber('Free')
+            ->withLogo('https://example.com/logo.png')
             ->build();
 
         $card = $built->samsung();
         self::assertSame('boardingpass', $card->type->value);
         self::assertSame('buses', $card->subType->value);
+    }
+
+    private function samsungGenericContext(): WalletPlatformContext
+    {
+        return (new WalletPlatformContext())->withSamsung(refId: 'ref-001', providerName: 'Provider');
     }
 
     public function testWithMethodsAreImmutable(): void

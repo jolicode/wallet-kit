@@ -27,6 +27,8 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
 
     private ?string $googleCardTitle = null;
 
+    private ?string $googleHeader = null;
+
     public function __construct(WalletPlatformContext $context)
     {
         parent::__construct($context);
@@ -57,6 +59,17 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
         return $this;
     }
 
+    /**
+     * Sets the Google generic object header (localized EN), usually the holder or main title.
+     * Defaults to the Apple pass description, then to the card title.
+     */
+    public function withGoogleHeader(?string $header): self
+    {
+        $this->googleHeader = $header;
+
+        return $this;
+    }
+
     public function build(): BuiltWalletPass
     {
         $applePass = $this->context->hasApple()
@@ -73,15 +86,15 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
                 linksModuleData: $this->common->linksModuleData,
             );
 
-            $cardTitle = null !== $this->googleCardTitle
-                ? LocalizedStringHelper::en($this->googleCardTitle)
-                : null;
+            $cardTitle = $this->googleCardTitle ?? $this->organizationName();
+            $header = $this->googleHeader ?? $this->nonEmpty($this->context->apple?->description) ?? $cardTitle;
 
             $googleObject = new GenericObject(
                 id: $g->objectId,
                 classId: $g->classId,
                 genericType: $this->genericType,
-                cardTitle: $cardTitle,
+                cardTitle: LocalizedStringHelper::en($cardTitle),
+                header: LocalizedStringHelper::en($header),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 barcode: $this->primaryGoogleBarcode(),
                 validTimeInterval: $this->common->validTimeInterval,
@@ -91,27 +104,47 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
                 state: $this->resolvedGoogleObjectState(),
             );
 
-            $googlePair = new GoogleWalletPair(GoogleVerticalEnum::GENERIC, $googleClass, $googleObject);
+            $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::GENERIC, $googleClass, $googleObject));
         }
 
         $samsungCard = null;
         if ($this->context->hasSamsung()) {
-            $s = $this->context->samsung;
+            $s = $this->samsungContext();
+            $providerName = $this->resolvedSamsungProviderName();
             $attributes = new GenericAttributes(
-                title: $this->googleCardTitle ?? 'Card',
-                providerName: $this->context->hasApple() ? $this->context->apple->organizationName : ($this->googleCardTitle ?? 'Card'),
-                startDate: (int) (microtime(true) * 1000),
-                noticeDesc: $this->context->hasApple() ? $this->context->apple->description : '',
+                title: $this->googleCardTitle ?? $providerName,
+                providerName: $providerName,
+                startDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
+                noticeDesc: $this->resolvedSamsungNotice() ?? '',
                 appLinkLogo: $s->appLinkLogo ?? '',
                 appLinkName: $s->appLinkName ?? '',
                 appLinkData: $s->appLinkData ?? '',
-                bgColor: $this->resolvedBackgroundColor(),
-                serial1: $this->primarySamsungBarcode(),
+                mainImg: $this->resolvedSamsungMainImage(),
                 groupingId: $this->common->groupingIdentifier,
+                endDate: $this->validityEndMillis(),
+                logoImage: $this->resolvedSamsungLogo(),
+                bgColor: $this->resolvedBackgroundColor(),
+                fontColor: $this->resolvedSamsungFontColor(),
+                serial1: $this->primarySamsungBarcode(),
             );
             $samsungCard = $this->createSamsungCard(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, $attributes);
         }
 
         return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    }
+
+    private function organizationName(): string
+    {
+        return $this->nonEmpty($this->context->apple?->organizationName) ?? $this->context->googleIssuerName();
+    }
+
+    private function nonEmpty(?string $value): ?string
+    {
+        return null !== $value && '' !== $value ? $value : null;
+    }
+
+    protected function validateSamsungAttributes(object $attributes): void
+    {
+        self::requireSamsungFields($attributes, ['providerName', 'title', 'mainImg', 'startDate', 'noticeDesc']);
     }
 }

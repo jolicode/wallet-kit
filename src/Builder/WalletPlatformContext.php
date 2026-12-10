@@ -107,7 +107,7 @@ final class WalletPlatformContext
     public function withGoogle(
         string $classId,
         string $objectId,
-        ReviewStatusEnum $defaultReviewStatus = ReviewStatusEnum::DRAFT,
+        ReviewStatusEnum $defaultReviewStatus = ReviewStatusEnum::UNDER_REVIEW,
         StateEnum $defaultObjectState = StateEnum::ACTIVE,
         ?string $issuerName = null,
     ): self {
@@ -130,6 +130,7 @@ final class WalletPlatformContext
         ?string $appLinkLogo = null,
         ?string $appLinkName = null,
         ?string $appLinkData = null,
+        ?string $providerName = null,
     ): self {
         return new self(
             $this->apple,
@@ -140,6 +141,7 @@ final class WalletPlatformContext
                 appLinkLogo: $appLinkLogo,
                 appLinkName: $appLinkName,
                 appLinkData: $appLinkData,
+                providerName: $providerName,
             ),
         );
     }

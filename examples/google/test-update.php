@@ -34,6 +34,7 @@ $context = (new WalletPlatformContext())
 
 // Same pass with different values so you can observe the change
 $built = WalletPass::loyalty($context, programName: 'UPDATED Loyalty ' . date('H:i:s'))
+    ->withProgramLogo('https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png')
     ->withAccount(accountName: 'Jane Doe (updated)', accountId: 'USER-42')
     ->build();
 

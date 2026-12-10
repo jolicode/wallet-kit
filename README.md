@@ -40,7 +40,7 @@ $context = (new WalletPlatformContext())
     ->withGoogle(
         classId: '3388000000012345.example_offer_class',
         objectId: '3388000000012345.example_offer_object',
-        defaultReviewStatus: ReviewStatusEnum::APPROVED,
+        defaultReviewStatus: ReviewStatusEnum::UNDER_REVIEW, // the default; DRAFT classes cannot hold objects
         defaultObjectState: StateEnum::ACTIVE,
     )
     ->withSamsung(
@@ -48,6 +48,7 @@ $context = (new WalletPlatformContext())
         appLinkLogo: 'https://example.com/logo.png',
         appLinkName: 'Example Shop',
         appLinkData: 'https://example.com',
+        providerName: 'Example Shop', // optional: falls back to the Apple organization name
     );
 $built = WalletPass::offer(
     $context,
@@ -62,6 +63,8 @@ $built = WalletPass::offer(
         message: 'SAVE15-2026',
         messageEncoding: 'utf-8',
     ))
+    ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z') // also the Samsung expiry
+    ->withSamsungMainImage('https://example.com/coupon.png')                  // required by Samsung coupons
     ->build();
 
 // $built->apple()     → Pass (coupon)

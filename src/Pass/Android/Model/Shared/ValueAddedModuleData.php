@@ -5,20 +5,21 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 
 /**
- * @phpstan-import-type MoneyType from Money
- * @phpstan-import-type ValueAddedFieldType from ValueAddedField
+ * @phpstan-import-type LocalizedStringType from LocalizedString
+ * @phpstan-import-type ImageType from Image
+ * @phpstan-import-type ModuleViewConstraintsType from ModuleViewConstraints
  *
- * @phpstan-type ValueAddedModuleDataType array{id?: string, totalValue?: MoneyType, fields?: list<ValueAddedFieldType>}
+ * @phpstan-type ValueAddedModuleDataType array{header?: LocalizedStringType, body?: LocalizedStringType, image?: ImageType, uri?: string, sortIndex?: int, viewConstraints?: ModuleViewConstraintsType}
  */
 class ValueAddedModuleData
 {
-    /**
-     * @param list<ValueAddedField>|null $fields
-     */
     public function __construct(
-        public ?string $id = null,
-        public ?Money $totalValue = null,
-        public ?array $fields = null,
+        public ?LocalizedString $header = null,
+        public ?LocalizedString $body = null,
+        public ?Image $image = null,
+        public ?string $uri = null,
+        public ?int $sortIndex = null,
+        public ?ModuleViewConstraints $viewConstraints = null,
     ) {
     }
 }

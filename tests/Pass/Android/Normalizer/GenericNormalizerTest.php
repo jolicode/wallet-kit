@@ -95,11 +95,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class GenericNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -239,6 +242,8 @@ final class GenericNormalizerTest extends TestCase
 
         $classData = $this->serializer->normalize($class);
 
+        self::assertGoogleConformsTo('GenericClass', $classData);
+
         self::assertSame('generic-class-001', $classData['id']);
         self::assertTrue($classData['enableSmartTap']);
         self::assertSame(['issuer-1', 'issuer-2'], $classData['redemptionIssuers']);
@@ -274,6 +279,8 @@ final class GenericNormalizerTest extends TestCase
         self::assertSame('com.example.app', $classData['appLinkData']['androidAppLinkInfo']['appTarget']['packageName']);
 
         $objectData = $this->serializer->normalize($object);
+
+        self::assertGoogleConformsTo('GenericObject', $objectData);
 
         self::assertSame('generic-object-001', $objectData['id']);
         self::assertSame('generic-class-001', $objectData['classId']);

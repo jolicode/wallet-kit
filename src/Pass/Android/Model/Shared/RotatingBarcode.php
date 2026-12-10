@@ -11,7 +11,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
  * @phpstan-import-type RotatingBarcodeTotpDetailsType from RotatingBarcodeTotpDetails
  * @phpstan-import-type RotatingBarcodeValuesType from RotatingBarcodeValues
  *
- * @phpstan-type RotatingBarcodeType array{type?: BarcodeType, renderEncoding?: BarcodeRenderEncoding, valuePattern?: string, alternateText?: string, showCodeText?: LocalizedStringType, totpDetails?: RotatingBarcodeTotpDetailsType, values?: RotatingBarcodeValuesType}
+ * @phpstan-type RotatingBarcodeType array{type?: BarcodeType, renderEncoding?: BarcodeRenderEncoding, valuePattern?: string, alternateText?: string, showCodeText?: LocalizedStringType, totpDetails?: RotatingBarcodeTotpDetailsType, initialRotatingBarcodeValues?: RotatingBarcodeValuesType}
  */
 class RotatingBarcode
 {
@@ -22,7 +22,7 @@ class RotatingBarcode
         public ?string $alternateText = null,
         public ?LocalizedString $showCodeText = null,
         public ?RotatingBarcodeTotpDetails $totpDetails = null,
-        public ?RotatingBarcodeValues $values = null,
+        public ?RotatingBarcodeValues $initialRotatingBarcodeValues = null,
     ) {
     }
 }

@@ -26,20 +26,28 @@ class ValueAddedModuleDataNormalizer implements NormalizerInterface, NormalizerA
     {
         $data = [];
 
-        if (null !== $object->id) {
-            $data['id'] = $object->id;
+        if (null !== $object->header) {
+            $data['header'] = $this->normalizer->normalize($object->header, $format, $context);
         }
 
-        if (null !== $object->totalValue) {
-            $data['totalValue'] = $this->normalizer->normalize($object->totalValue, $format, $context);
+        if (null !== $object->body) {
+            $data['body'] = $this->normalizer->normalize($object->body, $format, $context);
         }
 
-        if (null !== $object->fields) {
-            $fields = [];
-            foreach ($object->fields as $field) {
-                $fields[] = $this->normalizer->normalize($field, $format, $context);
-            }
-            $data['fields'] = $fields;
+        if (null !== $object->image) {
+            $data['image'] = $this->normalizer->normalize($object->image, $format, $context);
+        }
+
+        if (null !== $object->uri) {
+            $data['uri'] = $object->uri;
+        }
+
+        if (null !== $object->sortIndex) {
+            $data['sortIndex'] = $object->sortIndex;
+        }
+
+        if (null !== $object->viewConstraints) {
+            $data['viewConstraints'] = $this->normalizer->normalize($object->viewConstraints, $format, $context);
         }
 
         return $data;

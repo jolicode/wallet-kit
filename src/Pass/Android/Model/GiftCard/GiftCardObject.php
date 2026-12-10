@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Model\GiftCard;
 
-use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
@@ -54,7 +53,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
  *     balanceUpdateTime?: GoogleDateTimeType,
  *     eventNumber?: string,
  *     barcode?: GoogleBarcodeType,
- *     hexBackgroundColor?: string,
  *     messages?: list<GoogleMessageType>,
  *     validTimeInterval?: TimeIntervalType,
  *     smartTapRedemptionValue?: string,
@@ -94,7 +92,6 @@ class GiftCardObject
         public ?GoogleDateTime $balanceUpdateTime = null,
         public ?string $eventNumber = null,
         public ?Barcode $barcode = null,
-        public ?Color $hexBackgroundColor = null,
         public ?array $messages = null,
         public ?TimeInterval $validTimeInterval = null,
         public ?string $smartTapRedemptionValue = null,

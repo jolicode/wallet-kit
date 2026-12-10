@@ -149,10 +149,6 @@ class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['saveRestrictions'] = $this->normalizer->normalize($object->saveRestrictions, $format, $context);
         }
 
-        if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
-        }
-
         return $data;
     }
 

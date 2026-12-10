@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Model\PayAsYouGo;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SamsungImageType from SamsungImage
- * @phpstan-import-type SamsungBarcodeType from SamsungBarcode
- * @phpstan-import-type SamsungLocationType from Location
+ * @phpstan-import-type SerialType from SerialTypeEnum
+ * @phpstan-import-type PtFormat from PtFormatEnum
+ * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type PayAsYouGoAttributesType array{
  *     title: string,
@@ -20,22 +25,28 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     barcode: SamsungBarcodeType,
+ *     'barcode.value'?: string,
+ *     'barcode.serialType'?: SerialType,
+ *     'barcode.ptFormat'?: PtFormat,
+ *     'barcode.ptSubFormat'?: PtSubFormat,
+ *     'barcode.errorCorrectionLevel'?: string,
  *     subtitle1?: string,
- *     logoImage?: SamsungImageType,
+ *     logoImage?: string,
+ *     'logoImage.darkUrl'?: string,
+ *     'logoImage.lightUrl'?: string,
  *     providerName?: string,
  *     holderName?: string,
  *     startDate?: int,
  *     endDate?: int,
  *     bgColor?: string,
- *     fontColor?: string,
+ *     fontColor?: FontColor,
  *     bgImage?: string,
  *     blinkColor?: string,
  *     csInfo?: string,
  *     identifier?: string,
  *     grade?: string,
  *     summaryUrl?: string,
- *     locations?: list<SamsungLocationType>,
+ *     locations?: string,
  *     preventCaptureYn?: string,
  * }
  */
@@ -58,7 +69,7 @@ class PayAsYouGoAttributes
         public ?int $startDate = null,
         public ?int $endDate = null,
         public ?Color $bgColor = null,
-        public ?Color $fontColor = null,
+        public ?FontColorEnum $fontColor = null,
         public ?string $bgImage = null,
         public ?Color $blinkColor = null,
         public ?string $csInfo = null,

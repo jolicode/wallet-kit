@@ -61,12 +61,8 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
             $data['flightStatus'] = $object->flightStatus->value;
         }
 
-        if (null !== $object->boardingPolicy) {
-            $data['boardingPolicy'] = $object->boardingPolicy->value;
-        }
-
-        if (null !== $object->seatClassPolicy) {
-            $data['seatClassPolicy'] = $object->seatClassPolicy->value;
+        if (null !== $object->boardingAndSeatingPolicy) {
+            $data['boardingAndSeatingPolicy'] = $this->normalizer->normalize($object->boardingAndSeatingPolicy, $format, $context);
         }
 
         if (null !== $object->localizedIssuerName) {

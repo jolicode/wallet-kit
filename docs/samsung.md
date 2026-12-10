@@ -153,6 +153,7 @@ $context = (new WalletPlatformContext())->withSamsung(
     appLinkLogo: 'https://example.com/logo.png',
     appLinkName: 'Example Shop',
     appLinkData: 'https://example.com',
+    providerName: 'Example Shop',
 );
 
 $built = WalletPass::offer(
@@ -165,7 +166,10 @@ $built = WalletPass::offer(
     format: BarcodeFormatEnum::QR,
     message: 'SAVE15',
     messageEncoding: 'utf-8',
-))->build();
+))
+    ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z') // Samsung expiry (required)
+    ->withSamsungMainImage('https://example.com/coupon.png')                  // Samsung mainImg (required)
+    ->build();
 
 $card = $built->samsung();
 

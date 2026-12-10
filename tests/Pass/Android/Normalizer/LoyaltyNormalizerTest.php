@@ -94,11 +94,14 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketRestrictionsNormali
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TicketSeatNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
+use Jolicode\WalletKit\Tests\Builder\PayloadAssertTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
 final class LoyaltyNormalizerTest extends TestCase
 {
+    use PayloadAssertTrait;
+
     private Serializer $serializer;
 
     protected function setUp(): void
@@ -224,7 +227,6 @@ final class LoyaltyNormalizerTest extends TestCase
                 alternateText: 'LOYALTY123',
                 renderEncoding: BarcodeRenderEncodingEnum::UTF_8,
             ),
-            hexBackgroundColor: Color::fromHex('#4A2F1B'),
             messages: $messages,
             validTimeInterval: new TimeInterval(
                 new GoogleDateTime('2025-01-01T00:00:00Z'),
@@ -248,6 +250,8 @@ final class LoyaltyNormalizerTest extends TestCase
         );
 
         $classData = $this->serializer->normalize($class);
+
+        self::assertGoogleConformsTo('LoyaltyClass', $classData);
 
         self::assertSame('loyalty-class-001', $classData['id']);
         self::assertSame('Coffee Rewards Inc.', $classData['issuerName']);
@@ -295,12 +299,14 @@ final class LoyaltyNormalizerTest extends TestCase
 
         $objectData = $this->serializer->normalize($object);
 
+        self::assertGoogleConformsTo('LoyaltyObject', $objectData);
+
         self::assertSame('loyalty-object-001', $objectData['id']);
         self::assertSame('loyalty-class-001', $objectData['classId']);
         self::assertSame('ACTIVE', $objectData['state']);
         self::assertSame('Jane Doe', $objectData['accountName']);
         self::assertSame('ACCT-12345', $objectData['accountId']);
-        self::assertSame('#4a2f1b', $objectData['hexBackgroundColor']);
+        self::assertArrayNotHasKey('hexBackgroundColor', $objectData);
         self::assertSame('loyalty-redeem-123', $objectData['smartTapRedemptionValue']);
         self::assertFalse($objectData['disableExpirationNotification']);
         self::assertSame(['offer-1', 'offer-2'], $objectData['linkedOfferIds']);

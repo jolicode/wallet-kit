@@ -132,9 +132,10 @@ function extractKeysFromPhpStanArrayShape(string $content, string $typeName): ar
         if ($line === '' || str_starts_with($line, '//')) {
             continue;
         }
-        if (preg_match_all('/(?:^|,\s*)([a-zA-Z_][a-zA-Z0-9_]*)\??\s*:/', $line, $km)) {
-            foreach ($km[1] as $key) {
-                $keys[] = $key;
+        // Flat Samsung attribute keys are quoted in shapes: 'barcode.value'?: string
+        if (preg_match_all('/(?:^|,\s*)(?:\'([^\']+)\'|([a-zA-Z_][a-zA-Z0-9_]*))\??\s*:/', $line, $km, PREG_SET_ORDER)) {
+            foreach ($km as $match) {
+                $keys[] = '' !== $match[1] ? $match[1] : $match[2];
             }
         }
     }

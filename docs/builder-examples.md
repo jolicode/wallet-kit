@@ -48,7 +48,8 @@ $context = (new WalletPlatformContext())
     ->withGoogle(
         classId: '3388000000012345.example_flight_class',
         objectId: '3388000000012345.example_flight_object',
-        defaultReviewStatus: ReviewStatusEnum::APPROVED,
+        // DRAFT classes cannot hold objects; UNDER_REVIEW (the default) is the only other value accepted on insert.
+        defaultReviewStatus: ReviewStatusEnum::UNDER_REVIEW,
         defaultObjectState: StateEnum::ACTIVE,
     );
 ```
@@ -114,7 +115,7 @@ $built = WalletPass::offer(
 $pair = $built->google();
 ```
 
-**Samsung-only** (Samsung requires `appLinkLogo`, `appLinkName`, `appLinkData` on all card types). After `build()`, use `$built->samsung()`; `$built->apple()` and `$built->google()` throw.
+**Samsung-only** (Samsung requires `appLinkLogo`, `appLinkName`, `appLinkData` on every card type except generic, and a non-empty `providerName`: pass it to `withSamsung()` or let it fall back to the Apple organization name / Google issuer name). Coupons also need a main image and an expiry, taken from the validity window end. After `build()`, use `$built->samsung()`; `$built->apple()` and `$built->google()` throw.
 
 ```php
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
@@ -128,6 +129,7 @@ $samsungContext = (new WalletPlatformContext())->withSamsung(
     appLinkLogo: 'https://example.com/logo.png',
     appLinkName: 'Example Shop',
     appLinkData: 'https://example.com',
+    providerName: 'Example Shop',
 );
 
 $built = WalletPass::offer(
@@ -140,7 +142,10 @@ $built = WalletPass::offer(
     format: BarcodeFormatEnum::QR,
     message: 'SAVE10',
     messageEncoding: 'utf-8',
-))->build();
+))
+    ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z') // Samsung expiry
+    ->withSamsungMainImage('https://example.com/coupon.png')
+    ->build();
 
 $card = $built->samsung();
 ```
@@ -165,7 +170,7 @@ $allContext = (new WalletPlatformContext())
     ->withGoogle(
         classId: '3388000000012345.example_offer_class',
         objectId: '3388000000012345.example_offer_object',
-        defaultReviewStatus: ReviewStatusEnum::APPROVED,
+        defaultReviewStatus: ReviewStatusEnum::UNDER_REVIEW,
         defaultObjectState: StateEnum::ACTIVE,
     )
     ->withSamsung(
@@ -175,7 +180,10 @@ $allContext = (new WalletPlatformContext())
         appLinkData: 'https://example.com',
     );
 
-$built = WalletPass::offer($allContext, '20% off', 'Example Shop', RedemptionChannelEnum::BOTH)->build();
+$built = WalletPass::offer($allContext, '20% off', 'Example Shop', RedemptionChannelEnum::BOTH)
+    ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z')
+    ->withSamsungMainImage('https://example.com/coupon.png')
+    ->build();
 
 $applePass = $built->apple();
 $googlePair = $built->google();
@@ -194,6 +202,7 @@ $samsungCard = $built->samsung();
 declare(strict_types=1);
 
 use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
@@ -210,14 +219,15 @@ $built = WalletPass::generic($context)
         ],
     ))
     ->withGenericType(GenericTypeEnum::GYM_MEMBERSHIP)
-    ->withGoogleCardTitle('Gym membership')
+    ->withGoogleCardTitle('Gym membership')   // Google cardTitle (defaults to the organization name)
+    ->withGoogleHeader('Jane Doe')            // Google header (defaults to the Apple description)
     ->addAppleBarcode(new Barcode(
         altText: 'Member ID',
         format: BarcodeFormatEnum::QR,
         message: 'MEM8842',
         messageEncoding: 'utf-8',
     ))
-    ->withGoogleHexBackgroundColor('#1a237e')
+    ->withBackgroundColor(Color::fromHex('#1a237e'))
     ->withGrouping('membership-2026', 0)
     ->build();
 ```
@@ -234,6 +244,7 @@ $built = WalletPass::generic($context)
 declare(strict_types=1);
 
 use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
@@ -269,10 +280,11 @@ declare(strict_types=1);
 use Jolicode\WalletKit\Builder\WalletPass;
 
 $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
+    ->withProgramLogo('https://example.com/gold-logo.png') // required by Google loyalty classes
     ->withAccount(accountName: 'Alex Martin', accountId: 'GLD-991122')
     ->withAppleWebService(
         url: 'https://api.example.com/v1/passes/',
-        authenticationToken: 'opaque-shared-secret',
+        authenticationToken: 'opaque-shared-secret-at-least-16-chars',
     )
     ->withGrouping('loyalty-tier-gold', 2)
     ->build();
@@ -294,8 +306,14 @@ use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
 
 $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
+    ->withVenue('Main Hall', '1 Music Street, Paris')                    // Google EventVenue
+    ->withEventDateTime(                                                  // Google EventDateTime, Samsung start/end
+        new \DateTimeImmutable('2026-07-20T20:00:00+02:00'),
+        new \DateTimeImmutable('2026-07-20T23:30:00+02:00'),
+        doorsOpen: new \DateTimeImmutable('2026-07-20T19:00:00+02:00'),
+    )
     ->withTicketHolderName('Sam Rivera')
-    ->withTicketNumber('EVT-7F3A-9910')
+    ->withTicketNumber('EVT-7F3A-9910')                                  // Samsung reservationNumber (required)
     ->addAppleBarcode(new Barcode(
         altText: 'Entry',
         format: BarcodeFormatEnum::QR,
@@ -317,6 +335,7 @@ $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
 declare(strict_types=1);
 
 use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
@@ -337,11 +356,14 @@ $built = WalletPass::flight(
     origin: new AirportInfo(airportIataCode: 'CDG', gate: 'K42'),
     destination: new AirportInfo(airportIataCode: 'JFK', terminal: '4'),
 )
+    ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:30:00')) // required by Google, local airport time
     ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(
         boardingGroup: '2',
+        seatNumber: '14A',          // required by Samsung boarding passes
+        seatClass: 'Economy',
         sequenceNumber: '042',
     ))
-    ->withAppleForegroundColor('rgb(255, 255, 255)')
+    ->withForegroundColor(Color::fromHex('#ffffff'))
     ->build();
 ```
 
@@ -366,7 +388,11 @@ $built = WalletPass::transit(
     transitType: TransitTypeEnum::RAIL,
     tripType: TripTypeEnum::ONE_WAY,
 )
+    ->withLogo('https://example.com/operator-logo.png') // required by Google transit classes (and Samsung providerLogo)
     ->withTicketNumber('TCK-RAIL-884499')
+    ->withTitle('Paris → Lyon')                           // Samsung title
+    ->withRoute('Paris Gare de Lyon', 'Lyon Part-Dieu')   // Samsung departName / arriveName
+    ->withSeatNumber('12')                                // Samsung seatNumber (required)
     ->withGoogleObjectState(StateEnum::ACTIVE)
     ->build();
 ```
@@ -385,12 +411,15 @@ Google `TransitTypeEnum` cases (`BUS`, `RAIL`, `TRAM`, `FERRY`, …) are mapped 
 declare(strict_types=1);
 
 use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Common\Color;
 
 $built = WalletPass::giftCard($context, cardNumber: '6034932523842700')
-    ->withPin('4829')
-    ->withGoogleHexBackgroundColor('#4e342e')
+    ->withPin('4829')                                // Google pin, Samsung barcode.pin
+    ->withBackgroundColor(Color::fromHex('#4e342e')) // Google class color (objects have none)
     ->build();
 ```
+
+Without an Apple barcode, the Samsung card shows the card number as a serial number (`barcode.serialType: SERIALNUMBER`).
 
 ---
 
@@ -402,24 +431,43 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 |--------|------|
 | `addAppleBarcode` | Adds a barcode on the Apple pass; the **first** one is mirrored on Google unless you override. |
 | `withGoogleBarcodeOverride` | Forces the Google object barcode. |
-| `withAppleBackgroundColor` / `withGoogleHexBackgroundColor` | Colors per platform. |
-| `withBackgroundColor` | Single color: `Color::fromRgbString('rgb(40, 80, 120)')` renders both Apple RGB and Google hex. |
-| `withAppleForegroundColor` / `withAppleLabelColor` | Apple-only styling. |
+| `withBackgroundColor` | Single color: `Color::fromRgbString('rgb(40, 80, 120)')` renders Apple RGB, Google class hex and Samsung `bgColor`. |
+| `withForegroundColor` | Apple `foregroundColor`; also picks the Samsung `fontColor` (`light` for a light foreground, `dark` otherwise). |
+| `withLabelColor` | Apple-only styling. |
 | `withGrouping` | Apple `groupingIdentifier` + Google `GroupingInfo`. |
-| `withAppleWebService` | Apple pass update web service URL and token. |
+| `withAppleWebService` | Apple pass update web service URL and token (overrides the context's `webServiceURL` / `authenticationToken`). |
+| `withAppleAuthenticationToken` | Per-pass token completing a Web Service URL set on the context (e.g. by the Symfony bundle). Apple requires URL and token together, the URL over HTTPS and the token at least 16 characters. |
 | `withAppleAppLaunchUrl` / `withAppleAssociatedStoreIdentifiers` | Associated app hints (Apple). |
 | `withAppleExpiration` | Apple expiration / voided. |
 | `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window. |
 | `withGoogleReviewStatus` / `withGoogleObjectState` | Overrides context defaults for Google class/object lifecycle. |
 | `withAppLinkData` / `withGoogleLinksModuleData` | Links and app deep links (Google; Apple where mapped). |
+| `withSamsungMainImage` / `withSamsungLogo` / `withSamsungNotice` | Samsung `mainImg`, `logoImage`/`providerLogo` (dark/light variants default to the main URL) and `noticeDesc` (defaults to the Apple description). |
 | `mutateApple(callable)` | Escape hatch to tweak the Apple `Pass` before `build()` returns. |
+| `mutateGoogle(callable)` | Escape hatch to tweak the Google class/object pair before `build()` returns. |
 | `mutateSamsung(callable)` | Escape hatch to tweak the Samsung `Card` before `build()` returns. |
+
+### Required inputs
+
+Each platform rejects payloads with missing required fields, so `build()` throws a [`MissingRequiredFieldException`](../src/Exception/MissingRequiredFieldException.php) (naming the field and the setter to call) instead of returning one. The checks run **after** `mutateGoogle()` / `mutateSamsung()`, so a mutator can also supply a field.
+
+| Platform | Vertical | Required input |
+|----------|----------|----------------|
+| Google | Loyalty | `withProgramLogo()` |
+| Google | Transit | `withLogo()` |
+| Google | Flight | `withLocalScheduledDepartureDateTime()` or a validity window start |
+| Samsung | all but generic | `appLinkLogo`, `appLinkName`, `appLinkData` on `withSamsung()`; a provider name |
+| Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end (expiry) |
+| Samsung | Event ticket | `withSamsungMainImage()`, `withSamsungLogo()`, `withTicketNumber()`, `withEventDateTime()` or validity start, a notice |
+| Samsung | Generic | `withSamsungMainImage()`, a notice |
+| Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`) |
+| Samsung | Transit | `withLogo()` or `withSamsungLogo()`, `withSeatNumber()`, `withTicketNumber()` |
 
 ---
 
 ## Limitations
 
 - The library does **not** sign `.pkpass` bundles, call Google Wallet REST APIs, or tokenize Samsung Wallet payloads.
-- Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateSamsung`, or adjust the returned Google class/object after `build()` for platform-specific details.
+- Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateGoogle` or `mutateSamsung` for platform-specific details.
 - A [`WalletPlatformContext`](../src/Builder/WalletPlatformContext.php) with **no** platform slice will produce a `BuiltWalletPass` where all accessors throw. Google contexts without an `issuerName` must have an Apple context to fall back on (via `organizationName`).
 - Samsung **Digital ID** and **Pay As You Go** card types have no Apple/Google equivalent and are not exposed through `WalletPass` factory methods. Build them directly via the Samsung model classes under `src/Pass/Samsung/Model/`.

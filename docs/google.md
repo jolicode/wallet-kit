@@ -179,7 +179,7 @@ $context = (new WalletPlatformContext())->withGoogle(
     classId: '3388000000012345.membership_class',
     objectId: '3388000000012345.membership_obj_001',
     issuerName: 'Example Gym',
-    defaultReviewStatus: ReviewStatusEnum::APPROVED,
+    defaultReviewStatus: ReviewStatusEnum::UNDER_REVIEW,
     defaultObjectState: StateEnum::ACTIVE,
 );
 

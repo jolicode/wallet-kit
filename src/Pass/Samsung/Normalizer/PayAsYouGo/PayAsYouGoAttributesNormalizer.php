@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Samsung\Normalizer\PayAsYouGo;
 
 use Jolicode\WalletKit\Pass\Samsung\Model\PayAsYouGo\PayAsYouGoAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -30,15 +31,16 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
             'appLinkLogo' => $object->appLinkLogo,
             'appLinkName' => $object->appLinkName,
             'appLinkData' => $object->appLinkData,
-            'barcode' => $this->normalizer->normalize($object->barcode, $format, $context),
         ];
+
+        $data += SamsungFlatKeys::prefix('barcode', $this->normalizer->normalize($object->barcode, $format, $context));
 
         if (null !== $object->subtitle1) {
             $data['subtitle1'] = $object->subtitle1;
         }
 
         if (null !== $object->logoImage) {
-            $data['logoImage'] = $this->normalizer->normalize($object->logoImage, $format, $context);
+            $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
         }
 
         if (null !== $object->providerName) {
@@ -62,7 +64,7 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
         }
 
         if (null !== $object->fontColor) {
-            $data['fontColor'] = $object->fontColor->hex();
+            $data['fontColor'] = $object->fontColor->value;
         }
 
         if (null !== $object->bgImage) {
@@ -94,7 +96,7 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
             foreach ($object->locations as $location) {
                 $locations[] = $this->normalizer->normalize($location, $format, $context);
             }
-            $data['locations'] = $locations;
+            $data['locations'] = SamsungFlatKeys::locations($locations);
         }
 
         if (null !== $object->preventCapture) {

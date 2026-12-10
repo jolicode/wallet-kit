@@ -17,6 +17,8 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Loyalty\LoyaltyAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
@@ -59,7 +61,7 @@ final class SamsungNormalizerTest extends TestCase
 
     public function testBoardingPassCard(): void
     {
-        $barcode = new SamsungBarcode(SerialTypeEnum::QRCODE, 'BOARDING123', 'qrcode');
+        $barcode = new SamsungBarcode(SerialTypeEnum::QRCODE, 'BOARDING123', PtFormatEnum::QRCODE, PtSubFormatEnum::QR_CODE);
         $attributes = new BoardingPassAttributes(
             title: 'Flight ZZ412',
             providerName: 'Example Airlines',
@@ -107,11 +109,15 @@ final class SamsungNormalizerTest extends TestCase
         self::assertSame('XK4P2Q', $attrs['reservationNumber']);
         self::assertSame('Y', $attrs['preventCaptureYn']);
 
-        self::assertSame('QRCODE', $attrs['barcode']['serialType']);
-        self::assertSame('BOARDING123', $attrs['barcode']['value']);
+        self::assertSame('QRCODE', $attrs['barcode.serialType']);
+        self::assertSame('BOARDING123', $attrs['barcode.value']);
+        self::assertSame('QRCODE', $attrs['barcode.ptFormat']);
+        self::assertSame('QR_CODE', $attrs['barcode.ptSubFormat']);
+        self::assertArrayNotHasKey('barcode', $attrs);
 
-        self::assertSame('https://example.com/dark.png', $attrs['providerLogo']['darkUrl']);
-        self::assertSame('https://example.com/light.png', $attrs['providerLogo']['lightUrl']);
+        self::assertSame('https://example.com/dark.png', $attrs['providerLogo.darkUrl']);
+        self::assertSame('https://example.com/light.png', $attrs['providerLogo.lightUrl']);
+        self::assertArrayNotHasKey('providerLogo', $attrs);
     }
 
     public function testEventTicketCard(): void
@@ -128,7 +134,7 @@ final class SamsungNormalizerTest extends TestCase
             appLinkData: 'https://example.com',
             holderName: 'Sam Rivera',
             bgColor: Color::fromHex('#FF6B35'),
-            locations: [new Location(48.8566, 2.3522, '123 Rue Example', 'Venue')],
+            locations: [new Location('123 Rue Example', 'Venue', 48.8566, 2.3522)],
             preventCapture: false,
             noNetworkSupport: true,
         );
@@ -150,9 +156,12 @@ final class SamsungNormalizerTest extends TestCase
         self::assertSame('#ff6b35', $attrs['bgColor']);
         self::assertSame('N', $attrs['preventCaptureYn']);
         self::assertSame('Y', $attrs['noNetworkSupportYn']);
-        self::assertCount(1, $attrs['locations']);
-        self::assertSame(48.8566, $attrs['locations'][0]['lat']);
-        self::assertSame('Venue', $attrs['locations'][0]['name']);
+        self::assertIsString($attrs['locations']);
+        $locations = json_decode($attrs['locations'], true, 512, \JSON_THROW_ON_ERROR);
+        self::assertCount(1, $locations);
+        self::assertSame(48.8566, $locations[0]['lat']);
+        self::assertSame('Venue', $locations[0]['name']);
+        self::assertSame('123 Rue Example', $locations[0]['address']);
     }
 
     public function testCouponCard(): void
@@ -184,7 +193,7 @@ final class SamsungNormalizerTest extends TestCase
         self::assertSame('Y', $attrs['deletableYn']);
         self::assertSame('Y', $attrs['displayRedeemButtonYn']);
         self::assertSame('Y', $attrs['notificationYn']);
-        self::assertSame('BARCODE', $attrs['barcode']['serialType']);
+        self::assertSame('BARCODE', $attrs['barcode.serialType']);
     }
 
     public function testGiftCardCard(): void
@@ -262,7 +271,8 @@ final class SamsungNormalizerTest extends TestCase
         self::assertSame('Gold Member', $attrs['subtitle']);
         self::assertSame('membership-2026', $attrs['groupingId']);
         self::assertSame('Y', $attrs['privacyModeYn']);
-        self::assertSame('QRCODE', $attrs['serial1']['serialType']);
+        self::assertSame('QRCODE', $attrs['serial1.serialType']);
+        self::assertSame('MEM8842', $attrs['serial1.value']);
     }
 
     public function testLocalization(): void

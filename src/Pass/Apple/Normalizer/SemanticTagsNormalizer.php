@@ -122,21 +122,6 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
         $this->setIfNotNull($data, 'internationalDocumentsAreVerified', $object->internationalDocumentsAreVerified);
         $this->setIfNotNull($data, 'internationalDocumentsVerifiedDeclarationName', $object->internationalDocumentsVerifiedDeclarationName);
 
-        // -- Boarding pass: URLs / services --
-        $this->setIfNotNull($data, 'purchaseAdditionalBaggageURL', $object->purchaseAdditionalBaggageURL);
-        $this->setIfNotNull($data, 'transitProviderEmail', $object->transitProviderEmail);
-        $this->setIfNotNull($data, 'transitProviderPhoneNumber', $object->transitProviderPhoneNumber);
-        $this->setIfNotNull($data, 'transitProviderWebsiteURL', $object->transitProviderWebsiteURL);
-        $this->setIfNotNull($data, 'businessChatIdentifier', $object->businessChatIdentifier);
-        $this->setIfNotNull($data, 'changeSeatURL', $object->changeSeatURL);
-        $this->setIfNotNull($data, 'entertainmentURL', $object->entertainmentURL);
-        $this->setIfNotNull($data, 'purchaseWifiURL', $object->purchaseWifiURL);
-        $this->setIfNotNull($data, 'managementURL', $object->managementURL);
-        $this->setIfNotNull($data, 'orderFoodURL', $object->orderFoodURL);
-        $this->setIfNotNull($data, 'purchaseLoungeAccessURL', $object->purchaseLoungeAccessURL);
-        $this->setIfNotNull($data, 'reportLostBagURL', $object->reportLostBagURL);
-        $this->setIfNotNull($data, 'trackBagsURL', $object->trackBagsURL);
-        $this->setIfNotNull($data, 'upgradeURL', $object->upgradeURL);
         $this->setIfNotNull($data, 'loungePlaceIDs', $object->loungePlaceIDs);
 
         // -- Store card / Coupon --

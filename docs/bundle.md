@@ -163,6 +163,14 @@ final class PassController
 }
 ```
 
+The context's `webServiceURL` reaches `pass.json`, but the authentication token is per pass, so give it to each builder with `withAppleAuthenticationToken()`. It must be the token your [`ApplePassProviderInterface::getAuthenticationToken()`](../src/Bundle/Apple/ApplePassProviderInterface.php) returns for that serial number. Apple requires the URL and the token together, so `build()` throws an [`InvalidAppleWebServiceException`](../src/Exception/InvalidAppleWebServiceException.php) when the token is missing or shorter than 16 characters.
+
+```php
+$built = WalletPass::loyalty($this->contextFactory->createContext()->withApple(/* serial, organization, description */), 'Rewards')
+    ->withAppleAuthenticationToken($tokenStoredForThisSerial)
+    ->build();
+```
+
 The factory also exposes `getGoogleCredentials()`, `getSamsungCredentials()`, and `getRoutePrefix()` for direct access to platform credentials.
 
 ---
