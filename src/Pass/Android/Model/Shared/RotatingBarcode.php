@@ -16,8 +16,8 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 class RotatingBarcode
 {
     public function __construct(
-        public ?BarcodeTypeEnum $type = null,
-        public ?BarcodeRenderEncodingEnum $renderEncoding = null,
+        public BarcodeTypeEnum|string|null $type = null,
+        public BarcodeRenderEncodingEnum|string|null $renderEncoding = null,
         public ?string $valuePattern = null,
         public ?string $alternateText = null,
         public ?LocalizedString $showCodeText = null,

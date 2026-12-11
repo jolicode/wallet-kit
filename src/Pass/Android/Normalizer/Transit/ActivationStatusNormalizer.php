@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Transit;
 
 use Jolicode\WalletKit\Pass\Android\Model\Transit\ActivationStatus;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type ActivationStatusType from ActivationStatus
  */
-class ActivationStatusNormalizer implements NormalizerInterface
+class ActivationStatusNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param ActivationStatus     $object
      * @param array<string, mixed> $context
@@ -23,7 +29,7 @@ class ActivationStatusNormalizer implements NormalizerInterface
         $data = [];
 
         if (null !== $object->state) {
-            $data['state'] = $object->state->value;
+            $data['state'] = GoogleEnumValue::value($object->state);
         }
 
         return $data;

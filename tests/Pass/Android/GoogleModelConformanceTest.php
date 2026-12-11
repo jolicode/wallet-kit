@@ -85,6 +85,13 @@ final class GoogleModelConformanceTest extends TestCase
     public static function denormalizableModels(): iterable
     {
         foreach ([
+            GenericClass::class, GenericObject::class,
+            LoyaltyClass::class, LoyaltyObject::class,
+            OfferClass::class, OfferObject::class,
+            GiftCardClass::class, GiftCardObject::class,
+            EventTicketClass::class, EventTicketObject::class,
+            FlightClass::class, FlightObject::class,
+            TransitClass::class, TransitObject::class,
             Issuer::class, IssuerContactInfo::class, SmartTapMerchantData::class, AuthenticationKey::class,
             SmartTap::class, IssuerToUserInfo::class, SignUpInfo::class,
             Permissions::class, Permission::class,

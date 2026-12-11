@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeTotpDetailsTotpParameters;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type RotatingBarcodeTotpDetailsTotpParametersType from RotatingBarcodeTotpDetailsTotpParameters
  */
-class RotatingBarcodeTotpDetailsTotpParametersNormalizer implements NormalizerInterface
+class RotatingBarcodeTotpDetailsTotpParametersNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param RotatingBarcodeTotpDetailsTotpParameters $object
      * @param array<string, mixed>                     $context

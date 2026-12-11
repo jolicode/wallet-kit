@@ -476,6 +476,83 @@ final class ApplePushNotifierTest extends TestCase
         self::assertSame(2, $requests);
     }
 
+    public function testExpiredProviderTokenIsRefreshedOncePerBatchAndRetriesRunConcurrently(): void
+    {
+        $log = [];
+        $attempts = [];
+        $httpClient = new MockHttpClient(static function (string $method, string $url) use (&$log, &$attempts) {
+            $token = substr($url, strrpos($url, '/') + 1);
+            $attempts[$token] = ($attempts[$token] ?? 0) + 1;
+
+            if (1 === $attempts[$token]) {
+                return new MockResponse('{"reason":"ExpiredProviderToken"}', ['http_code' => 403]);
+            }
+
+            $log[] = 'send:' . $token;
+
+            // The body is produced only when the response is read.
+            $body = (static function () use (&$log, $token): \Generator {
+                $log[] = 'read:' . $token;
+
+                yield '{}';
+            })();
+
+            return new MockResponse($body, ['http_code' => 200, 'response_headers' => ['apns-id' => 'retry-' . $token]]);
+        });
+
+        $authenticator = new class implements ApnsAuthenticatorInterface {
+            public int $refreshes = 0;
+
+            public function getRequestOptions(string $passTypeId): array
+            {
+                return [];
+            }
+
+            public function onExpiredProviderToken(): bool
+            {
+                ++$this->refreshes;
+
+                return true;
+            }
+        };
+
+        $tokens = ['token-1', 'token-2', 'token-3', 'token-4', 'token-5'];
+        $responses = (new ApplePushNotifier($httpClient, $authenticator))->sendBatchUpdateNotifications($tokens, 'pass.com.example');
+
+        self::assertSame(1, $authenticator->refreshes, 'the provider token is refreshed once per batch');
+        self::assertSame(10, array_sum($attempts));
+        self::assertSame(['send:token-1', 'send:token-2', 'send:token-3', 'send:token-4', 'send:token-5'], \array_slice($log, 0, 5), 'every retry is fired before any is read');
+        self::assertCount(5, $responses);
+
+        foreach ($tokens as $i => $token) {
+            self::assertSame($token, $responses[$i]->getPushToken());
+            self::assertTrue($responses[$i]->isSuccessful());
+            self::assertSame('retry-' . $token, $responses[$i]->getApnsId());
+        }
+    }
+
+    public function testOnlyExpiredTokensAreRetriedInABatch(): void
+    {
+        $attempts = [];
+        $httpClient = new MockHttpClient(static function (string $method, string $url) use (&$attempts) {
+            $token = substr($url, strrpos($url, '/') + 1);
+            $attempts[$token] = ($attempts[$token] ?? 0) + 1;
+
+            return match (true) {
+                'token-2' === $token && 1 === $attempts[$token] => new MockResponse('{"reason":"ExpiredProviderToken"}', ['http_code' => 403]),
+                'token-3' === $token => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
+                default => new MockResponse('', ['http_code' => 200]),
+            };
+        });
+
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+
+        self::assertSame(['token-1' => 1, 'token-2' => 2, 'token-3' => 1], $attempts);
+        self::assertTrue($responses[0]->isSuccessful());
+        self::assertTrue($responses[1]->isSuccessful());
+        self::assertSame(400, $responses[2]->getStatusCode());
+    }
+
     /**
      * @param array<string, mixed> $options
      *

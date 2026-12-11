@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard;
 
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +21,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type GiftCardClassType from GiftCardClass
  */
-class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,7 +37,7 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
         $data = [
             'id' => $object->id,
             'issuerName' => $object->issuerName,
-            'reviewStatus' => $object->reviewStatus->value,
+            'reviewStatus' => GoogleEnumValue::value($object->reviewStatus),
         ];
 
         if (null !== $object->merchantName) {
@@ -99,7 +109,7 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->multipleDevicesAndHoldersAllowedStatus) {
-            $data['multipleDevicesAndHoldersAllowedStatus'] = $object->multipleDevicesAndHoldersAllowedStatus->value;
+            $data['multipleDevicesAndHoldersAllowedStatus'] = GoogleEnumValue::value($object->multipleDevicesAndHoldersAllowedStatus);
         }
 
         if (null !== $object->callbackOptions) {
@@ -111,7 +121,7 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->viewUnlockRequirement) {
-            $data['viewUnlockRequirement'] = $object->viewUnlockRequirement->value;
+            $data['viewUnlockRequirement'] = GoogleEnumValue::value($object->viewUnlockRequirement);
         }
 
         if (null !== $object->messages) {
@@ -167,7 +177,7 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
+            $data['notifyPreference'] = GoogleEnumValue::value($object->notifyPreference);
         }
 
         if (null !== $object->review) {
@@ -187,6 +197,18 @@ class GiftCardClassNormalizer implements NormalizerInterface, NormalizerAwareInt
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof GiftCardClass;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'messages' => Message::class,
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

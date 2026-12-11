@@ -66,7 +66,7 @@ $response = $client->patchClass($pair, ['hexBackgroundColor']);
 
 `patchClass()` / `patchObject()` throw `\ValueError` when the field list is empty or names a field that the normalized resource does not have. A field left at `null` is not normalized, so it can't be patched this way. Use `update*()` to replace the whole resource.
 
-Class and object IDs must match `[A-Za-z0-9._-]+` (Google's `{issuerId}.{identifier}` format). Any other ID throws `\InvalidArgumentException` before a request is sent.
+Class and object IDs must match `[A-Za-z0-9._-]+` (Google's `{issuerId}.{identifier}` format). Any other ID throws `InvalidPayloadException` (an `\InvalidArgumentException`) before a request is sent.
 
 ### Objects
 
@@ -136,7 +136,7 @@ $response = $client->listClasses(GoogleVerticalEnum::GENERIC, issuerId: '3388000
 
 ### Linked offers
 
-Link or unlink offer objects to a loyalty or event ticket object (any other vertical throws `\InvalidArgumentException`):
+Link or unlink offer objects to a loyalty or event ticket object (any other vertical throws `InvalidPayloadException`, an `\InvalidArgumentException`):
 
 ```php
 $client->modifyLinkedOfferObjects(
@@ -205,15 +205,19 @@ $client->updatePermissions('3388000000012345', [
 ]);
 ```
 
-Responses stay raw arrays unless you ask for a model. `getIssuerModel()`, `listIssuerModels()` and `getPermissionsModel()` do it for you; they throw `ApiResponseException` on a non-2xx answer:
+Responses stay raw arrays unless you ask for a model. `getClassModel()`, `getObjectModel()`, `getIssuerModel()`, `listIssuerModels()` and `getPermissionsModel()` do it for you; they throw `ApiResponseException` on a non-2xx answer:
 
 ```php
+$class = $client->getClassModel(GoogleVerticalEnum::LOYALTY, '3388000000012345.gold');     // LoyaltyClass
+$object = $client->getObjectModel(GoogleVerticalEnum::LOYALTY, '3388000000012345.member'); // LoyaltyObject
 $issuer = $client->getIssuerModel('3388000000012345');      // Issuer
 $issuers = $client->listIssuerModels();                      // list<Issuer>
 $permissions = $client->getPermissionsModel('3388000000012345'); // Permissions
 ```
 
-They need a Symfony `DenormalizerInterface`: the client's fourth constructor argument, or the normalizer itself when it also denormalizes (the `Serializer` from `WalletSerializerFactory::create()` and the bundle's `wallet_kit.serializer` do). [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse.php) also exposes the conversion directly: `toModel($denormalizer, Issuer::class)` and `toModels($denormalizer, Issuer::class, 'resources')`. Class and object resources of the verticals have no denormalizer yet.
+They need a Symfony `DenormalizerInterface`: the client's fourth constructor argument, or the normalizer itself when it also denormalizes (the `Serializer` from `WalletSerializerFactory::create()` and the bundle's `wallet_kit.serializer` do). [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse.php) also exposes the conversion directly: `toModel($denormalizer, Issuer::class)` and `toModels($denormalizer, Issuer::class, 'resources')`. `toModels($denormalizer, LoyaltyObject::class)` reads a `listObjects()` page.
+
+Keys the models do not carry (`kind`, `version`, `hasUsers`…) are dropped. An enum value this version does not know yet (a new `state`, `role`…) is kept as the raw string, so enum properties are typed `XEnum|string`: compare with `===` against a case, or check `instanceof` before reading `->value`. A model read this way normalizes back to the same payload, unknown values included.
 
 ### Rotating barcode values (transit)
 
@@ -298,7 +302,7 @@ $payload = (new GoogleSaveLinkPayload())
 $url = $generator->generate($payload);
 ```
 
-An empty payload throws `\InvalidArgumentException`.
+An empty payload throws `InvalidPayloadException` (an `\InvalidArgumentException`).
 
 ### Raw JWTs
 
@@ -328,7 +332,7 @@ $url = $generator->generateSaveLinkForObjectIds($pair->vertical, $pair->passObje
 
 ### `origins`
 
-The `origins` claim lists the domains allowed to show the "Add to Google Wallet" button for this JWT (used by the JavaScript web button). Each entry must look like `scheme://host[:port]`, otherwise the constructor (or `signJwt()`) throws `\InvalidArgumentException`. The claim is always sent; it is an empty list by default.
+The `origins` claim lists the domains allowed to show the "Add to Google Wallet" button for this JWT (used by the JavaScript web button). Each entry must look like `scheme://host[:port]`, otherwise the constructor (or `signJwt()`) throws `InvalidPayloadException` (an `\InvalidArgumentException`). The claim is always sent; it is an empty list by default.
 
 ### Link lifetime (`exp`)
 
@@ -340,12 +344,22 @@ By default the JWT has **no `exp` claim**, as in Google's spec and samples: link
 
 A convenience method on `GoogleWalletClient` that handles the typical "ensure class exists, then upsert object" flow:
 
-1. Calls `createClass()`. If the class already exists (HTTP 409), the conflict is silently ignored.
+1. Calls `createClass()`. If the class already exists (HTTP 409), falls back to `updateClass()`.
 2. Calls `createObject()`. If the object already exists (HTTP 409), falls back to `updateObject()`.
 3. Throws `ApiResponseException` on any other non-successful status.
 
 ```php
 $client->createOrUpdatePass($pair); // void — throws on failure
+```
+
+Each half is also available on its own: `createOrUpdateClass($pair)` (create, `updateClass()` on 409) and `createOrUpdateObject($pair)` (create, `updateObject()` on 409). Both throw `ApiResponseException` on failure. To save many passes of one class, update the class once and then each object:
+
+```php
+$client->createOrUpdateClass($pairs[0]);
+
+foreach ($pairs as $pair) {
+    $client->createOrUpdateObject($pair);
+}
 ```
 
 ---

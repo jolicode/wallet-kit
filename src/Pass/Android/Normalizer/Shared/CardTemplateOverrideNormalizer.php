@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CardRowTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CardTemplateOverride;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type CardTemplateOverrideType from CardTemplateOverride
  */
-class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -43,6 +48,14 @@ class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerA
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof CardTemplateOverride;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'cardRowTemplateInfos' => CardRowTemplateInfo::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

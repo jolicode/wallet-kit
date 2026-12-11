@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeTotpDetails;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeTotpDetailsTotpParameters;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +17,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type RotatingBarcodeTotpDetailsType from RotatingBarcodeTotpDetails
  */
-class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -39,7 +45,7 @@ class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, Norma
         }
 
         if (null !== $object->algorithm) {
-            $data['algorithm'] = $object->algorithm->value;
+            $data['algorithm'] = GoogleEnumValue::value($object->algorithm);
         }
 
         return $data;
@@ -51,6 +57,14 @@ class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, Norma
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof RotatingBarcodeTotpDetails;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'parameters' => RotatingBarcodeTotpDetailsTotpParameters::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

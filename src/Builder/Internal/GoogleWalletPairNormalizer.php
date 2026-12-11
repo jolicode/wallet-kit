@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Builder\Internal;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
@@ -61,22 +62,22 @@ final class GoogleWalletPairNormalizer implements NormalizerInterface, Denormali
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): NormalizedGoogleWalletPair
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Normalized Google Wallet pair data must be an array.');
+            throw new InvalidPayloadException('Normalized Google Wallet pair data must be an array.');
         }
 
         foreach (['vertical', 'issuerClass', 'passObject'] as $key) {
             if (!\array_key_exists($key, $data)) {
-                throw new \InvalidArgumentException(\sprintf('Normalized Google Wallet pair data requires "%s".', $key));
+                throw new InvalidPayloadException(\sprintf('Normalized Google Wallet pair data requires "%s".', $key));
             }
         }
 
         $vertical = GoogleVerticalEnum::tryFrom((string) $data['vertical']);
 
         if (null === $vertical) {
-            throw new \InvalidArgumentException(\sprintf('Unknown Google Wallet vertical "%s".', (string) $data['vertical']));
+            throw new InvalidPayloadException(\sprintf('Unknown Google Wallet vertical "%s".', (string) $data['vertical']));
         }
         if (!\is_array($data['issuerClass']) || !\is_array($data['passObject'])) {
-            throw new \InvalidArgumentException('Normalized Google Wallet pair "issuerClass" and "passObject" must be arrays.');
+            throw new InvalidPayloadException('Normalized Google Wallet pair "issuerClass" and "passObject" must be arrays.');
         }
 
         /** @var array<string, mixed> $issuerClass */

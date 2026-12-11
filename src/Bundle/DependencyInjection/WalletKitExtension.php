@@ -121,6 +121,8 @@ final class WalletKitExtension extends Extension
             // A token stays acceptable for ±maxClockSkew, so remember request ids for the whole window.
             $container->setParameter('wallet_kit.samsung.callback.replay_window', 2 * $callbackConfig['maxClockSkew']);
             $container->setParameter('wallet_kit.samsung.callback.card_data_format', $callbackConfig['cardDataFormat']);
+            $container->setParameter('wallet_kit.samsung.callback.allow_unverified_requests', $callbackConfig['allowUnverifiedRequests']);
+            $container->setParameter('wallet_kit.samsung.callback.allowed_hosts', array_values($callbackConfig['allowedHosts']));
 
             $loader->load('samsung.php');
 

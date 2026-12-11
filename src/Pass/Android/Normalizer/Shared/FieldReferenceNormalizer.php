@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\FieldReference;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type FieldReferenceType from FieldReference
  */
-class FieldReferenceNormalizer implements NormalizerInterface
+class FieldReferenceNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param FieldReference       $object
      * @param array<string, mixed> $context
@@ -27,7 +33,7 @@ class FieldReferenceNormalizer implements NormalizerInterface
         }
 
         if (null !== $object->dateFormat) {
-            $data['dateFormat'] = $object->dateFormat->value;
+            $data['dateFormat'] = GoogleEnumValue::value($object->dateFormat);
         }
 
         return $data;

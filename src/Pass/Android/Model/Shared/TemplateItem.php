@@ -15,7 +15,7 @@ class TemplateItem
     public function __construct(
         public ?FieldSelector $firstValue = null,
         public ?FieldSelector $secondValue = null,
-        public ?PredefinedItemEnum $predefinedItem = null,
+        public PredefinedItemEnum|string|null $predefinedItem = null,
     ) {
     }
 }

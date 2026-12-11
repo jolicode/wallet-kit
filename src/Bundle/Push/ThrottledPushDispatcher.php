@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Push;
 
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\Repository\PushTokenLookupRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\MissingServiceException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -20,6 +22,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * then asks the web service for every serial number updated since its last sync.
  * So each device push token is pushed once per dispatch, however many of its
  * passes changed.
+ *
+ * Every dispatch*() method takes optional APNs delivery settings (expiration,
+ * collapse ID), stored with each queued push and sent with it.
  */
 final class ThrottledPushDispatcher
 {
@@ -37,9 +42,9 @@ final class ThrottledPushDispatcher
         }
     }
 
-    public function dispatchUpdateNotifications(string $passTypeId, string $serialNumber): int
+    public function dispatchUpdateNotifications(string $passTypeId, string $serialNumber, ?ApnsPushOptions $options = null): int
     {
-        return $this->dispatchForTokens($this->registrationRepository->findPushTokens($passTypeId, $serialNumber), $passTypeId, $serialNumber);
+        return $this->dispatchForTokens($this->registrationRepository->findPushTokens($passTypeId, $serialNumber), $passTypeId, $serialNumber, $options);
     }
 
     /**
@@ -49,7 +54,7 @@ final class ThrottledPushDispatcher
      *
      * @return int the number of push operations queued (one per distinct push token)
      */
-    public function dispatchUpdateNotificationsForSerialNumbers(string $passTypeId, array $serialNumbers): int
+    public function dispatchUpdateNotificationsForSerialNumbers(string $passTypeId, array $serialNumbers, ?ApnsPushOptions $options = null): int
     {
         $serialNumbers = array_values(array_unique($serialNumbers));
 
@@ -58,7 +63,7 @@ final class ThrottledPushDispatcher
         }
 
         if (1 === \count($serialNumbers)) {
-            return $this->dispatchUpdateNotifications($passTypeId, $serialNumbers[0]);
+            return $this->dispatchUpdateNotifications($passTypeId, $serialNumbers[0], $options);
         }
 
         if ($this->registrationRepository instanceof PushTokenLookupRepositoryInterface) {
@@ -71,7 +76,7 @@ final class ThrottledPushDispatcher
         }
 
         // dispatchForTokens() drops the tokens shared by several passes.
-        return $this->dispatchForTokens($pushTokens, $passTypeId);
+        return $this->dispatchForTokens($pushTokens, $passTypeId, null, $options);
     }
 
     /**
@@ -81,18 +86,19 @@ final class ThrottledPushDispatcher
      *
      * @return int the number of push operations queued (one per distinct push token)
      *
-     * @throws \LogicException when the registration repository does not implement PushTokenLookupRepositoryInterface
+     * @throws MissingServiceException when the registration repository does not implement PushTokenLookupRepositoryInterface
      */
-    public function dispatchUpdateNotificationsForPassType(string $passTypeId): int
+    public function dispatchUpdateNotificationsForPassType(string $passTypeId, ?ApnsPushOptions $options = null): int
     {
         if (!$this->registrationRepository instanceof PushTokenLookupRepositoryInterface) {
-            throw new \LogicException(\sprintf('Pushing a whole pass type requires the pass registration repository ("%s") to implement "%s".', get_debug_type($this->registrationRepository), PushTokenLookupRepositoryInterface::class));
+            throw new MissingServiceException(\sprintf('Pushing a whole pass type requires the pass registration repository ("%s") to implement "%s".', get_debug_type($this->registrationRepository), PushTokenLookupRepositoryInterface::class));
         }
 
         return $this->enqueue(
             $this->registrationRepository->iteratePushTokensForPassType($passTypeId, $this->enqueueChunkSize),
             $passTypeId,
             null,
+            $options,
         );
     }
 
@@ -100,7 +106,7 @@ final class ThrottledPushDispatcher
      * @param string[]    $pushTokens
      * @param string|null $serialNumber informational: the pass the push is about, null when it covers several passes
      */
-    public function dispatchForTokens(array $pushTokens, string $passTypeId, ?string $serialNumber = null): int
+    public function dispatchForTokens(array $pushTokens, string $passTypeId, ?string $serialNumber = null, ?ApnsPushOptions $options = null): int
     {
         $pushTokens = array_values(array_unique(array_map(strval(...), $pushTokens)));
 
@@ -108,7 +114,7 @@ final class ThrottledPushDispatcher
             return 0;
         }
 
-        return $this->enqueue(array_chunk($pushTokens, $this->enqueueChunkSize), $passTypeId, $serialNumber);
+        return $this->enqueue(array_chunk($pushTokens, $this->enqueueChunkSize), $passTypeId, $serialNumber, $options);
     }
 
     /**
@@ -117,9 +123,10 @@ final class ThrottledPushDispatcher
      *
      * @param iterable<list<string>> $tokenChunks
      */
-    private function enqueue(iterable $tokenChunks, string $passTypeId, ?string $serialNumber): int
+    private function enqueue(iterable $tokenChunks, string $passTypeId, ?string $serialNumber, ?ApnsPushOptions $options): int
     {
         $batchGroupId = bin2hex(random_bytes(16));
+        $apnsOptions = $options?->toArray() ?? [];
         $count = 0;
 
         foreach ($tokenChunks as $pushTokens) {
@@ -132,6 +139,10 @@ final class ThrottledPushDispatcher
 
                 if (null !== $serialNumber) {
                     $payload['serialNumber'] = $serialNumber;
+                }
+
+                if ([] !== $apnsOptions) {
+                    $payload['apnsOptions'] = $apnsOptions;
                 }
 
                 $operations[] = new PendingOperation(WalletPlatformEnum::APPLE, $batchGroupId, $payload);

@@ -18,7 +18,7 @@ class RotatingBarcodeTotpDetails
     public function __construct(
         public ?array $parameters = null,
         public ?string $periodMillis = null,
-        public ?TotpAlgorithmEnum $algorithm = null,
+        public TotpAlgorithmEnum|string|null $algorithm = null,
     ) {
     }
 }

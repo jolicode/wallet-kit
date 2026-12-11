@@ -14,6 +14,7 @@ use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
+use Jolicode\WalletKit\Exception\Api\InvalidSamsungCardStateException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
@@ -417,6 +418,36 @@ final class SamsungWalletClientTest extends TestCase
 
         self::assertSame('https://us-tsapi.walletsvc.samsung.com/wltex/cards/card-1/updates', $capture['url']);
         self::assertSame(['method' => 'POST', 'path' => '/wltex/cards/card-1/updates'], self::authBinding($capture['headers']));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideInvalidUpdateNotificationEntries(): iterable
+    {
+        yield 'CANCELED (Cancel Notification only)' => [['refId' => 'ref-1', 'state' => CardStateEnum::CANCELED]];
+        yield 'PENDING' => [['refId' => 'ref-1', 'state' => 'PENDING']];
+        yield 'unknown state' => [['refId' => 'ref-1', 'state' => 'GONE']];
+        yield 'MIGRATED without atwLink' => [['refId' => 'ref-2', 'state' => CardStateEnum::MIGRATED, 'oldRefId' => 'ref-1']];
+        yield 'MIGRATED without oldRefId' => [['refId' => 'ref-2', 'state' => 'MIGRATED', 'atwLink' => 'https://a.swallet.link/atw/v3/x']];
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     */
+    #[DataProvider('provideInvalidUpdateNotificationEntries')]
+    public function testUpdateNotificationRejectsInvalidStates(array $entry): void
+    {
+        $capture = null;
+        $client = $this->createClient(self::captureInto($capture));
+
+        try {
+            $client->updateNotification(SamsungServerEndpoint::publicDomain('us'), 'card-1', CardTypeEnum::GENERIC, [$entry]);
+            self::fail('An InvalidSamsungCardStateException was expected.');
+        } catch (InvalidSamsungCardStateException) {
+        }
+
+        self::assertNull($capture, 'Nothing is sent.');
     }
 
     public function testCancelNotificationDefaultsToCanceledState(): void

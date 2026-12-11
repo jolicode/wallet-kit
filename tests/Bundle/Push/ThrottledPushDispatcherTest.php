@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Bundle\Push;
 
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage;
 use Jolicode\WalletKit\Bundle\Push\ThrottledPushDispatcher;
@@ -157,6 +158,33 @@ final class ThrottledPushDispatcherTest extends TestCase
         self::assertSame(3, $count);
         self::assertSame(['a', 'b', 'c'], $this->enqueuedTokens());
         self::assertCount(1, $this->messages);
+    }
+
+    public function testPushOptionsAreStoredInEveryOperationPayload(): void
+    {
+        $repository = new BulkRegistrationRepository(['pass.com.example' => ['S1' => ['t1'], 'S2' => ['t2']]]);
+        $dispatcher = new ThrottledPushDispatcher($this->bus, $this->pendingOperations, $repository);
+        $options = new ApnsPushOptions(new \DateTimeImmutable('@1765400000'), 'balance');
+
+        $dispatcher->dispatchUpdateNotifications('pass.com.example', 'S1', $options);
+        $dispatcher->dispatchUpdateNotificationsForSerialNumbers('pass.com.example', ['S1', 'S2'], ApnsPushOptions::deliverOnce());
+        $dispatcher->dispatchUpdateNotificationsForPassType('pass.com.example', $options);
+        $dispatcher->dispatchForTokens(['t3'], 'pass.com.example', null, $options);
+        $dispatcher->dispatchForTokens(['t4'], 'pass.com.example');
+
+        self::assertSame(
+            [
+                ['expiration' => 1765400000, 'collapseId' => 'balance'],
+                ['expiration' => 0],
+                ['expiration' => 0],
+                ['expiration' => 1765400000, 'collapseId' => 'balance'],
+                ['expiration' => 1765400000, 'collapseId' => 'balance'],
+                ['expiration' => 1765400000, 'collapseId' => 'balance'],
+                null,
+            ],
+            array_map(static fn (PendingOperation $o): ?array => $o->payload['apnsOptions'] ?? null, $this->pendingOperations->enqueued),
+        );
+        self::assertArrayNotHasKey('apnsOptions', $this->pendingOperations->enqueued[6]->payload, 'no options, no key');
     }
 
     public function testChunkSizeMustBePositive(): void

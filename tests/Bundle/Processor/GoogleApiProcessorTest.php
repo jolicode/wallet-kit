@@ -207,6 +207,88 @@ final class GoogleApiProcessorTest extends TestCase
         self::assertCount(1, $result->getFailures());
     }
 
+    /**
+     * A create_or_update operation of class $class, object $object.
+     */
+    private static function createOrUpdate(string $class, string $object): PendingOperation
+    {
+        /** @var array<string, mixed> $pair */
+        $pair = WalletSerializerFactory::create()->normalize(new GoogleWalletPair(
+            GoogleVerticalEnum::GENERIC,
+            new GenericClass(id: 'issuer.' . $class),
+            new GenericObject(id: 'issuer.' . $object, classId: 'issuer.' . $class),
+        ));
+
+        return self::operation(['operationType' => 'create_or_update', 'pair' => $pair]);
+    }
+
+    public function testCreateOrUpdateSendsTheClassOncePerClass(): void
+    {
+        $operations = [
+            self::createOrUpdate('classA', 'object1'),
+            self::createOrUpdate('classA', 'object2'),
+            self::createOrUpdate('classB', 'object3'),
+            self::createOrUpdate('classA', 'object4'),
+        ];
+
+        // classA exists (409 → PUT), classB is created.
+        $result = $this->createProcessor([409, 200, 200, 200, 200, 200, 200])->process($operations);
+
+        self::assertSame($operations, $result->getSuccesses());
+        self::assertSame([], $result->getFailures());
+        self::assertSame([
+            'POST /genericClass',
+            'PUT /genericClass/issuer.classA',
+            'POST /genericObject',
+            'POST /genericObject',
+            'POST /genericClass',
+            'POST /genericObject',
+            'POST /genericObject',
+        ], array_map(static fn (array $r): string => $r['method'] . ' ' . substr($r['url'], (int) strrpos($r['url'], '/generic')), $this->requests));
+        self::assertSame(
+            ['issuer.object1', 'issuer.object2', 'issuer.object3', 'issuer.object4'],
+            array_map(static fn (array $r): string => json_decode($r['body'], true)['id'], array_values(array_filter($this->requests, static fn (array $r): bool => str_ends_with($r['url'], '/genericObject')))),
+        );
+    }
+
+    public function testClassFailureFailsEveryOperationOfThatClass(): void
+    {
+        [$a1, $a2, $b] = [self::createOrUpdate('classA', 'object1'), self::createOrUpdate('classA', 'object2'), self::createOrUpdate('classB', 'object3')];
+
+        // classA is refused (400), classB and its object go through.
+        $result = $this->createProcessor([400, 200, 200])->process([$a1, $b, $a2]);
+
+        self::assertSame([$b], $result->getSuccesses());
+        self::assertSame([$a1, $a2], array_column($result->getFailures(), 'operation'));
+        self::assertSame($result->getFailures()[0]['error'], $result->getFailures()[1]['error'], 'the same class error');
+        self::assertTrue($result->isPermanentFailure($a1));
+        self::assertTrue($result->isPermanentFailure($a2));
+        self::assertCount(3, $this->requests, 'classA is not retried for its second operation');
+    }
+
+    public function testRetryableClassFailureStaysRetryableForEveryOperationOfThatClass(): void
+    {
+        [$a1, $a2] = [self::createOrUpdate('classA', 'object1'), self::createOrUpdate('classA', 'object2')];
+
+        $result = $this->createProcessor([503])->process([$a1, $a2]);
+
+        self::assertSame([$a1, $a2], array_column($result->getFailures(), 'operation'));
+        self::assertFalse($result->isPermanentFailure($a1));
+        self::assertFalse($result->isPermanentFailure($a2));
+        self::assertCount(1, $this->requests);
+    }
+
+    public function testRateLimitedClassRequeuesTheRest(): void
+    {
+        $operations = [self::createOrUpdate('classA', 'object1'), self::createOrUpdate('classA', 'object2')];
+
+        $result = $this->createProcessor([[429, '20']])->process($operations);
+
+        self::assertSame($operations, $result->getRateLimited());
+        self::assertSame(20, $result->getRetryAfterSeconds());
+        self::assertCount(1, $this->requests);
+    }
+
     public function testAddMessageToObject(): void
     {
         $result = $this->createProcessor([200])->process([self::operation([

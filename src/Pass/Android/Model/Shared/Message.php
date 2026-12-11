@@ -17,7 +17,7 @@ class Message
         public ?string $header = null,
         public ?string $body = null,
         public ?string $id = null,
-        public ?MessageTypeEnum $messageType = null,
+        public MessageTypeEnum|string|null $messageType = null,
         public ?LocalizedString $localizedHeader = null,
         public ?LocalizedString $localizedBody = null,
         public ?TimeInterval $displayInterval = null,

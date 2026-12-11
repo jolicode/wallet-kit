@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type LinksModuleDataType from LinksModuleData
  */
-class LinksModuleDataNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class LinksModuleDataNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -43,6 +48,14 @@ class LinksModuleDataNormalizer implements NormalizerInterface, NormalizerAwareI
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof LinksModuleData;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'uris' => Uri::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

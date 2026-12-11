@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Issuer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\PermissionRoleEnum;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -29,7 +31,7 @@ class PermissionNormalizer implements NormalizerInterface, DenormalizerInterface
         }
 
         if (null !== $object->role) {
-            $data['role'] = $object->role->value;
+            $data['role'] = GoogleEnumValue::value($object->role);
         }
 
         return $data;
@@ -49,7 +51,7 @@ class PermissionNormalizer implements NormalizerInterface, DenormalizerInterface
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Permission
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet permission data must be an array.');
+            throw new InvalidPayloadException('Google Wallet permission data must be an array.');
         }
 
         return new Permission(

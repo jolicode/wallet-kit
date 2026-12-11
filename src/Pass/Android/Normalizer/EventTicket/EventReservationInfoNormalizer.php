@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket;
 
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventReservationInfo;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type EventReservationInfoType from EventReservationInfo
  */
-class EventReservationInfoNormalizer implements NormalizerInterface
+class EventReservationInfoNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param EventReservationInfo $object
      * @param array<string, mixed> $context

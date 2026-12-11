@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Bundle\Processor;
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
+use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
@@ -47,9 +48,10 @@ final class SamsungApiProcessorTest extends TestCase
     }
 
     /**
-     * @param int|list<int> $statusCodes one status for every call, or one per call (200 once exhausted)
+     * @param int|list<int> $statusCodes          one status for every call, or one per call (200 once exhausted)
+     * @param list<string>  $allowedCallbackHosts
      */
-    private function createProcessor(int|array $statusCodes = 200, string $responseBody = '{}'): SamsungApiProcessor
+    private function createProcessor(int|array $statusCodes = 200, string $responseBody = '{}', array $allowedCallbackHosts = SamsungServerEndpoint::DEFAULT_ALLOWED_HOSTS): SamsungApiProcessor
     {
         $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$statusCodes, $responseBody): MockResponse {
             $this->requests[] = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
@@ -62,7 +64,7 @@ final class SamsungApiProcessorTest extends TestCase
         $serializer = WalletSerializerFactory::create();
         $client = new SamsungWalletClient($httpClient, $serializer, new SamsungRequestAuthenticator($credentials), $credentials);
 
-        return new SamsungApiProcessor($client, $serializer);
+        return new SamsungApiProcessor($client, $serializer, allowedCallbackHosts: $allowedCallbackHosts);
     }
 
     /**
@@ -119,6 +121,78 @@ final class SamsungApiProcessorTest extends TestCase
         self::assertSame([$operation], $result->getSuccesses());
         self::assertSame('https://tsapi-card.walletsvc.samsung.com/fr/wltex/cards/card-1/updates', $this->requests[0]['url']);
         self::assertSame(['card' => ['type' => 'coupon', 'data' => [['refId' => 'ref-1', 'state' => 'UPDATED', 'fields' => 'balance']]]], $this->requests[0]['body']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRejectedPushStates(): iterable
+    {
+        yield 'MIGRATED (needs atwLink and oldRefId)' => ['MIGRATED'];
+        yield 'CANCELED (Cancel Notification only)' => ['CANCELED'];
+        yield 'unknown' => ['GONE'];
+    }
+
+    #[DataProvider('provideRejectedPushStates')]
+    public function testPushWithRejectedStateIsAPermanentFailure(string $state): void
+    {
+        $operation = self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => $state, 'cc2' => 'fr']);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertStringContainsString(\sprintf('state "%s"', $state), $result->getFailures()[0]['error']);
+        self::assertTrue($result->isPermanentFailure($operation));
+        self::assertSame([], $this->requests);
+    }
+
+    public function testCallbackOutsideTheAllowlistIsAPermanentFailure(): void
+    {
+        $push = self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'callback' => 'https://attacker.example']);
+        $notification = self::operation(['operationType' => 'send_notification', 'cardId' => 'card-1', 'templateId' => 'tpl-1', 'refIds' => ['ref-1'], 'callback' => 'https://evilwalletsvc.samsung.com']);
+
+        $result = $this->createProcessor()->process([$push, $notification]);
+
+        self::assertSame([], $result->getSuccesses());
+        self::assertStringContainsString('host "attacker.example" is not allowed', $result->getFailures()[0]['error']);
+        self::assertTrue($result->isPermanentFailure($push));
+        self::assertTrue($result->isPermanentFailure($notification));
+        self::assertSame([], $this->requests, 'No signed call reaches the attacker host.');
+    }
+
+    public function testConfiguredCallbackHostsAreUsed(): void
+    {
+        $operation = self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'callback' => 'https://wallet.example.com/samsung']);
+
+        $result = $this->createProcessor(allowedCallbackHosts: ['wallet.example.com'])->process([$operation]);
+
+        self::assertSame([$operation], $result->getSuccesses());
+        self::assertSame('https://wallet.example.com/samsung/wltex/cards/card-1/updates', $this->requests[0]['url']);
+    }
+
+    public function testUpdateCardForUser(): void
+    {
+        $operation = self::operation([
+            'operationType' => 'update_card_for_user',
+            'cardId' => 'card-1',
+            'cardData' => ['card' => ['type' => 'loyalty', 'data' => [['refId' => 'ref-1']]]],
+        ]);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertSame([$operation], $result->getSuccesses());
+        self::assertSame('POST', $this->requests[0]['method']);
+        self::assertStringEndsWith('/atw/v1/cards/card-1/updates', $this->requests[0]['url']);
+        self::assertSame(['cdata'], array_keys($this->requests[0]['body']));
+    }
+
+    public function testUpdateCardForUserRejectsNonArrayCardData(): void
+    {
+        $operation = self::operation(['operationType' => 'update_card_for_user', 'cardId' => 'card-1', 'cardData' => 'nope']);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertTrue($result->isPermanentFailure($operation));
+        self::assertSame([], $this->requests);
     }
 
     public function testPushOperationWithLegacyPayloadFails(): void

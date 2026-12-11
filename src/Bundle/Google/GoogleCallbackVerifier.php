@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Google;
 
+use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -40,7 +41,7 @@ final class GoogleCallbackVerifier
     public function verify(string $rawBody): ?array
     {
         if (!\extension_loaded('openssl')) {
-            throw new \LogicException('The openssl extension is required to verify Google Wallet callbacks.');
+            throw new MissingExtensionException('The openssl extension is required to verify Google Wallet callbacks.');
         }
 
         $envelope = json_decode($rawBody, true);

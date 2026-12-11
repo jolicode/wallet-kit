@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
+use Jolicode\WalletKit\Pass\Android\Model\Shared\NfcConstraintEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\PassConstraints;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type PassConstraintsType from PassConstraints
  */
-class PassConstraintsNormalizer implements NormalizerInterface
+class PassConstraintsNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param PassConstraints      $object
      * @param array<string, mixed> $context
@@ -23,11 +30,11 @@ class PassConstraintsNormalizer implements NormalizerInterface
         $data = [];
 
         if (null !== $object->screenshotEligibility) {
-            $data['screenshotEligibility'] = $object->screenshotEligibility->value;
+            $data['screenshotEligibility'] = GoogleEnumValue::value($object->screenshotEligibility);
         }
 
         if (null !== $object->nfcConstraint) {
-            $data['nfcConstraint'] = array_map(static fn ($item) => $item->value, $object->nfcConstraint);
+            $data['nfcConstraint'] = array_map(static fn ($item) => GoogleEnumValue::value($item), $object->nfcConstraint);
         }
 
         return $data;
@@ -39,6 +46,14 @@ class PassConstraintsNormalizer implements NormalizerInterface
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof PassConstraints;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'nfcConstraint' => NfcConstraintEnum::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

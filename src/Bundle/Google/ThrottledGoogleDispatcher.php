@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\InvalidPendingOperationException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -43,7 +44,7 @@ final class ThrottledGoogleDispatcher
     public function dispatchBulkMessage(GoogleVerticalEnum $vertical, array $resourceIds, Message $message, string $target = 'object'): string
     {
         if ('object' !== $target && 'class' !== $target) {
-            throw new \InvalidArgumentException(\sprintf('Invalid message target "%s", expected "object" or "class".', $target));
+            throw new InvalidPendingOperationException(\sprintf('Invalid message target "%s", expected "object" or "class".', $target));
         }
 
         $normalizedMessage = $this->normalizer->normalize($message);
@@ -67,7 +68,7 @@ final class ThrottledGoogleDispatcher
      * @param string             $operationType create_or_update|create_class|update_class|patch_class|create_object|update_object|patch_object
      * @param list<string>|null  $fields        top-level fields to send, required by patch_class / patch_object (and only accepted there)
      *
-     * @throws \InvalidArgumentException when the operation could never be processed (nothing is queued)
+     * @throws InvalidPendingOperationException when the operation could never be processed (nothing is queued)
      */
     public function dispatchBulkOperation(array $pairs, string $operationType, ?array $fields = null): string
     {
@@ -99,27 +100,27 @@ final class ThrottledGoogleDispatcher
     private static function assertValidOperation(array $pairs, string $operationType, ?array $fields): void
     {
         if (!\in_array($operationType, self::OPERATION_TYPES, true)) {
-            throw new \InvalidArgumentException(\sprintf('Unknown Google operation type "%s", expected one of "%s".', $operationType, implode('", "', self::OPERATION_TYPES)));
+            throw new InvalidPendingOperationException(\sprintf('Unknown Google operation type "%s", expected one of "%s".', $operationType, implode('", "', self::OPERATION_TYPES)));
         }
 
         if ([] === $pairs) {
-            throw new \InvalidArgumentException('At least one Google wallet pair is required.');
+            throw new InvalidPendingOperationException('At least one Google wallet pair is required.');
         }
 
         $isPatch = str_starts_with($operationType, 'patch_');
 
         if (!$isPatch && null !== $fields) {
-            throw new \InvalidArgumentException(\sprintf('The "fields" list only applies to patch_class and patch_object, not to "%s".', $operationType));
+            throw new InvalidPendingOperationException(\sprintf('The "fields" list only applies to patch_class and patch_object, not to "%s".', $operationType));
         }
 
         if ($isPatch) {
             if (null === $fields || [] === $fields) {
-                throw new \InvalidArgumentException(\sprintf('The "%s" operation requires a non-empty list of top-level "fields" to send.', $operationType));
+                throw new InvalidPendingOperationException(\sprintf('The "%s" operation requires a non-empty list of top-level "fields" to send.', $operationType));
             }
 
             foreach ($fields as $field) {
                 if (!\is_string($field) || '' === $field) {
-                    throw new \InvalidArgumentException(\sprintf('The "fields" of the "%s" operation must be non-empty strings.', $operationType));
+                    throw new InvalidPendingOperationException(\sprintf('The "fields" of the "%s" operation must be non-empty strings.', $operationType));
                 }
             }
         }

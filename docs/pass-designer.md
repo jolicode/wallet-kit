@@ -53,7 +53,10 @@ A flight that lacks the required semantic tags throws `InvalidPassDesignerTempla
 
 - From the context: the identity (`teamIdentifier`, `passTypeIdentifier`, `serialNumber`, `organizationName`, `description`), the web service URL and the authentication token.
 - From the builder: whatever you set on it after `toBuilder()`, e.g. `withBackgroundColor()`, `addAppleBarcode()` or `mutateApple()`.
-- Barcodes, colors, dates, locations and semantic tags are seeded on the builder from the template, so the builder's own setters can override them.
+- Barcodes, colors, dates, locations, beacons, `nfc`, `logoText`, `relevantDate`, `sharingProhibited` and `preferredStyleSchemes` are seeded on the builder from the template, so the builder's own setters (`withAppleLogoText()`, `addAppleBeacon()`…) override them.
+- Semantic tags are layered key by key: the template's tags, then the tags the vertical derives from its setters (e.g. `withBalance()` on a gift card sets `balance`), then `withAppleSemantics()`.
+
+Each `build()` gets its own copy of the template's objects: changing one built pass never changes the next one.
 
 **Google** — the class and object of the vertical:
 
@@ -68,7 +71,7 @@ A flight that lacks the required semantic tags throws `InvalidPassDesignerTempla
 
 Field values are formatted roughly as Wallet shows them: an amount with its `currencyCode`, `PKNumberStylePercent` as a percentage, and dates according to their `dateStyle` / `timeStyle`.
 
-`$template->unmappedKeys()` lists the template's `pass.json` keys that only reach Apple Wallet, such as `nfc`, `beacons`, `locations` and `featuredActions`.
+`$template->unmappedKeys()` lists the template's `pass.json` keys that only reach Apple Wallet, such as `nfc`, `beacons`, `locations`, `relevantDates`, `labelColor` and `featuredActions`.
 
 ## Images
 
@@ -85,17 +88,21 @@ $images = new ArrayImageUrlResolver(['logo' => 'https://cdn.example.com/logo.png
 |---|---|
 | Google logo, Samsung logo | `logo`, `primaryLogo`, `icon` |
 | Google hero image | `strip`, `artwork`, `background` |
-| Samsung main image | `strip`, `artwork`, `background`, `thumbnail` |
+| Samsung main image | `strip`, `artwork`, `background`, `thumbnail`, then the logo |
 
 Without a resolver, no image URL is set. Google loyalty and transit classes require a logo, and Samsung requires a main image for coupons, tickets and generic cards. Set these with the builder (`withGoogleLogo()`, `withSamsungMainImage()`), or the build stops with `MissingRequiredFieldException`.
 
 `withImage($image, $path, $scale, $locale)` adds or replaces an image (e.g. a per-holder photo), and `withoutImage($image)` removes every version of one. `appleImages()` returns them for the packager. Pass Designer only saves `@2x` and `@3x` images, which the packager accepts: it needs one of `icon.png`, `icon@2x.png` or `icon@3x.png`.
 
+The images of a zipped template are extracted to a private temporary directory. It is removed once nothing uses it anymore: the template and its copies, the builders `toBuilder()` returned and the `ApplePassImages` from `appleImages()` all keep it. A template can be serialized (e.g. cached): it then embeds its images, and the unserialized copy writes them to a directory of its own.
+
+Images read from a folder are checked against the same size limits as ZIP entries (10 MB per file, 50 MB in total).
+
 ## Localization
 
 `localizations()` returns the `pass.strings` of each locale, which you pass to the packager. Apple then translates the pass on the device.
 
-Google and Samsung payloads are built in one language. Pass `locale:` to show the texts of a `pass.strings` (labels and values that are keys of that file). Texts without a translation stay as they are:
+Google and Samsung payloads are built in one language. Pass `locale:` to show the texts of a `pass.strings` (labels and values that are keys of that file). Without `locale:`, the template's development region (from `tooling.json`) is used, else `en`, else the first localization, so localization keys are never shown as is. Texts without a translation stay as they are:
 
 ```php
 $built = $template->toBuilder($context, $images, locale: 'fr')->build();
@@ -105,11 +112,13 @@ $built = $template->toBuilder($context, $images, locale: 'fr')->build();
 
 | Exception | When |
 |---|---|
-| `InvalidPassDesignerTemplateException` | No template at the path, no `pass.json`, invalid JSON or pass content, unsafe or oversized ZIP entries, an invalid `pass.strings`, an unknown locale, or missing data for the vertical |
+| `InvalidPassDesignerTemplateException` | No template at the path, no `pass.json`, invalid JSON or pass content (`formatVersion` not an integer of at least 1, a style key or `userInfo` that is not an object), unsafe or oversized ZIP entries or images, an invalid `pass.strings`, an unknown locale or image name, or missing data for the vertical. For data Google or Samsung need (a flight's departure, a transit seat or reservation number), it is thrown by `build()` or `samsung()` and names the `pass.json` tag and the builder setter that provide it |
 | `UnknownTemplateFieldException` | `withFieldValue()` / `withFieldLabel()` / `field()` with a key the template doesn't have (the message lists the known keys) |
 | `MissingExtensionException` | Loading a ZIP without ext-zip |
 
 All of them implement `WalletKitException`.
+
+A UTF-8 byte order mark at the start of `pass.json`, `tooling.json` or a `pass.strings` is ignored. Enum values this version doesn't know (from a newer Pass Designer) are skipped instead of failing the load: an optional value becomes `null`, a list loses that item, and `$template->warnings()` lists what was skipped.
 
 ## Reading any pass.json
 

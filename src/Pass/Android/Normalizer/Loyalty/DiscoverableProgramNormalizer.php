@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty;
 
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgram;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type DiscoverableProgramType from DiscoverableProgram
  */
-class DiscoverableProgramNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class DiscoverableProgramNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -35,7 +40,7 @@ class DiscoverableProgramNormalizer implements NormalizerInterface, NormalizerAw
         }
 
         if (null !== $object->state) {
-            $data['state'] = $object->state->value;
+            $data['state'] = GoogleEnumValue::value($object->state);
         }
 
         return $data;

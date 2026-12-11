@@ -15,7 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
 class TicketSeat
 {
     public function __construct(
-        public ?FareClassEnum $fareClass = null,
+        public FareClassEnum|string|null $fareClass = null,
         public ?LocalizedString $customFareClass = null,
         public ?string $coach = null,
         public ?string $seat = null,

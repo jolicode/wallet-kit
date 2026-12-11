@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Issuer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
@@ -63,7 +64,7 @@ class SmartTapNormalizer implements NormalizerInterface, NormalizerAwareInterfac
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): SmartTap
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet Smart Tap data must be an array.');
+            throw new InvalidPayloadException('Google Wallet Smart Tap data must be an array.');
         }
 
         $infos = null;

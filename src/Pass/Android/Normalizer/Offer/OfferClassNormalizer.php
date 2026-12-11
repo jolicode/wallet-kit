@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Offer;
 
 use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferClass;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +21,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type OfferClassType from OfferClass
  */
-class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -29,8 +39,8 @@ class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterf
             'issuerName' => $object->issuerName,
             'title' => $object->title,
             'provider' => $object->provider,
-            'redemptionChannel' => $object->redemptionChannel->value,
-            'reviewStatus' => $object->reviewStatus->value,
+            'redemptionChannel' => GoogleEnumValue::value($object->redemptionChannel),
+            'reviewStatus' => GoogleEnumValue::value($object->reviewStatus),
         ];
 
         if (null !== $object->titleImage) {
@@ -102,7 +112,7 @@ class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterf
         }
 
         if (null !== $object->multipleDevicesAndHoldersAllowedStatus) {
-            $data['multipleDevicesAndHoldersAllowedStatus'] = $object->multipleDevicesAndHoldersAllowedStatus->value;
+            $data['multipleDevicesAndHoldersAllowedStatus'] = GoogleEnumValue::value($object->multipleDevicesAndHoldersAllowedStatus);
         }
 
         if (null !== $object->callbackOptions) {
@@ -114,7 +124,7 @@ class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterf
         }
 
         if (null !== $object->viewUnlockRequirement) {
-            $data['viewUnlockRequirement'] = $object->viewUnlockRequirement->value;
+            $data['viewUnlockRequirement'] = GoogleEnumValue::value($object->viewUnlockRequirement);
         }
 
         if (null !== $object->messages) {
@@ -170,7 +180,7 @@ class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterf
         }
 
         if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
+            $data['notifyPreference'] = GoogleEnumValue::value($object->notifyPreference);
         }
 
         if (null !== $object->review) {
@@ -190,6 +200,18 @@ class OfferClassNormalizer implements NormalizerInterface, NormalizerAwareInterf
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof OfferClass;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'messages' => Message::class,
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

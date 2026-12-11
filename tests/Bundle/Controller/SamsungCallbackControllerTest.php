@@ -66,11 +66,15 @@ final class SamsungCallbackControllerTest extends TestCase
         string $cardDataFormat = 'auto',
         bool $tokenizerCanEncrypt = true,
         ?SamsungActionHandlerInterface $actionHandler = null,
+        bool $withoutPublicKey = false,
+        bool $allowUnverified = false,
+        ?SamsungCallbackHandlerInterface $handler = null,
+        ?SamsungCardDataProviderInterface $provider = null,
     ): SamsungCallbackController {
         return new SamsungCallbackController(
-            new SamsungNotificationVerifier(self::$signer->certificatePath, SamsungJwsSigner::PARTNER_ID, acceptRelativePath: $acceptRelativePath),
-            $this->handler,
-            $this->provider,
+            new SamsungNotificationVerifier($withoutPublicKey ? null : self::$signer->certificatePath, SamsungJwsSigner::PARTNER_ID, acceptRelativePath: $acceptRelativePath, allowUnverified: $allowUnverified),
+            $handler ?? $this->handler,
+            $provider ?? $this->provider,
             new SamsungCardTokenizer(new SamsungCredentials(
                 SamsungJwsSigner::PARTNER_ID,
                 self::$partnerKeyPath,
@@ -395,6 +399,148 @@ final class SamsungCallbackControllerTest extends TestCase
         self::assertSame(401, $controller->requestAction(clone $request, 'card-1', 'ref-1')->getStatusCode());
         self::assertCount(1, $handler->requests);
     }
+
+    public function testWithoutPublicKeyEveryEndpointAnswers401(): void
+    {
+        $actionHandler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $this->provider->card = new Card(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, []);
+        $controller = $this->controller(actionHandler: $actionHandler, withoutPublicKey: true);
+
+        self::assertSame(401, $controller->handleCardState(self::request('POST', '/x/cards/card-1/ref-1?cc2=FR&event=ADDED'), 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(401, $controller->getCardData(self::request('GET', '/x/cards/card-1/ref-1'), 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(401, $controller->requestAction(self::request('POST', self::ACTION_URI, self::ACTION_BODY), 'card-1', 'ref-1')->getStatusCode());
+
+        self::assertSame([], $this->handler->calls);
+        self::assertSame([], $this->provider->calls);
+        self::assertSame([], $actionHandler->requests);
+    }
+
+    public function testWithoutPublicKeyUnverifiedRequestsCanBeAllowed(): void
+    {
+        $actionHandler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $this->provider->card = new Card(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, []);
+        $controller = $this->controller(cardDataFormat: 'card', actionHandler: $actionHandler, withoutPublicKey: true, allowUnverified: true);
+        $unsigned = ['HTTP_AUTHORIZATION' => ''];
+
+        self::assertSame(200, $controller->handleCardState(Request::create('/x/cards/card-1/ref-1?cc2=FR&event=ADDED', 'POST'), 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(200, $controller->getCardData(Request::create('/x/cards/card-1/ref-1', 'GET', server: $unsigned), 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(200, $controller->requestAction(Request::create(self::ACTION_URI, 'POST', content: self::ACTION_BODY), 'card-1', 'ref-1')->getStatusCode());
+
+        self::assertCount(1, $this->handler->calls);
+        self::assertCount(1, $this->provider->calls);
+        self::assertCount(1, $actionHandler->requests);
+    }
+
+    public function testCardStateRetryIsProcessedAfterAHandlerFailure(): void
+    {
+        $handler = new FailingOnceSamsungCallbackHandler();
+        $controller = $this->controller(requestIdStore: new SamsungRequestIdStore(new ArrayAdapter()), handler: $handler);
+        $request = self::request('POST', '/x/cards/card-1/ref-1?cc2=FR&event=ADDED');
+
+        try {
+            $controller->handleCardState($request, 'card-1', 'ref-1');
+            self::fail('The handler failure must propagate (Samsung retries on 5xx).');
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame(200, $controller->handleCardState(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(2, $handler->attempts);
+        self::assertSame(200, $controller->handleCardState(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(2, $handler->attempts, 'Once handled, the request id is remembered.');
+    }
+
+    public function testCardDataRetryIsProcessedAfterAProviderFailure(): void
+    {
+        $provider = new FailingOnceSamsungCardDataProvider(new Card(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, []));
+        $controller = $this->controller(requestIdStore: new SamsungRequestIdStore(new ArrayAdapter()), cardDataFormat: 'card', provider: $provider);
+        $request = self::request('GET', '/x/cards/card-1/ref-1');
+
+        try {
+            $controller->getCardData($request, 'card-1', 'ref-1');
+            self::fail('The provider failure must propagate.');
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame(200, $controller->getCardData(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(401, $controller->getCardData(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(2, $provider->attempts);
+    }
+
+    public function testRequestActionRetryIsProcessedAfterAFailure(): void
+    {
+        $handler = new FailingOnceSamsungActionHandler();
+        $controller = $this->controller(requestIdStore: new SamsungRequestIdStore(new ArrayAdapter()), actionHandler: $handler);
+        $request = self::request('POST', self::ACTION_URI, self::ACTION_BODY);
+
+        try {
+            $controller->requestAction($request, 'card-1', 'ref-1');
+            self::fail('The handler failure must propagate.');
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame(200, $controller->requestAction(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(401, $controller->requestAction(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(2, $handler->attempts);
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null, array<string, mixed>}>
+     */
+    public static function provideActionsWithoutRefIdInPath(): iterable
+    {
+        yield 'refId from the payload' => [
+            '{"actionType":"REQ_REISSUANCE","actionPayload":{"actionDetails":{"timestamp":"1748410130000"},"refId":"ref-9"}}',
+            'ref-9',
+            ['actionType' => 'REQ_REISSUANCE', 'refId' => 'ref-9', 'actionPayload' => []],
+        ];
+        yield 'no refId at all' => [
+            '{"actionType":"USER_VALIDATION","actionPayload":{"domainId":"D1","certificateNumber":"109375"}}',
+            null,
+            ['actionType' => 'USER_VALIDATION', 'actionPayload' => []],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $expectedAnswer
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provideActionsWithoutRefIdInPath')]
+    public function testRequestActionWithoutRefIdInPath(string $body, ?string $expectedRefId, array $expectedAnswer): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+
+        $response = $this->controller(actionHandler: $handler)->requestAction(self::request('POST', '/x/cards/card-1/requestAction', $body), 'card-1');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame($expectedRefId, $handler->requests[0]->refId);
+        self::assertSame($expectedAnswer, json_decode($response->getContent() ?: '', true));
+    }
+
+    public function testRequestActionWithoutRefIdInPathChecksTheSignedPathAndRefId(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $controller = $this->controller(actionHandler: $handler);
+        $uri = '/x/cards/card-1/requestAction';
+        $body = '{"actionType":"REQ_REISSUANCE","actionPayload":{"refId":"ref-9"}}';
+
+        foreach ([
+            'path with refId' => self::$signer->server('POST', '/x/cards/card-1/ref-9/requestAction'),
+            'other card' => self::$signer->server('POST', '/x/cards/card-2/requestAction'),
+            'other refId claim' => self::$signer->server('POST', $uri, payloadExtra: ['refId' => 'ref-1']),
+        ] as $case => $server) {
+            self::assertSame(401, $controller->requestAction(self::request('POST', $uri, $body, $server), 'card-1')->getStatusCode(), $case);
+        }
+
+        self::assertSame([], $handler->requests);
+        self::assertSame(200, $controller->requestAction(self::request('POST', $uri, $body, self::$signer->server('POST', $uri, payloadExtra: ['refId' => 'ref-9'])), 'card-1')->getStatusCode());
+    }
+
+    public function testRequestActionWithoutRefIdRelativePath(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $request = self::request('POST', '/x/cards/card-1/requestAction', self::ACTION_BODY, self::$signer->server('POST', '/cards/card-1/requestAction'));
+
+        self::assertSame(200, $this->controller(acceptRelativePath: true, actionHandler: $handler)->requestAction($request, 'card-1')->getStatusCode());
+    }
 }
 
 /**
@@ -446,5 +592,58 @@ final class StubSamsungCardDataProvider implements SamsungCardDataProviderInterf
         $this->calls[] = [$cardId, $refId, $fields];
 
         return $this->card;
+    }
+}
+
+/**
+ * @internal
+ */
+final class FailingOnceSamsungCallbackHandler implements SamsungCallbackHandlerInterface
+{
+    public int $attempts = 0;
+
+    public function onCardStateChanged(string $cardId, string $refId, string $event, string $countryCode, ?string $callbackUrl): void
+    {
+        if (1 === ++$this->attempts) {
+            throw new \RuntimeException('database down');
+        }
+    }
+}
+
+/**
+ * @internal
+ */
+final class FailingOnceSamsungCardDataProvider implements SamsungCardDataProviderInterface
+{
+    public int $attempts = 0;
+
+    public function __construct(private readonly Card $card)
+    {
+    }
+
+    public function getCardData(string $cardId, string $refId, array $fields): Card
+    {
+        if (1 === ++$this->attempts) {
+            throw new \RuntimeException('database down');
+        }
+
+        return $this->card;
+    }
+}
+
+/**
+ * @internal
+ */
+final class FailingOnceSamsungActionHandler implements SamsungActionHandlerInterface
+{
+    public int $attempts = 0;
+
+    public function handleAction(SamsungActionRequest $request): SamsungActionResult
+    {
+        if (1 === ++$this->attempts) {
+            throw new \RuntimeException('database down');
+        }
+
+        return SamsungActionResult::ok();
     }
 }

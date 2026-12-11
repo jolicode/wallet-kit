@@ -14,6 +14,7 @@ use Doctrine\ORM\Tools\SchemaTool;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 use Jolicode\WalletKit\Bundle\Repository\DoctrinePassRegistrationRepository;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationOutcome;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DoctrinePassRegistrationRepositoryTest extends TestCase
@@ -118,6 +119,66 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
 
         self::assertSame(0, $this->repository->unregisterInactivePushToken('pt', 'pass.a', new \DateTimeImmutable('-1 hour')));
         self::assertSame(['pt'], $this->repository->findPushTokens('pass.a', 'SERIAL-001'), 'the device registered again after APNs saw the token go inactive');
+    }
+
+    /**
+     * APNs 410 timestamps are UTC instants: registration dates are stored in UTC
+     * so the comparison holds whatever the server's default timezone.
+     */
+    #[DataProvider('provideServerTimezones')]
+    public function testInactiveTokenComparisonIgnoresTheServerTimezone(string $timezone): void
+    {
+        $this->withDefaultTimezone($timezone, function (): void {
+            $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt');
+            $this->repository->register('device-2', 'pass.a', 'SERIAL-001', 'pt-rotated');
+            $this->entityManager->getConnection()->executeStatement(
+                "UPDATE wallet_kit_pass_registration SET push_token = 'pt' WHERE device_id = 'device-2'",
+            );
+
+            // The 410 timestamp, as ApnsPushResponse builds it: 30 minutes before the registrations.
+            $unregisteredAt = new \DateTimeImmutable('@' . (time() - 1800));
+            self::assertSame(0, $this->repository->unregisterInactivePushToken('pt', 'pass.a', $unregisteredAt), 'registered 30 minutes after the 410: kept');
+
+            // A 410 30 minutes after the registrations, given in the server's timezone.
+            $later = new \DateTimeImmutable('+30 minutes');
+            self::assertSame(2, $this->repository->unregisterInactivePushToken('pt', 'pass.a', $later), 'registered 30 minutes before the 410: removed');
+        });
+    }
+
+    #[DataProvider('provideServerTimezones')]
+    public function testRegistrationDateIsUtc(string $timezone): void
+    {
+        $this->withDefaultTimezone($timezone, function (): void {
+            $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt');
+            $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt-2');
+
+            $stored = (string) $this->entityManager->getConnection()->fetchOne('SELECT registered_at FROM wallet_kit_pass_registration');
+            $utcNow = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            self::assertEqualsWithDelta($utcNow->getTimestamp(), (new \DateTimeImmutable($stored, new \DateTimeZone('UTC')))->getTimestamp(), 60);
+
+            self::assertSame('UTC', (new PassRegistration('d', 'p', 's', 't'))->getRegisteredAt()->getTimezone()->getName());
+        });
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideServerTimezones(): iterable
+    {
+        yield 'ahead of UTC' => ['Europe/Paris'];
+        yield 'behind UTC' => ['America/New_York'];
+    }
+
+    private function withDefaultTimezone(string $timezone, \Closure $test): void
+    {
+        $previous = date_default_timezone_get();
+        date_default_timezone_set($timezone);
+
+        try {
+            $test();
+        } finally {
+            date_default_timezone_set($previous);
+        }
     }
 
     public function testTokenRotationRefreshesTheRegistrationDate(): void

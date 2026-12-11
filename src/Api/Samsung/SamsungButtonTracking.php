@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Api\Samsung;
 
+use Jolicode\WalletKit\Exception\InvalidIssuanceArgumentException;
+
 /**
  * Partner code and tracking URLs of the "Add to Samsung Wallet" entry point, all
  * from the Samsung Wallet Partners Portal. Samsung requires partners to send both
@@ -19,12 +21,12 @@ final readonly class SamsungButtonTracking
         public string $rdImpressionUrl,
     ) {
         if ('' === trim($partnerCode)) {
-            throw new \ValueError('The Samsung partner code must not be empty.');
+            throw new InvalidIssuanceArgumentException('The Samsung partner code must not be empty.');
         }
 
         foreach (['click' => $rdClickUrl, 'impression' => $rdImpressionUrl] as $kind => $url) {
             if (!str_starts_with($url, 'https://') || \strlen($url) <= \strlen('https://')) {
-                throw new \ValueError(\sprintf('The Samsung %s tracking URL must be an HTTPS URL.', $kind));
+                throw new InvalidIssuanceArgumentException(\sprintf('The Samsung %s tracking URL must be an HTTPS URL.', $kind));
             }
         }
     }

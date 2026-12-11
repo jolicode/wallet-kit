@@ -13,10 +13,10 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 class PassConstraints
 {
     /**
-     * @param list<NfcConstraintEnum>|null $nfcConstraint
+     * @param list<NfcConstraintEnum|string>|null $nfcConstraint
      */
     public function __construct(
-        public ?ScreenshotEligibilityEnum $screenshotEligibility = null,
+        public ScreenshotEligibilityEnum|string|null $screenshotEligibility = null,
         public ?array $nfcConstraint = null,
     ) {
     }

@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Flight;
 
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingPolicy;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type BoardingAndSeatingPolicyType from BoardingAndSeatingPolicy
  */
-class BoardingAndSeatingPolicyNormalizer implements NormalizerInterface
+class BoardingAndSeatingPolicyNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param BoardingAndSeatingPolicy $object
      * @param array<string, mixed>     $context
@@ -23,11 +29,11 @@ class BoardingAndSeatingPolicyNormalizer implements NormalizerInterface
         $data = [];
 
         if (null !== $object->boardingPolicy) {
-            $data['boardingPolicy'] = $object->boardingPolicy->value;
+            $data['boardingPolicy'] = GoogleEnumValue::value($object->boardingPolicy);
         }
 
         if (null !== $object->seatClassPolicy) {
-            $data['seatClassPolicy'] = $object->seatClassPolicy->value;
+            $data['seatClassPolicy'] = GoogleEnumValue::value($object->seatClassPolicy);
         }
 
         return $data;

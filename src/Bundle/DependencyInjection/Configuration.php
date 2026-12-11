@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 
+use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
@@ -128,7 +129,7 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                         ->scalarNode('publicKeyPath')
                             ->defaultNull()
-                            ->info('Samsung public certificate (PEM) — encrypts cdata/ctemplate tokens and verifies inbound notification JWS signatures. Leave null to skip verification (logged warning).')
+                            ->info('Samsung public certificate (PEM) — encrypts cdata/ctemplate tokens and verifies inbound notification JWS signatures. While null, Samsung callbacks are rejected (401) unless callback.allowUnverifiedRequests is enabled.')
                         ->end()
                         ->enumNode('region')->values(['us', 'eu', 'kr'])->defaultValue('eu')->end()
                         ->integerNode('apiBatchSize')->min(1)->defaultValue(100)->end()
@@ -170,6 +171,21 @@ final class Configuration implements ConfigurationInterface
                                     ->min(1)
                                     ->defaultValue(30)
                                     ->info('Maximum allowed difference, in seconds, between the JWS header "utc" and the server clock.')
+                                ->end()
+                                ->booleanNode('allowUnverifiedRequests')
+                                    ->defaultFalse()
+                                    ->info('Development only: accept Samsung callbacks without signature verification while "publicKeyPath" is null (a warning is logged for each). By default they are rejected (401). Has no effect once publicKeyPath is set.')
+                                ->end()
+                                ->arrayNode('allowedHosts')
+                                    ->info('Hosts allowed for the private-domain "callback" URL received in Send Card State (unsigned): signed Samsung Server API calls (Update/Cancel Notification, Send Notification) are only sent there. Exact host names, or "*.domain" for any subdomain of domain (not domain itself).')
+                                    ->scalarPrototype()
+                                        ->cannotBeEmpty()
+                                        ->validate()
+                                            ->ifTrue(static fn (mixed $host): bool => !\is_string($host) || 1 !== preg_match('/^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/', $host))
+                                            ->thenInvalid('Invalid Samsung callback host %s: expected a host name, or "*." followed by a domain.')
+                                        ->end()
+                                    ->end()
+                                    ->defaultValue(SamsungServerEndpoint::DEFAULT_ALLOWED_HOSTS)
                                 ->end()
                                 ->enumNode('cardDataFormat')
                                     ->values(['auto', 'cdata', 'card'])

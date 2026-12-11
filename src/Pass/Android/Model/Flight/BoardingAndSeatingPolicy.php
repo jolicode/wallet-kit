@@ -13,8 +13,8 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Flight;
 class BoardingAndSeatingPolicy
 {
     public function __construct(
-        public ?BoardingPolicyEnum $boardingPolicy = null,
-        public ?SeatClassPolicyEnum $seatClassPolicy = null,
+        public BoardingPolicyEnum|string|null $boardingPolicy = null,
+        public SeatClassPolicyEnum|string|null $seatClassPolicy = null,
     ) {
     }
 }

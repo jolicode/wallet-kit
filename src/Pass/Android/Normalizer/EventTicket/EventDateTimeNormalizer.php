@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket;
 
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventDateTime;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type EventDateTimeType from EventDateTime
  */
-class EventDateTimeNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class EventDateTimeNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -39,7 +44,7 @@ class EventDateTimeNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->doorsOpenLabel) {
-            $data['doorsOpenLabel'] = $object->doorsOpenLabel->value;
+            $data['doorsOpenLabel'] = GoogleEnumValue::value($object->doorsOpenLabel);
         }
 
         if (null !== $object->customDoorsOpenLabel) {

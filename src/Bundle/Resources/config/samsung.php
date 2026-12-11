@@ -58,6 +58,7 @@ return static function (ContainerConfigurator $container): void {
             service(SamsungWalletClient::class),
             service('wallet_kit.serializer'),
             service('logger')->nullOnInvalid(),
+            param('wallet_kit.samsung.callback.allowed_hosts'),
         ])
         ->tag('wallet_kit.pending_operation_processor', ['platform' => 'samsung'])
     ;
@@ -70,6 +71,7 @@ return static function (ContainerConfigurator $container): void {
             param('wallet_kit.samsung.callback.max_clock_skew'),
             param('wallet_kit.samsung.callback.accept_relative_path'),
             service('logger')->nullOnInvalid(),
+            param('wallet_kit.samsung.callback.allow_unverified_requests'),
         ])
     ;
 
@@ -77,6 +79,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service('cache.app')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
+            service('lock.factory')->nullOnInvalid(),
         ])
     ;
 

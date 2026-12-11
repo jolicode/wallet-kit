@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -48,7 +49,7 @@ class CallbackOptionsNormalizer implements NormalizerInterface, DenormalizerInte
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): CallbackOptions
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet callback options data must be an array.');
+            throw new InvalidPayloadException('Google Wallet callback options data must be an array.');
         }
 
         return new CallbackOptions(

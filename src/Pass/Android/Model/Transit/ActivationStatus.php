@@ -12,7 +12,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Transit;
 class ActivationStatus
 {
     public function __construct(
-        public ?ActivationStateEnum $state = null,
+        public ActivationStateEnum|string|null $state = null,
     ) {
     }
 }

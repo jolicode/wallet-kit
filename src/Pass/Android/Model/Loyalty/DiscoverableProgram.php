@@ -16,7 +16,7 @@ class DiscoverableProgram
     public function __construct(
         public ?DiscoverableProgramMerchantSignupInfo $merchantSignupInfo = null,
         public ?DiscoverableProgramMerchantSigninInfo $merchantSigninInfo = null,
-        public ?DiscoverableProgramStateEnum $state = null,
+        public DiscoverableProgramStateEnum|string|null $state = null,
     ) {
     }
 }

@@ -13,6 +13,7 @@ use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungRequestIdStore;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Exception\Api\MissingServiceException;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -27,13 +28,20 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *
  *  - Send Card State: POST /cards/{cardId}/{refId}?cc2=XX&event=ADDED|UPDATED|DELETED|PROVISIONED
  *  - Get Card Data:   GET  /cards/{cardId}/{refId}?fields=…
- *  - Request Action:  POST /cards/{cardId}/{refId}/requestAction
+ *  - Request Action:  POST /cards/{cardId}/{refId}/requestAction, or
+ *                     POST /cards/{cardId}/requestAction (refId is "conditional": it is
+ *                     then read from "actionPayload.refId" when present, else null)
  *
- * Verified requests carrying an "x-request-id" already seen within the replay
+ * Every request must be verified (SamsungNotificationVerifier: rejected with 401
+ * while no Samsung public key is configured, unless unverified requests are
+ * explicitly allowed for development).
+ *
+ * Verified requests carrying an "x-request-id" already handled within the replay
  * window are not processed again: Send Card State acknowledges them (200, no
  * dispatch, as for a retried delivery), Get Card Data and Request Action reject
- * them (401). Samsung sends a fresh random "x-request-id" on each call, so a
- * retried action reaches the handler again: handlers stay idempotent on
+ * them (401); see oncePerRequestId() for how failures are retried.
+ * Samsung sends a fresh random "x-request-id" on each call, so a retried action
+ * reaches the handler again: handlers stay idempotent on
  * (refId, actionType, actionInstanceId).
  *
  * Request Action answers 400 on a body without a valid "actionType" (1–32
@@ -80,43 +88,44 @@ final class SamsungCallbackController
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
-        if ($this->isReplay($request)) {
-            // Already processed: acknowledge without dispatching again.
+        // A replay (already processed) is acknowledged without dispatching again.
+        return $this->oncePerRequestId($request, new Response('', Response::HTTP_OK), function () use ($request, $cardId, $refId, $countryCode, $event): Response {
+            $callbackUrl = null;
+            $content = $request->getContent();
+
+            if ('' !== trim($content)) {
+                try {
+                    $body = json_decode($content, true, 512, \JSON_THROW_ON_ERROR);
+                } catch (\JsonException) {
+                    return new Response('', Response::HTTP_BAD_REQUEST);
+                }
+
+                if (!\is_array($body)) {
+                    return new Response('', Response::HTTP_BAD_REQUEST);
+                }
+
+                if (\array_key_exists('callback', $body) && \is_string($body['callback']) && '' !== $body['callback']) {
+                    $callbackUrl = $body['callback'];
+                }
+            }
+
+            $this->handler?->onCardStateChanged($cardId, $refId, $event, $countryCode, $callbackUrl);
+
             return new Response('', Response::HTTP_OK);
-        }
-
-        $callbackUrl = null;
-        $content = $request->getContent();
-
-        if ('' !== trim($content)) {
-            try {
-                $body = json_decode($content, true, 512, \JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
-                return new Response('', Response::HTTP_BAD_REQUEST);
-            }
-
-            if (!\is_array($body)) {
-                return new Response('', Response::HTTP_BAD_REQUEST);
-            }
-
-            if (\array_key_exists('callback', $body) && \is_string($body['callback']) && '' !== $body['callback']) {
-                $callbackUrl = $body['callback'];
-            }
-        }
-
-        $this->handler?->onCardStateChanged($cardId, $refId, $event, $countryCode, $callbackUrl);
-
-        return new Response('', Response::HTTP_OK);
+        });
     }
 
     public function getCardData(Request $request, string $cardId, string $refId): Response
     {
-        if (!$this->verifier->verify($request, 'GET', self::relativePath($cardId, $refId), $refId)
-            || $this->isReplay($request)
-        ) {
+        if (!$this->verifier->verify($request, 'GET', self::relativePath($cardId, $refId), $refId)) {
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
+        return $this->oncePerRequestId($request, new Response('', Response::HTTP_UNAUTHORIZED), fn (): Response => $this->answerCardData($request, $cardId, $refId));
+    }
+
+    private function answerCardData(Request $request, string $cardId, string $refId): Response
+    {
         if (null === $this->cardDataProvider) {
             return new Response('', Response::HTTP_NO_CONTENT);
         }
@@ -135,7 +144,7 @@ final class SamsungCallbackController
         }
 
         if (null === $this->normalizer) {
-            throw new \LogicException('Answering Samsung "Get Card Data" requires a normalizer.');
+            throw new MissingServiceException('Answering Samsung "Get Card Data" requires a normalizer.');
         }
 
         // The Card normalizer already yields the {"card": {…}} envelope.
@@ -150,7 +159,7 @@ final class SamsungCallbackController
         }
 
         if (null === $this->cardTokenizer) {
-            throw new \LogicException('Answering Samsung "Get Card Data" with cdata requires the card tokenizer.');
+            throw new MissingServiceException('Answering Samsung "Get Card Data" with cdata requires the card tokenizer.');
         }
 
         try {
@@ -164,14 +173,23 @@ final class SamsungCallbackController
         return new JsonResponse(['cdata' => $cdata]);
     }
 
-    public function requestAction(Request $request, string $cardId, string $refId): Response
+    /**
+     * @param string|null $refId null on the route without refId: then "actionPayload.refId", when sent
+     */
+    public function requestAction(Request $request, string $cardId, ?string $refId = null): Response
     {
-        if (!$this->verifier->verify($request, 'POST', self::relativePath($cardId, $refId) . '/requestAction', $refId)
-            || $this->isReplay($request)
-        ) {
+        $pathRefId = $refId;
+        $refId ??= self::payloadRefId($request->getContent());
+
+        if (!$this->verifier->verify($request, 'POST', self::relativePath($cardId, $pathRefId) . '/requestAction', $refId)) {
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
+        return $this->oncePerRequestId($request, new Response('', Response::HTTP_UNAUTHORIZED), fn (): Response => $this->answerAction($request, $cardId, $refId));
+    }
+
+    private function answerAction(Request $request, string $cardId, ?string $refId): Response
+    {
         try {
             $body = json_decode($request->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
@@ -216,25 +234,69 @@ final class SamsungCallbackController
             return new Response('', Response::HTTP_NO_CONTENT);
         }
 
-        return new JsonResponse([
-            'actionType' => $result->actionType ?? $body['actionType'],
-            'refId' => $result->refId ?? $refId,
-            'actionPayload' => [] === $result->actionPayload ? new \stdClass() : $result->actionPayload,
-        ], $result->status);
+        $answer = ['actionType' => $result->actionType ?? $body['actionType']];
+        $answerRefId = $result->refId ?? $refId;
+
+        if (null !== $answerRefId) {
+            $answer['refId'] = $answerRefId;
+        }
+
+        $answer['actionPayload'] = [] === $result->actionPayload ? new \stdClass() : $result->actionPayload;
+
+        return new JsonResponse($answer, $result->status);
     }
 
     /**
-     * The "x-request-id" of a verified request already seen within the replay window.
+     * Runs $process once per "x-request-id": the id is claimed first ($replay is
+     * answered when it already was), and released when $process throws or answers
+     * 5xx, so that Samsung's retry of a failed request is processed again. A request
+     * arriving while the same id is being processed counts as a replay.
+     *
+     * @param \Closure(): Response $process
      */
-    private function isReplay(Request $request): bool
+    private function oncePerRequestId(Request $request, Response $replay, \Closure $process): Response
     {
         $requestId = $request->headers->get('x-request-id');
 
         if (null === $requestId || '' === $requestId || null === $this->requestIdStore) {
-            return false;
+            return $process();
         }
 
-        return !$this->requestIdStore->markSeen($requestId, $this->replayWindowSeconds);
+        if (!$this->requestIdStore->claim($requestId, $this->replayWindowSeconds)) {
+            return $replay;
+        }
+
+        try {
+            $response = $process();
+        } catch (\Throwable $e) {
+            $this->requestIdStore->release($requestId);
+
+            throw $e;
+        }
+
+        if ($response->getStatusCode() >= 500) {
+            $this->requestIdStore->release($requestId);
+        }
+
+        return $response;
+    }
+
+    /**
+     * "actionPayload.refId" of a Request Action body without refId in its path
+     * (e.g. REQ_REISSUANCE, CHECK_REISSUE_STATE); null when absent or malformed.
+     */
+    private static function payloadRefId(string $content): ?string
+    {
+        $body = json_decode($content, true);
+
+        if (!\is_array($body) || !\array_key_exists('actionPayload', $body) || !\is_array($body['actionPayload'])
+            || !\array_key_exists('refId', $body['actionPayload'])
+            || !\is_string($body['actionPayload']['refId']) || '' === $body['actionPayload']['refId']
+        ) {
+            return null;
+        }
+
+        return $body['actionPayload']['refId'];
     }
 
     /**
@@ -263,8 +325,8 @@ final class SamsungCallbackController
      * The path relative to the Partner server URL (accepted as signed path only
      * when the verifier allows it).
      */
-    private static function relativePath(string $cardId, string $refId): string
+    private static function relativePath(string $cardId, ?string $refId): string
     {
-        return '/cards/' . $cardId . '/' . $refId;
+        return '/cards/' . $cardId . (null === $refId ? '' : '/' . $refId);
     }
 }

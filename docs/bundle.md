@@ -82,7 +82,7 @@ return static function (WalletKitConfig $config): void {
         ->partnerId('%env(SAMSUNG_PARTNER_ID)%')
         ->privateKeyPath('%kernel.project_dir%/var/credentials/samsung-private.pem')
         ->certificateId('%env(SAMSUNG_CERTIFICATE_ID)%')
-        ->publicKeyPath(null) // optional: verify inbound notification signatures
+        ->publicKeyPath(null) // Samsung's certificate: required to accept Samsung callbacks (401 while null)
         ->region('eu')        // us | eu | kr
         ->apiBatchSize(100)
         ->apiBatchInterval(30)
@@ -97,6 +97,8 @@ return static function (WalletKitConfig $config): void {
         ->acceptRelativePath(false)      // also accept API.path = "/cards/{cardId}/{refId}"
         ->maxClockSkew(30)               // seconds
         ->cardDataFormat('auto')         // auto | cdata | card
+        ->allowedHosts(['*.walletsvc.samsung.com']) // hosts accepted for the Send Card State "callback" URL
+        ->allowUnverifiedRequests(false) // development only: accept unsigned calls while publicKeyPath is null
     ;
 };
 ```
@@ -116,7 +118,7 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | `google` | `saveLinkOrigins` / `saveLinkTtl` | `[]` / `null` |
 | `google` | `issuerName` | `null` (falls back to the Apple organization name) |
 | `google` | `defaultReviewStatus` / `defaultObjectState` | `UNDER_REVIEW` / `ACTIVE` |
-| `samsung` | `publicKeyPath` | `null` (signature verification disabled) |
+| `samsung` | `publicKeyPath` | `null` (Samsung callbacks are rejected with `401`) |
 | `samsung` | `region` | `eu` (one of `us`, `eu`, `kr`) |
 | `samsung` | `language` | `en` |
 | `samsung` | `providerName`, `appLinkLogo`, `appLinkName`, `appLinkData` | `null` |
@@ -124,6 +126,8 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | `samsung.callback` | `acceptRelativePath` | `false` (the signed path must be the received request path) |
 | `samsung.callback` | `maxClockSkew` | `30` seconds |
 | `samsung.callback` | `cardDataFormat` | `auto` (`cdata` with `publicKeyPath`, plain `card` without) |
+| `samsung.callback` | `allowedHosts` | `['*.walletsvc.samsung.com']` (`*.domain` matches any subdomain, not `domain` itself) |
+| `samsung.callback` | `allowUnverifiedRequests` | `false` (development only) |
 
 Source: [`Configuration`](../src/Bundle/DependencyInjection/Configuration.php)
 
@@ -431,6 +435,10 @@ The [`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) Doctrine ent
 
 Columns: `id`, `device_id`, `pass_type_id`, `serial_number`, `push_token`, `registered_at`.
 
+`registered_at` is stored in UTC, whatever the server's timezone: on an APNs 410, it is compared with the UTC `timestamp` of the answer, and only registrations made before it are removed. The column has no timezone, so `PassRegistration::getRegisteredAt()` on a row read back from the database carries PHP's default timezone: reinterpret its date and time as UTC when the server does not run in UTC.
+
+> **Upgrading:** earlier versions stored `registered_at` in the server's local time. Existing rows stay off by the server's UTC offset until their devices register again (or rotate their push token). On a server ahead of UTC (Europe, Asia), an APNs 410 may then keep a registration made up to that offset before the token went inactive: the next push removes it. On a server behind UTC (the Americas), a 410 may remove a registration made up to that offset after it: the device registers again on its next pass update. To fix them at once, shift the existing rows by the offset with a migration (subtract one hour from `registered_at` for a server in UTC+1; mind daylight saving time). A server running in UTC has nothing to do.
+
 #### Doctrine mapping
 
 The bundle does **not** register a Doctrine mapping for its entities ([`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) and [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php)), so add one to your Doctrine configuration. For example, with a regular Composer install:
@@ -593,9 +601,11 @@ $services->set(ApplePersonalizationHandlerInterface::class, MyPersonalizationHan
 >   recipient id bound into every signature. Without it, callbacks are **rejected**
 >   with `401` (fail closed) whenever a handler is registered.
 > - **Samsung** signs its calls with a JWS. Configure `samsung.publicKeyPath`
->   (Samsung's public certificate from the Partner site) to have the bundle verify
->   signatures and freshness; when unset the endpoints stay **fail-open** and log a
->   notice — do not leave it that way in production.
+>   (Samsung's public certificate from the Partner site): the bundle verifies
+>   signatures and freshness. Without it, Samsung calls are **rejected** with `401`
+>   (fail closed, an error is logged). For local development only,
+>   `samsung.callback.allowUnverifiedRequests: true` accepts unsigned calls while no
+>   key is configured (a warning is logged for each); it has no effect once the key is set.
 
 ### Google callback
 
@@ -618,7 +628,8 @@ The bundle ([`GoogleCallbackVerifier`](../src/Bundle/Google/GoogleCallbackVerifi
 Invalid callbacks get `401`, bodies that are not JSON objects get `400`. Google may
 deliver the same callback more than once: the message `nonce` is remembered in
 `cache.app` until it expires, and duplicates are acknowledged with `200` without
-calling your handler again (without a `cache.app` pool, deduplication is skipped).
+calling your handler again (without a `cache.app` pool, deduplication is skipped; see
+[Deduplication atomicity](#deduplication-atomicity)).
 If your handler throws, the nonce is released and the exception surfaces (`500`), so
 Google's retry is dispatched to your handler again.
 
@@ -668,10 +679,14 @@ Samsung then calls:
 | `POST` | `{prefix}/samsung/cards/{cardId}/{refId}?cc2=XX&event=…` | `wallet_kit_samsung_card_state` | Send Card State |
 | `GET` | `{prefix}/samsung/cards/{cardId}/{refId}?fields=…` | `wallet_kit_samsung_card_data` | Get Card Data |
 | `POST` | `{prefix}/samsung/cards/{cardId}/{refId}/requestAction` | `wallet_kit_samsung_request_action` | Request Action |
+| `POST` | `{prefix}/samsung/cards/{cardId}/requestAction` | `wallet_kit_samsung_request_action_no_ref` | Request Action without `refId` |
+
+`requestAction` is never taken for a `refId`: the card state and card data routes
+exclude it, so `POST …/cards/{cardId}/requestAction` reaches Request Action.
 
 All requests are verified by
 [`SamsungNotificationVerifier`](../src/Bundle/Samsung/SamsungNotificationVerifier.php)
-when `samsung.publicKeyPath` is set:
+(rejected with `401` while `samsung.publicKeyPath` is not set, see above):
 
 - RS256 signature (base64url) with Samsung's certificate, `cty: AUTH` and your
   `partnerId` in the JWS header;
@@ -691,11 +706,14 @@ when `samsung.publicKeyPath` is set:
   is not checked by default: the RS256 signature is what authenticates the call.
 
 **Replay protection.** After a successful verification, the `x-request-id` header
-(a random UUID Samsung sends with each call) is remembered in the `cache.app` pool for
-twice `maxClockSkew`. A verified request whose `x-request-id` was already seen is not
+(a random UUID Samsung sends with each call) is claimed in the `cache.app` pool for
+twice `maxClockSkew`. A verified request whose `x-request-id` was already handled is not
 processed again: Send Card State answers `200` without calling your handler (a retried
-delivery), Get Card Data and Request Action answer `401`. Requests without `x-request-id` are not
-deduplicated, nor is anything when no `cache.app` pool exists.
+delivery), Get Card Data and Request Action answer `401`. The id is released when your
+handler, card data provider or action handler throws (or the response is a 5xx), so a
+retry of a failed request is processed again. A request arriving while the same id is still being processed is treated as a
+replay. Requests without `x-request-id` are not deduplicated, nor is anything when no
+`cache.app` pool exists. See [Deduplication atomicity](#deduplication-atomicity).
 
 **Send Card State** (`event` is `ADDED`, `UPDATED`, `DELETED` or `PROVISIONED`) is
 dispatched to your [`SamsungCallbackHandlerInterface`](../src/Bundle/Samsung/SamsungCallbackHandlerInterface.php)
@@ -715,6 +733,15 @@ final class MySamsungCallbackHandler implements SamsungCallbackHandlerInterface
 ```
 
 Store `$countryCode` and `$callbackUrl`: they build the [`SamsungServerEndpoint`](../src/Api/Samsung/SamsungServerEndpoint.php) for later update/cancel notifications (see [samsung.md](samsung.md#samsung-server-apis-card-lifecycle)).
+
+`$callbackUrl` comes from the request body, which the JWS does not sign, while the
+Samsung Server API calls sent to it carry your signed Authorization token. It is
+therefore only used when its host is in `samsung.callback.allowedHosts` (default
+`*.walletsvc.samsung.com`, the domain of the public endpoint and of Samsung's documented
+callback `https://us-tsapi.walletsvc.samsung.com`): `ThrottledSamsungDispatcher` refuses
+to queue an operation for another host and `SamsungApiProcessor` fails it permanently
+(`InvalidSamsungCallbackUrlException`). For the matching rules, see
+[samsung.md](samsung.md#samsung-server-apis-card-lifecycle). Add your Samsung-assigned private domain there if it is outside `walletsvc.samsung.com`.
 
 **Get Card Data** is answered by your
 [`SamsungCardDataProviderInterface`](../src/Bundle/Samsung/SamsungCardDataProviderInterface.php)
@@ -745,7 +772,12 @@ final class MySamsungCardDataProvider implements SamsungCardDataProviderInterfac
 **Request Action** (Samsung's "Action Data": transfers, refunds, reissuance, user
 validation after a [Data Action Link](samsung.md#add-to-samsung-wallet-links)…) is answered by
 your [`SamsungActionHandlerInterface`](../src/Bundle/Samsung/SamsungActionHandlerInterface.php)
-implementation. The token must be signed for `POST …/cards/{cardId}/{refId}/requestAction`.
+implementation. The token must be signed for the received path, `POST …/cards/{cardId}/{refId}/requestAction`
+or `POST …/cards/{cardId}/requestAction` (Samsung's spec makes the path `refId`
+conditional). Without a `refId` in the path, `SamsungActionRequest::$refId` is
+`actionPayload.refId` when the body carries one (`REQ_REISSUANCE`,
+`CHECK_REISSUE_STATE`), else `null` (`USER_VALIDATION`, before the card exists); a
+`refId` claim in the JWS must match it, and the answer omits `refId` when it is `null`.
 The body must carry an `actionType` (1–32 characters) and an `actionPayload` object,
 otherwise the endpoint answers `400`; without a handler it answers `204`. The handler
 receives a [`SamsungActionRequest`](../src/Bundle/Samsung/SamsungActionRequest.php)
@@ -759,7 +791,7 @@ returns a [`SamsungActionResult`](../src/Bundle/Samsung/SamsungActionResult.php)
 | `SamsungActionResult::badRequest($code, $message)` | `400`, `code`/`message` in `actionPayload.actionDetails` |
 | `SamsungActionResult::conflict('STATE_CONFLICT', $message)` | `409`, same shape |
 
-Samsung retries failed calls with a new `x-request-id`, so a handler must be idempotent
+Samsung may retry failed calls with a new `x-request-id`, so a handler must be idempotent
 on `(refId, actionType, actionInstanceId)`: answer a retried action with the outcome of
 the first one.
 
@@ -796,6 +828,24 @@ $services->set(SamsungActionHandlerInterface::class, MySamsungActionHandler::cla
 
 Source: [`SamsungCallbackController`](../src/Bundle/Controller/Samsung/SamsungCallbackController.php)
 
+### Deduplication atomicity
+
+The Google nonce store ([`GoogleCallbackNonceStore`](../src/Bundle/Google/GoogleCallbackNonceStore.php))
+and the Samsung `x-request-id` store ([`SamsungRequestIdStore`](../src/Bundle/Samsung/SamsungRequestIdStore.php))
+record an id with a set-if-absent, so two concurrent deliveries of the same callback
+are not both dispatched. How atomic it is depends on what is available:
+
+| Setup | Guarantee |
+|---|---|
+| `lock.factory` service (`symfony/lock`, `framework.lock`) on a shared store (Redis, database…) | Atomic across servers: the check and the write run under a per-id lock. A delivery arriving while another one holds the lock is treated as a duplicate. |
+| `lock.factory` on a local store (`flock`, `semaphore`) | Atomic per host. |
+| No lock factory, `cache.app` is a Symfony cache pool | `CacheInterface::get()` writes only on a miss, under the pool's stampede lock: atomic per host. |
+| No lock factory, a bare PSR-6 pool | Best effort: two servers checking at the same moment may both dispatch the callback. |
+
+Both services take `lock.factory` when it exists (`nullOnInvalid`). Even in the atomic
+setups, handlers must stay idempotent: an id released after a failure, or remembered by
+a cache that evicted it, is dispatched again.
+
 ## Throttled bulk operations
 
 The bundle registers three dispatchers that queue operations as [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php) entities in the database and process them in batches through Messenger. This prevents hitting platform API rate limits.
@@ -823,6 +873,7 @@ Batch sizes and intervals are configured per platform in your `wallet_kit.php` c
 **ThrottledPushDispatcher** (Apple) -- sends APNs push notifications to tell devices to update their passes:
 
 ```php
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
 use Jolicode\WalletKit\Bundle\Push\ThrottledPushDispatcher;
 
 final class PassUpdateController
@@ -852,14 +903,22 @@ final class PassUpdateController
         // Every device registered for a pass of this type, each pushed once
         $count = $this->pushDispatcher->dispatchUpdateNotificationsForPassType($passTypeId);
     }
+
+    public function notifyOnce(string $passTypeId, string $serialNumber): void
+    {
+        // APNs delivery options, queued with each push
+        $count = $this->pushDispatcher->dispatchUpdateNotifications($passTypeId, $serialNumber, ApnsPushOptions::deliverOnce('balance'));
+    }
 }
 ```
+
+Every `dispatch*()` method takes an optional [`ApnsPushOptions`](../src/Api/Apple/ApnsPushOptions.php) (see [Delivery options](apple.md#delivery-options)) as its last argument. It is stored in each queued payload under `apnsOptions` (`ApnsPushOptions::toArray()`: `expiration` as a Unix timestamp, `0` to deliver once, and `collapseId`) and sent with the push. The processor sends one APNs batch per pass type and set of options, so a device token queued with two different options is pushed twice. A payload whose `apnsOptions` can't be read is recorded as a failure, without pushing.
 
 A push only tells a device that something changed for a pass type. The device then asks the web service for every serial number updated since its last sync (`GET /v1/devices/{deviceId}/registrations/{passTypeId}?passesUpdatedSince=…`). So a device is pushed once per dispatch, however many of its passes changed, and `getUpdatedSerialNumbers()` must return every changed serial.
 
 Push tokens are read and queued in chunks of `pushBatchSize`, so pushing a whole pass type never loads every registration at once. All chunks of one dispatch share one batch group, which the handler sends at `pushBatchSize` pushes every `pushBatchInterval` seconds. For a push that covers several passes, the queued payload has no `serialNumber`.
 
-`dispatchUpdateNotificationsForSerialNumbers()` and `dispatchUpdateNotificationsForPassType()` use the bulk lookups of [`PushTokenLookupRepositoryInterface`](../src/Bundle/Repository/PushTokenLookupRepositoryInterface.php), which `DoctrinePassRegistrationRepository` implements. With a custom registration repository that does not implement it, the multi-serial dispatch falls back to one `findPushTokens()` call per serial, and the pass-type dispatch throws a `\LogicException`.
+`dispatchUpdateNotificationsForSerialNumbers()` and `dispatchUpdateNotificationsForPassType()` use the bulk lookups of [`PushTokenLookupRepositoryInterface`](../src/Bundle/Repository/PushTokenLookupRepositoryInterface.php), which `DoctrinePassRegistrationRepository` implements. With a custom registration repository that does not implement it, the multi-serial dispatch falls back to one `findPushTokens()` call per serial, and the pass-type dispatch throws a `MissingServiceException` (a `\LogicException`).
 
 Source: [`ThrottledPushDispatcher`](../src/Bundle/Push/ThrottledPushDispatcher.php)
 
@@ -888,7 +947,9 @@ $batchGroupId = $googleDispatcher->dispatchBulkMessage(
 
 Operation types handled by [`GoogleApiProcessor`](../src/Bundle/Processor/GoogleApiProcessor.php): `create_or_update`, `create_class`, `update_class`, `patch_class`, `create_object`, `update_object`, `patch_object`, `add_message`.
 
-`dispatchBulkOperation()` checks the operation before queuing anything, and throws an `\InvalidArgumentException` when:
+Within a batch, the `create_or_update` operations of one class (same vertical and class ID) share a single class call (`GoogleWalletClient::createOrUpdateClass()`, with the class of the first of them), then each operation creates or updates its object (`createOrUpdateObject()`). When the class call fails, every operation of that class fails with the same error, permanent or retryable as usual; a `429` puts it and the rest of the batch back in the queue.
+
+`dispatchBulkOperation()` checks the operation before queuing anything, and throws an `InvalidPendingOperationException` (an `\InvalidArgumentException`) when:
 
 - the type is not one of `ThrottledGoogleDispatcher::OPERATION_TYPES` (`add_message` goes through `dispatchBulkMessage()`);
 - `$pairs` is empty;
@@ -920,6 +981,12 @@ $batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
     ['cardId' => 'card-id-123', 'cardData' => $cardData, 'account' => $account], // account is optional
 ]);
 
+// Pushed Updating Wallet Card (SamsungWalletClient::updateCardForUser()): new data for cards
+// already in users' wallets, matched by the data[].refId of cardData
+$batchGroupId = $samsungDispatcher->dispatchBulkUpdateCardForUser([
+    ['cardId' => 'card-id-123', 'cardData' => $cardData], // the {"card": …} envelope or the bare card object
+]);
+
 // Cancel Notification (SamsungWalletClient::cancelNotification()): expires card instances
 $batchGroupId = $samsungDispatcher->dispatchBulkCancel([
     ['cardId' => 'card-id-123', 'cardType' => CardTypeEnum::TICKET, 'entries' => [['eventId' => 'concert-2026']], 'cc2' => 'fr'], // state defaults to CANCELED
@@ -931,9 +998,11 @@ $batchGroupId = $samsungDispatcher->dispatchBulkSendNotification([
 ]);
 ```
 
-Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, and `add_card_for_user`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
+Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, `add_card_for_user` → `{cardId, cardData, account}` and `update_card_for_user` → `{cardId, cardData}`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
 
-`dispatchBulkCancel()` and `dispatchBulkSendNotification()` throw an `\InvalidArgumentException`, and queue nothing, when the list is empty, a required key is missing, `entries` / `refIds` is empty, or neither `cc2` nor `callback` is given.
+`dispatchBulkPush()`, `dispatchBulkCancel()`, `dispatchBulkSendNotification()` and `dispatchBulkUpdateCardForUser()` throw an `\InvalidArgumentException` implementing `WalletKitException`, and queue nothing, when the list is empty, a required key is missing, `entries` / `refIds` is empty, `cardType` is unknown, neither `cc2` nor `callback` is given (`InvalidPendingOperationException`), `cc2` is not a two-letter code (`InvalidSamsungServerEndpointException`), or the `callback` host is not in `samsung.callback.allowedHosts` (`InvalidSamsungCallbackUrlException`).
+
+A push `state` must be one Update Notification accepts: `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED` or `SUSPENDED` (`InvalidSamsungCardStateException` otherwise). `CANCELED` goes through `dispatchBulkCancel()`; `MIGRATED` needs `atwLink` and `oldRefId`, so send it with `SamsungWalletClient::updateNotification()`. `SamsungApiProcessor` applies the same checks to queued operations (a permanent failure, nothing is sent).
 
 **Rate limiting.** Throttling never uses up an attempt, and operations that the platform already accepted are never sent again:
 
@@ -1128,6 +1197,8 @@ final class RedisPassRegistrationRepository implements PassRegistrationRepositor
         // Called on an APNs 410. Remove only the registrations of this token for
         // this pass type (the APNs topic) registered — or whose token was last
         // rotated — before $inactiveSince, and return how many were removed.
+        // $inactiveSince is the UTC timestamp of the 410: compare it with
+        // registration dates in the same timezone.
     }
 }
 ```

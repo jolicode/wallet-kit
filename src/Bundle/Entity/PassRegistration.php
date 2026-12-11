@@ -45,7 +45,7 @@ final class PassRegistration
         $this->passTypeId = $passTypeId;
         $this->serialNumber = $serialNumber;
         $this->pushToken = $pushToken;
-        $this->registeredAt = new \DateTimeImmutable();
+        $this->registeredAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     public function getId(): ?int
@@ -84,10 +84,15 @@ final class PassRegistration
     {
         if ($pushToken !== $this->pushToken) {
             $this->pushToken = $pushToken;
-            $this->registeredAt = new \DateTimeImmutable();
+            $this->registeredAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         }
     }
 
+    /**
+     * Stored as a UTC date and time (the column has no timezone). Read back from the
+     * database, the date carries PHP's default timezone: when the server does not run
+     * in UTC, callers must read its wall-clock time as UTC.
+     */
     public function getRegisteredAt(): \DateTimeImmutable
     {
         return $this->registeredAt;

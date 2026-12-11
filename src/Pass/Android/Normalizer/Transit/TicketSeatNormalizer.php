@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Transit;
 
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketSeat;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type TicketSeatType from TicketSeat
  */
-class TicketSeatNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class TicketSeatNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,7 +32,7 @@ class TicketSeatNormalizer implements NormalizerInterface, NormalizerAwareInterf
         $data = [];
 
         if (null !== $object->fareClass) {
-            $data['fareClass'] = $object->fareClass->value;
+            $data['fareClass'] = GoogleEnumValue::value($object->fareClass);
         }
 
         if (null !== $object->customFareClass) {

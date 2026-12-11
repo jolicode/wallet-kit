@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Bundle\Processor;
 
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
@@ -250,6 +251,66 @@ final class ApplePushProcessorTest extends TestCase
         self::assertSame([$a1, $a2], $result->getSuccesses());
         self::assertSame([['operation' => $b, 'error' => 'APNs rejected push (HTTP 400): BadDeviceToken']], $result->getFailures());
         self::assertSame([], $result->getRateLimited());
+    }
+
+    public function testQueuedPushOptionsAreSentWithTheirPushes(): void
+    {
+        $sent = [];
+        $httpClient = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent) {
+            $headers = [];
+            foreach (['apns-expiration', 'apns-collapse-id'] as $name) {
+                if (\array_key_exists($name, $options['normalized_headers'])) {
+                    $headers[$name] = substr($options['normalized_headers'][$name][0], \strlen($name) + 2);
+                }
+            }
+            $sent[] = [substr($url, (int) strrpos($url, '/') + 1), $headers];
+
+            return new MockResponse('', ['http_code' => 200]);
+        });
+        $credentials = new AppleCredentials('/dummy/cert.p12', 'dummy', apnsKeyPath: $this->p8KeyPath, apnsKeyId: 'KEYID123', apnsTeamId: 'TEAMID456');
+        $processor = new ApplePushProcessor(new ApplePushNotifier($httpClient, new AppleApnsJwtProvider($credentials)), $this->createStub(PassRegistrationRepositoryInterface::class));
+
+        $balance = (new ApnsPushOptions(new \DateTimeImmutable('@1765400000'), 'balance'))->toArray();
+        $withOptions = static fn (string $token, ?array $options): PendingOperation => new PendingOperation(
+            WalletPlatformEnum::APPLE,
+            'batch',
+            ['pushToken' => $token, 'passTypeId' => 'pass.com.example', ...(null === $options ? [] : ['apnsOptions' => $options])],
+        );
+
+        $operations = [
+            $withOptions('token-1', $balance),
+            $withOptions('token-2', null),
+            $withOptions('token-3', ['collapseId' => 'balance', 'expiration' => 1765400000]),
+            $withOptions('token-1', ApnsPushOptions::deliverOnce()->toArray()),
+        ];
+        $result = $processor->process($operations);
+
+        self::assertSame([$operations[0], $operations[2], $operations[1], $operations[3]], $result->getSuccesses(), 'grouped by options');
+        self::assertSame([], $result->getFailures());
+        usort($sent, static fn (array $a, array $b): int => [$a[0], $a[1]['apns-expiration'] ?? ''] <=> [$b[0], $b[1]['apns-expiration'] ?? '']);
+        self::assertSame([
+            ['token-1', ['apns-expiration' => '0']],
+            ['token-1', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
+            ['token-2', []],
+            ['token-3', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
+        ], $sent, 'same options (whatever the key order) share one batch; a token is pushed once per distinct options');
+    }
+
+    public function testInvalidQueuedPushOptionsFailTheOperationWithoutPushing(): void
+    {
+        $requested = new \ArrayObject();
+        $notifier = self::notifier($this->p8KeyPath, ['token-1' => new MockResponse('', ['http_code' => 200])], $requested);
+        $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
+
+        $invalid = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => 'token-2', 'passTypeId' => 'pass.com.example', 'apnsOptions' => ['collapseId' => '']]);
+        $valid = self::operation('token-1');
+        $result = $processor->process([$invalid, $valid]);
+
+        self::assertSame(['token-1'], $requested->getArrayCopy());
+        self::assertSame([$valid], $result->getSuccesses());
+        self::assertCount(1, $result->getFailures());
+        self::assertSame($invalid, $result->getFailures()[0]['operation']);
+        self::assertStringContainsString('Invalid "apnsOptions"', $result->getFailures()[0]['error']);
     }
 
     public function testNotifierExceptionFailsEveryOperationOfTheGroup(): void

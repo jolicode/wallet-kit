@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Api\Samsung;
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
+use Jolicode\WalletKit\Exception\Api\InvalidSamsungCardStateException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
@@ -43,6 +44,22 @@ final class SamsungWalletClient
      * Host of the "Check Service Availability" API (documented as a fixed URL, no JWT).
      */
     public const SERVICE_AVAILABILITY_URL = 'https://api-us3.mpay.samsung.com/wallet/cmn/v2.0/device/available';
+
+    /**
+     * States an Update Notification may carry (data[].state); MIGRATED also needs "atwLink" and "oldRefId".
+     *
+     * @see https://developer.samsung.com/wallet/ManageCardLifecycle/CardLifecycleAPIs.html
+     */
+    public const UPDATE_NOTIFICATION_STATES = [
+        CardStateEnum::ACTIVE,
+        CardStateEnum::UPDATED,
+        CardStateEnum::EXPIRED,
+        CardStateEnum::REDEEMED,
+        CardStateEnum::HELD,
+        CardStateEnum::DELETED,
+        CardStateEnum::SUSPENDED,
+        CardStateEnum::MIGRATED,
+    ];
 
     private readonly SamsungCardTokenizer $cardTokenizer;
 
@@ -161,12 +178,34 @@ final class SamsungWalletClient
      * Tells Samsung Wallet that card instances changed; Samsung then calls the partner
      * Get Card Data endpoint. Rate limited (HTTP 429 + Retry-After, surfaced as RateLimitException).
      *
+     * Each state must be one of UPDATE_NOTIFICATION_STATES (expire with cancelNotification() for
+     * CANCELED); a MIGRATED entry must carry "atwLink" and "oldRefId".
+     *
      * @param list<UpdateNotificationEntry> $data
+     *
+     * @throws InvalidSamsungCardStateException when an entry has a state Update Notification does not accept (nothing is sent)
      *
      * @see https://developer.samsung.com/wallet/ManageCardLifecycle/CardLifecycleAPIs.html
      */
     public function updateNotification(SamsungServerEndpoint $endpoint, string $cardId, CardTypeEnum $type, array $data): SamsungApiResponse
     {
+        /** @var array<string, mixed> $entry checked at runtime: the phpdoc shape is not enforced */
+        foreach ($data as $index => $entry) {
+            $rawState = \array_key_exists('state', $entry) ? $entry['state'] : null;
+            $rawState = $rawState instanceof CardStateEnum ? $rawState->value : (\is_string($rawState) ? $rawState : '');
+            $state = CardStateEnum::tryFrom($rawState);
+
+            if (null === $state || !\in_array($state, self::UPDATE_NOTIFICATION_STATES, true)) {
+                throw new InvalidSamsungCardStateException(\sprintf('Samsung Update Notification entry #%d: state "%s" is not accepted (expected one of %s).', $index, $rawState, implode(', ', array_map(static fn (CardStateEnum $s): string => $s->value, self::UPDATE_NOTIFICATION_STATES))));
+            }
+
+            if (CardStateEnum::MIGRATED === $state
+                && (!\array_key_exists('atwLink', $entry) || '' === $entry['atwLink'] || !\array_key_exists('oldRefId', $entry) || '' === $entry['oldRefId'])
+            ) {
+                throw new InvalidSamsungCardStateException(\sprintf('Samsung Update Notification entry #%d: a MIGRATED entry requires "atwLink" and "oldRefId".', $index));
+            }
+        }
+
         return $this->sendCardNotification($endpoint, \sprintf('/wltex/cards/%s/updates', rawurlencode($cardId)), $type, $data);
     }
 

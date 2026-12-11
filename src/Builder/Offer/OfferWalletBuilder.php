@@ -36,7 +36,7 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Longer description of the offer shown in the Google pass details (class details).
+     * Longer description of the offer: Google class details and an Apple secondary field.
      */
     public function withDetails(?string $details): self
     {
@@ -46,7 +46,7 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Terms and conditions of the offer (Google class finePrint).
+     * Terms and conditions of the offer: Google class finePrint and an Apple back field.
      */
     public function withFinePrint(?string $finePrint): self
     {
@@ -57,11 +57,16 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
 
     public function build(): BuiltWalletPass
     {
+        $details = self::nonEmpty($this->details);
+        $finePrint = self::nonEmpty($this->finePrint);
+
         $structure = new PassStructure(
             primaryFields: [
                 new Field(key: 'offer', value: $this->title, label: 'Offer'),
                 new Field(key: 'provider', value: $this->provider, label: 'Provider'),
             ],
+            secondaryFields: null !== $details ? [new Field(key: 'details', value: $details, label: 'Details')] : [],
+            backFields: null !== $finePrint ? [new Field(key: 'finePrint', value: $finePrint, label: 'Terms and conditions')] : [],
         );
 
         $applePass = $this->context->hasApple()
@@ -115,7 +120,7 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
             appLinkData: $s->appLinkData ?? '',
             issueDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
             // 0 means "no expiry known": rejected by validateSamsungAttributes() unless mutateSamsung() sets it.
-            expiry: $this->validityEndMillis() ?? 0,
+            expiry: $this->validityEndMillis() ?? self::epochMillis($this->common->appleExpirationDate) ?? 0,
             mainImg: $this->resolvedSamsungMainImage() ?? '',
             logoImage: $this->resolvedSamsungLogo(),
             brandName: $this->provider,

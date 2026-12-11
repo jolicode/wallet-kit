@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Builder\PassDesigner;
 
 use Jolicode\WalletKit\Api\Apple\ApplePassImageEnum;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 
 /**
  * Image URLs given up front, by image name: ['logo' => 'https://cdn.example.com/logo.png', 'strip' => …].
@@ -19,7 +20,7 @@ final class ArrayImageUrlResolver implements ImageUrlResolverInterface
     ) {
         foreach (array_keys($urls) as $name) {
             if (null === ApplePassImageEnum::tryFrom($name)) {
-                throw new \InvalidArgumentException(\sprintf('Unknown Apple pass image "%s". Expected one of: %s.', $name, implode(', ', array_map(static fn (ApplePassImageEnum $image): string => $image->value, ApplePassImageEnum::cases()))));
+                throw new InvalidPayloadException(\sprintf('Unknown Apple pass image "%s". Expected one of: %s.', $name, implode(', ', array_map(static fn (ApplePassImageEnum $image): string => $image->value, ApplePassImageEnum::cases()))));
             }
         }
     }

@@ -19,6 +19,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\AppleDenormalizerContext;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -26,24 +27,27 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * A pass designed in Apple's Pass Designer (a .pkpasstemplate), personalized per
  * holder and turned into a WalletKit builder for Apple, Google and Samsung Wallet:
  *
- *     $builder = PassDesignerTemplate::load('/passes/Membership.pkpasstemplate')
+ *     $template = PassDesignerTemplate::load('/passes/Membership.pkpasstemplate')
  *         ->withFieldValue('DOG_NAME', 'Rex')
- *         ->withBarcodeMessage('MEMBER-42')
- *         ->toBuilder($context, new CallableImageUrlResolver(fn ($image, $path) => $cdn->upload($path)));
+ *         ->withBarcodeMessage('MEMBER-42');
+ *     $builder = $template->toBuilder($context, new CallableImageUrlResolver(fn ($image, $path) => $cdn->upload($path)));
  *
  *     $built = $builder->build();
  *     $pkpass = $packager->package($built->apple(), $template->appleImages(), $template->localizations());
  *
- * Instances are immutable: every with*() method returns a modified copy.
+ * Instances are immutable: every with*() method returns a modified copy. A serialized template embeds its
+ * images, written back to a new temporary directory when it is unserialized.
  */
 final class PassDesignerTemplate
 {
     /** pass.json keys the Google and Samsung payloads are built from; any other key stays Apple-only. */
     private const array MAPPED_KEYS = [
         'formatVersion', 'passTypeIdentifier', 'serialNumber', 'teamIdentifier', 'organizationName', 'description',
-        'barcodes', 'backgroundColor', 'foregroundColor', 'labelColor', 'logoText',
-        'relevantDate', 'relevantDates', 'expirationDate', 'voided', 'groupingIdentifier', 'semantics',
+        'barcodes', 'backgroundColor', 'foregroundColor', 'logoText',
+        'expirationDate', 'voided', 'groupingIdentifier', 'semantics',
     ];
+
+    private const string UTF8_BOM = "\xEF\xBB\xBF";
 
     /**
      * @param array<string, string>                $images        bundle file name ("logo@2x.png", "fr.lproj/strip.png") => local path
@@ -53,12 +57,50 @@ final class PassDesignerTemplate
     private function __construct(
         private Pass $pass,
         private array $images,
-        private readonly array $localizations,
-        private readonly array $tooling = [],
-        // Keeps the images of a zipped template on disk as long as a copy of the template is alive.
-        /** @phpstan-ignore property.onlyWritten */
-        private readonly ?TemporaryDirectory $temporaryDirectory = null,
+        private array $localizations,
+        private array $tooling = [],
+        // Keeps the images of a zipped template on disk as long as a copy of the template (or a builder,
+        // or the ApplePassImages it returned) is alive.
+        private ?TemporaryDirectory $temporaryDirectory = null,
+        /** @var list<string> */
+        private array $warnings = [],
     ) {
+    }
+
+    /**
+     * @return array{pass: Pass, images: array<string, string>, localizations: array<string, array<string, string>>, tooling: array<string, mixed>, warnings: list<string>}
+     */
+    public function __serialize(): array
+    {
+        $images = [];
+        foreach ($this->images as $filename => $path) {
+            $content = @file_get_contents($path);
+            if (false === $content) {
+                throw new InvalidPassDesignerTemplateException(\sprintf('Unable to read the template image "%s" from "%s" to serialize it.', $filename, $path));
+            }
+            $images[$filename] = $content;
+        }
+
+        return ['pass' => $this->pass, 'images' => $images, 'localizations' => $this->localizations, 'tooling' => $this->tooling, 'warnings' => $this->warnings];
+    }
+
+    /**
+     * @param array{pass: Pass, images: array<string, string>, localizations: array<string, array<string, string>>, tooling: array<string, mixed>, warnings?: list<string>} $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->pass = $data['pass'];
+        $this->localizations = $data['localizations'];
+        $this->tooling = $data['tooling'];
+        $this->warnings = $data['warnings'] ?? [];
+        $this->images = [];
+        $this->temporaryDirectory = null;
+
+        // The images go to a new directory, owned by this copy: the original's may be gone already.
+        foreach ($data['images'] as $filename => $content) {
+            $this->temporaryDirectory ??= new TemporaryDirectory();
+            $this->images[$filename] = $this->temporaryDirectory->write($filename, $content);
+        }
     }
 
     public function __clone()
@@ -75,25 +117,35 @@ final class PassDesignerTemplate
     {
         $files = TemplateFiles::read($path);
 
+        $json = self::stripBom($files->passJson);
         try {
-            $data = json_decode($files->passJson, true, 64, \JSON_THROW_ON_ERROR);
+            $data = json_decode($json, false, 64, \JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
             throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" is not valid JSON: %s.', $path, $e->getMessage()), 0, $e);
         }
+        // Decoded as objects first, so that a list where an object is expected ([] vs {}) can be told apart.
+        self::assertPassJsonShape($data, $path);
+        $data = json_decode($json, true, 64, \JSON_THROW_ON_ERROR);
 
+        // A template saved by a newer Pass Designer may use enum values this version doesn't know: skip them.
+        /** @var \ArrayObject<int, string> $warnings */
+        $warnings = new \ArrayObject();
         try {
-            $pass = ($denormalizer ?? WalletSerializerFactory::create())->denormalize($data, Pass::class);
+            $pass = ($denormalizer ?? WalletSerializerFactory::create())->denormalize($data, Pass::class, null, [
+                AppleDenormalizerContext::LENIENT_ENUMS => true,
+                AppleDenormalizerContext::WARNINGS => $warnings,
+            ]);
         } catch (InvalidPayloadException $e) {
             throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" is invalid: %s', $path, $e->getMessage()), 0, $e);
         }
 
         $tooling = [];
         if (null !== $files->toolingJson) {
-            $decoded = json_decode($files->toolingJson, true);
+            $decoded = json_decode(self::stripBom($files->toolingJson), true);
             $tooling = \is_array($decoded) ? $decoded : [];
         }
 
-        return new self($pass, $files->images, $files->localizations, $tooling, $files->temporaryDirectory);
+        return new self($pass, $files->images, $files->localizations, $tooling, $files->temporaryDirectory, array_values($warnings->getArrayCopy()));
     }
 
     /**
@@ -117,6 +169,16 @@ final class PassDesignerTemplate
     public function pass(): Pass
     {
         return self::copy($this->pass);
+    }
+
+    /**
+     * What {@see load()} skipped from pass.json, e.g. enum values unknown to this version.
+     *
+     * @return list<string>
+     */
+    public function warnings(): array
+    {
+        return $this->warnings;
     }
 
     public function style(): PassTypeEnum
@@ -262,7 +324,9 @@ final class PassDesignerTemplate
      */
     public function withoutImage(ApplePassImageEnum|string $image): self
     {
-        $image = \is_string($image) ? ApplePassImageEnum::from($image) : $image;
+        if (\is_string($image)) {
+            $image = ApplePassImageEnum::tryFrom($image) ?? throw new InvalidPassDesignerTemplateException(\sprintf('Unknown Apple pass image "%s".', $image));
+        }
         $copy = clone $this;
         $copy->images = array_filter($copy->images, static fn (string $filename): bool => self::parseImageFilename($filename)[0] !== $image, \ARRAY_FILTER_USE_KEY);
 
@@ -282,7 +346,8 @@ final class PassDesignerTemplate
      */
     public function appleImages(): ApplePassImages
     {
-        $images = new ApplePassImages();
+        // The images of a zipped template live in a temporary directory: keep it as long as the image list.
+        $images = new ApplePassImages($this->temporaryDirectory);
         foreach ($this->images as $filename => $path) {
             [$image, $scale, $locale] = self::parseImageFilename($filename);
             $images->add($image, $path, $scale, $locale);
@@ -358,7 +423,9 @@ final class PassDesignerTemplate
      *
      * @param ImageUrlResolverInterface|null $images public URLs of the images for Google and Samsung
      * @param PassDesignerVerticalEnum|null  $as     another vertical than {@see vertical()}, e.g. GIFT_CARD for a store card
-     * @param string|null                    $locale the pass.strings locale whose texts Google and Samsung show; untranslated texts stay as they are
+     * @param string|null                    $locale the pass.strings locale whose texts Google and Samsung show; untranslated texts stay
+     *                                               as they are. Defaults to the template's development region (tooling.json),
+     *                                               else "en", else the first localization, so that localization keys are not shown
      *
      * @throws InvalidPassDesignerTemplateException when the template lacks what the vertical needs (e.g. semantic tags for a flight)
      */
@@ -368,7 +435,83 @@ final class PassDesignerTemplate
             throw new InvalidPassDesignerTemplateException(\sprintf('The template has no "%s" localization. Available: %s.', $locale, [] === $this->localizations ? 'none' : implode(', ', array_keys($this->localizations))));
         }
 
-        return (new TemplateBuilderMapper($this, $images, null !== $locale ? $this->localizations[$locale] : []))->map($context, $as ?? $this->vertical());
+        $locale ??= $this->defaultLocale();
+        $strings = null !== $locale ? $this->localizations[$locale] : [];
+
+        return (new TemplateBuilderMapper($this, $images, $strings))->map($context, $as ?? $this->vertical());
+    }
+
+    /**
+     * The temporary directory holding the images of a zipped (or unserialized) template.
+     *
+     * @internal
+     */
+    public function temporaryDirectory(): ?TemporaryDirectory
+    {
+        return $this->temporaryDirectory;
+    }
+
+    /**
+     * The locale whose strings Google and Samsung show when none is given: the development region of
+     * tooling.json, else English, else the first localization.
+     */
+    private function defaultLocale(): ?string
+    {
+        if ([] === $this->localizations) {
+            return null;
+        }
+
+        $candidates = [];
+        foreach (['developmentRegion', 'defaultLocale', 'defaultLanguage', 'locale'] as $key) {
+            $value = $this->tooling[$key] ?? null;
+            if (\is_string($value) && '' !== $value) {
+                $candidates[] = $value;
+            }
+        }
+        $candidates[] = 'en';
+
+        foreach ($candidates as $candidate) {
+            foreach ([$candidate, explode('-', str_replace('_', '-', $candidate))[0]] as $locale) {
+                if (\array_key_exists($locale, $this->localizations)) {
+                    return $locale;
+                }
+            }
+        }
+
+        return array_key_first($this->localizations);
+    }
+
+    private static function stripBom(string $content): string
+    {
+        return str_starts_with($content, self::UTF8_BOM) ? substr($content, \strlen(self::UTF8_BOM)) : $content;
+    }
+
+    /**
+     * Rejects shapes the denormalizers would accept or turn into a crash: a non-integer, infinite or
+     * out-of-range formatVersion, a style key that is not an object, a userInfo list.
+     */
+    private static function assertPassJsonShape(mixed $data, string $path): void
+    {
+        if (!$data instanceof \stdClass) {
+            throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" must be a JSON object.', $path));
+        }
+
+        if (property_exists($data, 'formatVersion')) {
+            $version = $data->formatVersion;
+            if (!\is_int($version) || $version < 1) {
+                throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" is invalid: "formatVersion" must be an integer of at least 1, %s given.', $path, json_encode($version)));
+            }
+        }
+
+        foreach (PassTypeEnum::cases() as $style) {
+            if (property_exists($data, $style->value) && !$data->{$style->value} instanceof \stdClass) {
+                throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" is invalid: "%s" must be an object.', $path, $style->value));
+            }
+        }
+
+        if (property_exists($data, 'userInfo') && !$data->userInfo instanceof \stdClass) {
+            throw new InvalidPassDesignerTemplateException(\sprintf('The pass.json of "%s" is invalid: "userInfo" must be an object.', $path));
+        }
     }
 
     /**
@@ -398,7 +541,7 @@ final class PassDesignerTemplate
     private static function parseImageFilename(string $filename): array
     {
         if (1 !== preg_match('#^(?:([^/]+)\.lproj/)?([A-Za-z]+)(?:@([23])x)?\.png$#D', $filename, $m) || null === ($image = ApplePassImageEnum::tryFrom($m[2]))) {
-            throw new \InvalidArgumentException(\sprintf('Unexpected image file name "%s": expected "[{locale}.lproj/]{image}[@2x|@3x].png".', $filename));
+            throw new InvalidPassDesignerTemplateException(\sprintf('Unexpected image file name "%s": expected "[{locale}.lproj/]{image}[@2x|@3x].png".', $filename));
         }
 
         return [$image, '' === ($m[3] ?? '') ? 1 : (int) $m[3], '' === $m[1] ? null : $m[1]];

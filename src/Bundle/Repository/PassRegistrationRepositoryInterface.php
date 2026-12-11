@@ -35,6 +35,8 @@ interface PassRegistrationRepositoryInterface
      * push token for this pass type (the APNs topic) only, registered — or whose
      * token was last updated — strictly before $inactiveSince. Registrations of
      * other pass types, or made after APNs saw the token go inactive, are kept.
+     * $inactiveSince is an instant (usually in UTC): compare it with registration
+     * dates in the same timezone.
      *
      * @return int the number of registrations removed
      */

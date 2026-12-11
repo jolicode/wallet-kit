@@ -35,7 +35,9 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode as AppleBarcode;
+use Jolicode\WalletKit\Pass\Apple\Model\Beacon;
 use Jolicode\WalletKit\Pass\Apple\Model\Location;
+use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
@@ -60,6 +62,9 @@ trait CommonWalletBuilderTrait
 {
     /** Apple Wallet uses at most 10 locations per pass. */
     private const int APPLE_MAX_LOCATIONS = 10;
+
+    /** Apple Wallet uses at most 10 beacons per pass. */
+    private const int APPLE_MAX_BEACONS = 10;
 
     public function addAppleBarcode(AppleBarcode $barcode): static
     {
@@ -216,6 +221,97 @@ trait CommonWalletBuilderTrait
     public function withAppleSemantics(?SemanticTags $semantics): static
     {
         $this->common->appleSemantics = $semantics;
+
+        return $this;
+    }
+
+    /**
+     * Legacy single relevant date (Apple relevantDate, W3C date), read by iOS 17 and earlier. iOS 18+ reads
+     * {@see addAppleRelevantDate()}: set both to support every version.
+     */
+    public function withAppleRelevantDate(?string $w3cDate): static
+    {
+        $this->common->appleRelevantDate = $w3cDate;
+
+        return $this;
+    }
+
+    /**
+     * Adds an iBeacon near which the pass is relevant. Apple uses at most 10 beacons.
+     */
+    public function addAppleBeacon(Beacon $beacon): static
+    {
+        if (\count($this->common->appleBeacons) >= self::APPLE_MAX_BEACONS) {
+            throw new InvalidPayloadException(\sprintf('Apple Wallet passes take at most %d beacons.', self::APPLE_MAX_BEACONS));
+        }
+
+        $this->common->appleBeacons[] = $beacon;
+
+        return $this;
+    }
+
+    /**
+     * NFC payload for Value Added Services (needs an NFC-enabled pass type certificate).
+     */
+    public function withAppleNfc(?Nfc $nfc): static
+    {
+        $this->common->appleNfc = $nfc;
+
+        return $this;
+    }
+
+    /**
+     * Text shown next to the logo on the Apple pass.
+     */
+    public function withAppleLogoText(?string $logoText): static
+    {
+        $this->common->appleLogoText = $logoText;
+
+        return $this;
+    }
+
+    /**
+     * Whether the Apple pass holder may share the pass (Apple sharingProhibited).
+     */
+    public function withAppleSharingProhibited(?bool $sharingProhibited): static
+    {
+        $this->common->appleSharingProhibited = $sharingProhibited;
+
+        return $this;
+    }
+
+    /**
+     * Preferred Apple pass styles, in order (Apple preferredStyleSchemes, iOS 26+), e.g. ['posterEventTicket', 'eventTicket'].
+     *
+     * @param list<string>|null $schemes
+     */
+    public function withApplePreferredStyleSchemes(?array $schemes): static
+    {
+        $this->common->applePreferredStyleSchemes = $schemes;
+
+        return $this;
+    }
+
+    /**
+     * Lowest-priority semantic tags, overridden key by key by the vertical's derived tags and {@see withAppleSemantics()}.
+     *
+     * @internal used by Pass Designer templates
+     */
+    public function withAppleBaseSemantics(?SemanticTags $semantics): static
+    {
+        $this->common->appleBaseSemantics = $semantics;
+
+        return $this;
+    }
+
+    /**
+     * Keeps $resource alive as long as this builder (and its Samsung snapshots).
+     *
+     * @internal used by Pass Designer templates to keep their temporary image files
+     */
+    public function retainResource(object $resource): static
+    {
+        $this->common->retainedResources[] = $resource;
 
         return $this;
     }
@@ -610,6 +706,18 @@ trait CommonWalletBuilderTrait
         return null !== $value && '' !== $value ? $value : null;
     }
 
+    /**
+     * IANA name of a date's time zone (e.g. "Europe/Paris"), null without a date or for a bare offset.
+     */
+    protected static function namedTimeZone(?\DateTimeInterface $date): ?string
+    {
+        if (null === $date || false === $date->getTimezone()->getLocation()) {
+            return null;
+        }
+
+        return $date->getTimezone()->getName();
+    }
+
     protected static function googleImage(?string $uri): ?Image
     {
         return null !== $uri ? new Image(new ImageUri($uri)) : null;
@@ -675,30 +783,41 @@ trait CommonWalletBuilderTrait
 
         $relevantDates = [] !== $this->common->appleRelevantDates ? $this->common->appleRelevantDates : $derivedRelevantDates;
         $pass->relevantDates = [] !== $relevantDates ? $relevantDates : null;
+        $pass->relevantDate = $this->common->appleRelevantDate;
         $pass->locations = [] !== $this->common->appleLocations ? $this->common->appleLocations : null;
+        $pass->beacons = [] !== $this->common->appleBeacons ? $this->common->appleBeacons : null;
         $pass->maxDistance = $this->common->appleMaxDistance;
-        $pass->semantics = self::mergeAppleSemantics($derivedSemantics, $this->common->appleSemantics);
+        $pass->nfc = $this->common->appleNfc;
+        $pass->logoText = $this->common->appleLogoText;
+        $pass->sharingProhibited = $this->common->appleSharingProhibited;
+        $pass->preferredStyleSchemes = $this->common->applePreferredStyleSchemes;
+        $pass->semantics = self::mergeAppleSemantics($this->common->appleBaseSemantics, $derivedSemantics, $this->common->appleSemantics);
 
         return $this->finishApplePass($pass);
     }
 
     /**
-     * Copies the non-null tags of $explicit over $derived (built fresh by the vertical, so it can be modified).
+     * Merges semantic tags key by key, later layers winning: base (template) < derived (vertical setters) < explicit
+     * ({@see withAppleSemantics()}). Returns a new object: the layers are never modified.
      */
-    private static function mergeAppleSemantics(?SemanticTags $derived, ?SemanticTags $explicit): ?SemanticTags
+    private static function mergeAppleSemantics(?SemanticTags ...$layers): ?SemanticTags
     {
-        if (null === $explicit) {
-            return $derived;
-        }
+        $merged = null;
+        foreach ($layers as $layer) {
+            if (null === $layer) {
+                continue;
+            }
 
-        $merged = $derived ?? new SemanticTags();
-        foreach (get_object_vars($explicit) as $property => $value) {
-            if (null !== $value) {
-                $merged->{$property} = $value;
+            $merged ??= new SemanticTags();
+            foreach (get_object_vars($layer) as $property => $value) {
+                if (null !== $value) {
+                    $merged->{$property} = $value;
+                }
             }
         }
 
-        return $merged;
+        // Deep copy: nested tags (seats, locations…) must not be shared with the builder state or between builds.
+        return null !== $merged ? unserialize(serialize($merged)) : null;
     }
 
     /**

@@ -11,6 +11,7 @@ use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
+use Jolicode\WalletKit\Exception\Api\InvalidPendingOperationException;
 use Jolicode\WalletKit\Exception\Api\PermanentOperationFailureException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
@@ -42,9 +43,17 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
 
         $operations = array_values($operations);
 
+        /**
+         * Outcome of the class create-or-update, per "vertical/classId": true once
+         * done, or the exception every create_or_update of that class then fails with.
+         *
+         * @var array<string, true|\Throwable> $classOutcomes
+         */
+        $classOutcomes = [];
+
         foreach ($operations as $index => $operation) {
             try {
-                $this->processOperation($operation);
+                $this->processOperation($operation, $classOutcomes);
                 $result->addSuccess($operation);
             } catch (RateLimitException $e) {
                 // The platform throttles the whole account: this operation and every
@@ -102,12 +111,15 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
         return \array_key_exists('operationType', $operation->payload) ? (string) $operation->payload['operationType'] : '';
     }
 
-    private function processOperation(PendingOperation $operation): void
+    /**
+     * @param array<string, true|\Throwable> $classOutcomes
+     */
+    private function processOperation(PendingOperation $operation, array &$classOutcomes): void
     {
         $payload = $operation->payload;
 
         if (!\array_key_exists('operationType', $payload)) {
-            throw new \InvalidArgumentException('Missing "operationType" in Google operation payload.');
+            throw new InvalidPendingOperationException('Missing "operationType" in Google operation payload.');
         }
 
         $operationType = (string) $payload['operationType'];
@@ -119,7 +131,7 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
         }
 
         if (!\array_key_exists('pair', $payload)) {
-            throw new \InvalidArgumentException('Missing "pair" in Google operation payload.');
+            throw new InvalidPendingOperationException('Missing "pair" in Google operation payload.');
         }
 
         // The pair was normalized by ThrottledGoogleDispatcher: its payloads are sent as they are.
@@ -127,8 +139,25 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
         $pair = $this->denormalizer->denormalize($payload['pair'], NormalizedGoogleWalletPair::class);
 
         if ('create_or_update' === $operationType) {
-            // Throws ApiResponseException itself when Google refuses the class or object.
-            $this->client->createOrUpdatePass($pair);
+            // Passes of one class share a single class create-or-update (from the
+            // first pair of that class in the batch); its failure fails them all.
+            $classKey = $pair->vertical->value . '/' . $pair->getClassId();
+
+            if (!\array_key_exists($classKey, $classOutcomes)) {
+                try {
+                    $this->client->createOrUpdateClass($pair);
+                    $classOutcomes[$classKey] = true;
+                } catch (\Throwable $e) {
+                    $classOutcomes[$classKey] = $e;
+                }
+            }
+
+            if ($classOutcomes[$classKey] instanceof \Throwable) {
+                throw $classOutcomes[$classKey];
+            }
+
+            // Throws ApiResponseException itself when Google refuses the object.
+            $this->client->createOrUpdateObject($pair);
 
             return;
         }
@@ -156,7 +185,7 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
     private static function patchFields(array $payload, string $operationType): array
     {
         if (!\array_key_exists('fields', $payload) || !\is_array($payload['fields']) || [] === $payload['fields']) {
-            throw new \InvalidArgumentException(\sprintf('Missing "fields" (non-empty list) in Google "%s" operation payload.', $operationType));
+            throw new InvalidPendingOperationException(\sprintf('Missing "fields" (non-empty list) in Google "%s" operation payload.', $operationType));
         }
 
         return array_values(array_map('strval', $payload['fields']));
@@ -169,12 +198,12 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
     {
         foreach (['vertical', 'target', 'resourceId', 'message'] as $key) {
             if (!\array_key_exists($key, $payload)) {
-                throw new \InvalidArgumentException(\sprintf('Missing "%s" in Google "add_message" operation payload.', $key));
+                throw new InvalidPendingOperationException(\sprintf('Missing "%s" in Google "add_message" operation payload.', $key));
             }
         }
 
         if (!\is_array($payload['message'])) {
-            throw new \InvalidArgumentException('The "message" of a Google "add_message" operation must be a normalized message array.');
+            throw new InvalidPendingOperationException('The "message" of a Google "add_message" operation must be a normalized message array.');
         }
 
         $vertical = GoogleVerticalEnum::from((string) $payload['vertical']);
@@ -185,7 +214,7 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
         $response = match ((string) $payload['target']) {
             'class' => $this->client->addClassMessage($vertical, $resourceId, $message),
             'object' => $this->client->addObjectMessage($vertical, $resourceId, $message),
-            default => throw new \InvalidArgumentException(\sprintf('Invalid "target" "%s" in Google "add_message" operation payload, expected "class" or "object".', (string) $payload['target'])),
+            default => throw new InvalidPendingOperationException(\sprintf('Invalid "target" "%s" in Google "add_message" operation payload, expected "class" or "object".', (string) $payload['target'])),
         };
 
         self::assertSuccessful($response, 'add_message');

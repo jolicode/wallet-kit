@@ -11,12 +11,27 @@ use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightObject;
+use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
+use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
+use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardObject;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferClass;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferObject;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeValues;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitClass;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -100,6 +115,48 @@ final class GoogleWalletClient
         return $this->request('GET', $url);
     }
 
+    /**
+     * Reads a class into its vertical's model (GenericClass, OfferClass…). Keys this
+     * version does not model are dropped; enum values it does not know are kept as strings.
+     *
+     * @return GenericClass|OfferClass|LoyaltyClass|EventTicketClass|FlightClass|TransitClass|GiftCardClass
+     *
+     * @throws ApiResponseException when Google does not answer with a 2xx
+     */
+    public function getClassModel(GoogleVerticalEnum $vertical, string $classId): object
+    {
+        return $this->getClass($vertical, $classId)->toModel($this->requireDenormalizer(), match ($vertical) {
+            GoogleVerticalEnum::GENERIC => GenericClass::class,
+            GoogleVerticalEnum::OFFER => OfferClass::class,
+            GoogleVerticalEnum::LOYALTY => LoyaltyClass::class,
+            GoogleVerticalEnum::EVENT_TICKET => EventTicketClass::class,
+            GoogleVerticalEnum::FLIGHT => FlightClass::class,
+            GoogleVerticalEnum::TRANSIT => TransitClass::class,
+            GoogleVerticalEnum::GIFT_CARD => GiftCardClass::class,
+        });
+    }
+
+    /**
+     * Reads an object into its vertical's model (GenericObject, OfferObject…). Keys this
+     * version does not model are dropped; enum values it does not know are kept as strings.
+     *
+     * @return GenericObject|OfferObject|LoyaltyObject|EventTicketObject|FlightObject|TransitObject|GiftCardObject
+     *
+     * @throws ApiResponseException when Google does not answer with a 2xx
+     */
+    public function getObjectModel(GoogleVerticalEnum $vertical, string $objectId): object
+    {
+        return $this->getObject($vertical, $objectId)->toModel($this->requireDenormalizer(), match ($vertical) {
+            GoogleVerticalEnum::GENERIC => GenericObject::class,
+            GoogleVerticalEnum::OFFER => OfferObject::class,
+            GoogleVerticalEnum::LOYALTY => LoyaltyObject::class,
+            GoogleVerticalEnum::EVENT_TICKET => EventTicketObject::class,
+            GoogleVerticalEnum::FLIGHT => FlightObject::class,
+            GoogleVerticalEnum::TRANSIT => TransitObject::class,
+            GoogleVerticalEnum::GIFT_CARD => GiftCardObject::class,
+        });
+    }
+
     public function updateObject(GoogleWalletPair|NormalizedGoogleWalletPair $pair): GoogleApiResponse
     {
         $url = self::BASE_URL . self::objectSegment($pair->vertical) . '/' . self::idSegment(self::objectId($pair));
@@ -125,24 +182,48 @@ final class GoogleWalletClient
     }
 
     /**
-     * Convenience: creates class (ignoring 409 Conflict), then creates or updates object.
+     * Convenience: creates or updates the class (createOrUpdateClass()), then the
+     * object (createOrUpdateObject()). To save several passes of one class, call
+     * createOrUpdateClass() once and createOrUpdateObject() per pass.
+     *
+     * @throws ApiResponseException when Google refuses the class or the object
      */
     public function createOrUpdatePass(GoogleWalletPair|NormalizedGoogleWalletPair $pair): void
     {
-        $classResponse = $this->createClass($pair);
-        if (409 === $classResponse->getStatusCode()) {
-            $classResponse = $this->updateClass($pair);
-        }
-        if (!$classResponse->isSuccessful()) {
-            throw new ApiResponseException($classResponse->getStatusCode(), $classResponse->getRawBody(), \sprintf('Failed to create or update class for vertical "%s".', $pair->vertical->value));
-        }
+        $this->createOrUpdateClass($pair);
+        $this->createOrUpdateObject($pair);
+    }
 
-        $objectResponse = $this->createObject($pair);
-        if (409 === $objectResponse->getStatusCode()) {
-            $objectResponse = $this->updateObject($pair);
+    /**
+     * Creates the class of the pair, or updates it (PUT) when it already exists (409).
+     *
+     * @throws ApiResponseException when Google refuses the class
+     */
+    public function createOrUpdateClass(GoogleWalletPair|NormalizedGoogleWalletPair $pair): void
+    {
+        $response = $this->createClass($pair);
+        if (409 === $response->getStatusCode()) {
+            $response = $this->updateClass($pair);
         }
-        if (!$objectResponse->isSuccessful()) {
-            throw new ApiResponseException($objectResponse->getStatusCode(), $objectResponse->getRawBody(), \sprintf('Failed to create or update object for vertical "%s".', $pair->vertical->value));
+        if (!$response->isSuccessful()) {
+            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Failed to create or update class for vertical "%s".', $pair->vertical->value));
+        }
+    }
+
+    /**
+     * Creates the object of the pair, or updates it (PUT) when it already exists (409).
+     * Its class must exist.
+     *
+     * @throws ApiResponseException when Google refuses the object
+     */
+    public function createOrUpdateObject(GoogleWalletPair|NormalizedGoogleWalletPair $pair): void
+    {
+        $response = $this->createObject($pair);
+        if (409 === $response->getStatusCode()) {
+            $response = $this->updateObject($pair);
+        }
+        if (!$response->isSuccessful()) {
+            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Failed to create or update object for vertical "%s".', $pair->vertical->value));
         }
     }
 
@@ -220,7 +301,7 @@ final class GoogleWalletClient
     public function modifyLinkedOfferObjects(GoogleVerticalEnum $vertical, string $objectId, array $addOfferObjectIds = [], array $removeOfferObjectIds = []): GoogleApiResponse
     {
         if (GoogleVerticalEnum::LOYALTY !== $vertical && GoogleVerticalEnum::EVENT_TICKET !== $vertical) {
-            throw new \InvalidArgumentException(\sprintf('modifyLinkedOfferObjects is only available for the loyalty and event ticket verticals, "%s" given.', $vertical->value));
+            throw new InvalidPayloadException(\sprintf('modifyLinkedOfferObjects is only available for the loyalty and event ticket verticals, "%s" given.', $vertical->value));
         }
 
         $url = self::BASE_URL . self::objectSegment($vertical) . '/' . self::idSegment($objectId) . '/modifyLinkedOfferObjects';
@@ -526,7 +607,7 @@ final class GoogleWalletClient
     private static function idSegment(string $id): string
     {
         if (1 !== preg_match('/^[A-Za-z0-9._-]+$/', $id) || '' === trim($id, '.')) {
-            throw new \InvalidArgumentException(\sprintf('Invalid Google Wallet ID "%s": only alphanumerics, ".", "_" and "-" are allowed.', $id));
+            throw new InvalidPayloadException(\sprintf('Invalid Google Wallet ID "%s": only alphanumerics, ".", "_" and "-" are allowed.', $id));
         }
 
         return rawurlencode($id);
