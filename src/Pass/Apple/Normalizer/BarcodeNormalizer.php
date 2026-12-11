@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type BarcodeType from Barcode
  */
-class BarcodeNormalizer implements NormalizerInterface
+class BarcodeNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param Barcode              $object
      * @param array<string, mixed> $context

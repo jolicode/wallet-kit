@@ -8,6 +8,8 @@ use Jolicode\WalletKit\Api\Apple\ApplePassImageEnum;
 use Jolicode\WalletKit\Api\Apple\ApplePassImages;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Builder\PassDesigner\PassDesignerTemplate;
+use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
 use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
@@ -244,6 +246,48 @@ final class ApplePassPackagerTest extends TestCase
         $this->expectExceptionMessage('icon.png');
 
         $packager->package($this->createPass(), []);
+    }
+
+    public function testPackageAcceptsAHighResolutionIconAlone(): void
+    {
+        $packager = $this->createPackager();
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $zipPath = tempnam(sys_get_temp_dir(), 'wallet_kit_zip_');
+            self::assertNotFalse($zipPath);
+            file_put_contents($zipPath, $packager->package($this->createPass(), ['icon@2x.png' => $iconPath]));
+
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open($zipPath));
+            self::assertNotFalse($zip->locateName('icon@2x.png'));
+            $zip->close();
+            unlink($zipPath);
+        } finally {
+            unlink($iconPath);
+        }
+    }
+
+    public function testPassDesignerTemplatePackagesWithStrictValidation(): void
+    {
+        $template = PassDesignerTemplate::load(__DIR__ . '/../../Fixtures/PassDesigner/PosterGeneric.pkpasstemplate')->withFieldValue('DOG_NAME', 'Rex');
+        $context = $template->appleContext(new WalletPlatformContext(), 'SERIAL-1');
+        $pass = $template->toBuilder($context)->build()->apple();
+
+        $zipPath = tempnam(sys_get_temp_dir(), 'wallet_kit_zip_');
+        self::assertNotFalse($zipPath);
+        file_put_contents($zipPath, $this->createPackager(strictImageValidation: true)->package($pass, $template->appleImages(), $template->localizations()));
+
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($zipPath));
+        $passJson = json_decode((string) $zip->getFromName('pass.json'), true);
+        self::assertSame('Rex', $passJson['posterGeneric']['primaryFields'][0]['value'] ?? null);
+        self::assertSame('SERIAL-1', $passJson['serialNumber']);
+        foreach (['icon@2x.png', 'icon@3x.png', 'primaryLogo@2x.png', 'background@3x.png', 'fr.lproj/background@2x.png', 'fr.lproj/pass.strings', 'en.lproj/pass.strings'] as $file) {
+            self::assertNotFalse($zip->locateName($file), $file);
+        }
+        $zip->close();
+        unlink($zipPath);
     }
 
     public function testPassStringsEscapesSpecialCharacters(): void

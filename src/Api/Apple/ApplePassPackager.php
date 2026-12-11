@@ -109,8 +109,9 @@ final class ApplePassPackager
             $images = $images->toArray();
         }
 
-        if (!\array_key_exists('icon.png', $images)) {
-            throw new PackagingException('Apple requires at least "icon.png" in the pass bundle.');
+        // Pass Designer templates only ship @2x/@3x images, which Wallet accepts on its own.
+        if ([] === array_intersect(['icon.png', 'icon@2x.png', 'icon@3x.png'], array_keys($images))) {
+            throw new PackagingException('Apple requires an icon in the pass bundle: "icon.png", "icon@2x.png" or "icon@3x.png".');
         }
 
         if (null !== $personalization) {

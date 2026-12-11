@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Music Hall",
+  "description": "Concert ticket",
+  "backgroundColor": "rgb(20,20,20)",
+  "foregroundColor": "rgb(255,255,255)",
+  "relevantDates": [
+    {
+      "startDate": "2027-06-01T19:00:00+02:00",
+      "endDate": "2027-06-01T23:00:00+02:00"
+    }
+  ],
+  "barcodes": [
+    {
+      "format": "PKBarcodeFormatQR",
+      "message": "TICKET-0000",
+      "messageEncoding": "iso-8859-1"
+    }
+  ],
+  "semantics": {
+    "eventName": "The Band — Live",
+    "eventType": "PKEventTypeLivePerformance",
+    "venueName": "Music Hall",
+    "venueRegionName": "Paris",
+    "eventStartDate": "2027-06-01T20:00:00+02:00",
+    "eventEndDate": "2027-06-01T23:00:00+02:00",
+    "venueDoorsOpenDate": "2027-06-01T19:00:00+02:00",
+    "attendeeName": "Attendee name",
+    "admissionLevel": "VIP",
+    "seats": [
+      {
+        "seatNumber": "12",
+        "seatRow": "F",
+        "seatSection": "Balcony"
+      }
+    ]
+  },
+  "eventTicket": {
+    "primaryFields": [
+      {
+        "key": "event",
+        "value": "The Band — Live"
+      }
+    ],
+    "secondaryFields": [
+      {
+        "key": "seat",
+        "label": "SEAT",
+        "value": "F12"
+      }
+    ],
+    "backFields": [
+      {
+        "key": "policy",
+        "label": "Bag policy",
+        "value": "Small bags only."
+      }
+    ]
+  }
+}

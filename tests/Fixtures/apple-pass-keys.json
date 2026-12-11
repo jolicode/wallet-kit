@@ -24,6 +24,7 @@
   "eventLogoText",
   "eventTicket",
   "expirationDate",
+  "featuredActions",
   "footerBackgroundColor",
   "foregroundColor",
   "formatVersion",
@@ -31,6 +32,7 @@
   "groupingIdentifier",
   "labelColor",
   "locations",
+  "logoSymbolName",
   "logoText",
   "managementURL",
   "maxDistance",
@@ -40,6 +42,7 @@
   "organizationName",
   "parkingInformationURL",
   "passTypeIdentifier",
+  "posterGeneric",
   "preferredStyleSchemes",
   "purchaseAdditionalBaggageURL",
   "purchaseLoungeAccessURL",
@@ -55,6 +58,7 @@
   "serialNumber",
   "sharingProhibited",
   "storeCard",
+  "stripColor",
   "suppressHeaderDarkening",
   "suppressStripShine",
   "teamIdentifier",
@@ -253,6 +257,7 @@
   "additionalInfoFields",
   "auxiliaryFields",
   "backFields",
+  "footerFields",
   "headerFields",
   "primaryFields",
   "secondaryFields"
@@ -274,8 +279,14 @@
   "timeStyle",
   "value"
  ],
+ "FeaturedAction": [
+  "identifier",
+  "type",
+  "url"
+ ],
  "_notes": [
   "Field.semantics: \"Supporting semantic tags in Wallet passes\" allows semantics in a field dictionary.",
-  "Field.row: documented on passfields/auxiliaryfields-data.dictionary (poster event tickets); only meaningful on auxiliaryFields."
+  "Field.row: documented on passfields/auxiliaryfields-data.dictionary (poster event tickets); only meaningful on auxiliaryFields.",
+  "Pass.posterGeneric, Pass.featuredActions, Pass.stripColor, Pass.logoSymbolName, PassFields.footerFields and FeaturedAction: iOS 27 keys written by Pass Designer, not yet in the reference; names from apple/pass-builder (Sources/PassBuilder/PassPackage)."
  ]
 }

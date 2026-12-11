@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
+use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +15,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type PassStructureType from PassStructure
  */
-class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -36,6 +40,7 @@ class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInt
         $this->normalizeFieldGroup($data, 'auxiliaryFields', $object->auxiliaryFields, $format, $context);
         $this->normalizeFieldGroup($data, 'backFields', $object->backFields, $format, $context);
         $this->normalizeFieldGroup($data, 'additionalInfoFields', $object->additionalInfoFields, $format, $context);
+        $this->normalizeFieldGroup($data, 'footerFields', $object->footerFields, $format, $context);
 
         // Wallet expects a dictionary: an empty array would be JSON-encoded as [] instead of {}.
         return [] === $data ? new \ArrayObject() : $data;
@@ -58,6 +63,11 @@ class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         $data[$key] = $normalized;
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return array_fill_keys(['headerFields', 'primaryFields', 'secondaryFields', 'auxiliaryFields', 'backFields', 'additionalInfoFields', 'footerFields'], Field::class);
     }
 
     /**

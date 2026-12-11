@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\Beacon;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type BeaconType from Beacon
  */
-class BeaconNormalizer implements NormalizerInterface
+class BeaconNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param Beacon               $object
      * @param array<string, mixed> $context

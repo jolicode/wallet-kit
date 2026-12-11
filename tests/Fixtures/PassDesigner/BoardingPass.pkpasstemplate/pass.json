@@ -1,0 +1,66 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Example Air",
+  "description": "Boarding pass",
+  "backgroundColor": "rgb(10,40,90)",
+  "foregroundColor": "rgb(255,255,255)",
+  "barcodes": [
+    {
+      "format": "PKBarcodeFormatAztec",
+      "message": "M1DOE/JANE EABC123 CDGJFKXA 0006 001Y012A0001 100",
+      "messageEncoding": "iso-8859-1"
+    }
+  ],
+  "semantics": {
+    "airlineCode": "XA",
+    "flightNumber": 6,
+    "departureAirportCode": "CDG",
+    "destinationAirportCode": "JFK",
+    "departureGate": "K42",
+    "departureTerminal": "2E",
+    "originalDepartureDate": "2027-05-10T10:30:00+02:00",
+    "originalArrivalDate": "2027-05-10T12:45:00-04:00",
+    "originalBoardingDate": "2027-05-10T09:50:00+02:00",
+    "passengerName": {
+      "givenName": "Jane",
+      "familyName": "Doe"
+    },
+    "confirmationNumber": "ABC123",
+    "boardingGroup": "2",
+    "seats": [
+      {
+        "seatNumber": "12A"
+      }
+    ]
+  },
+  "boardingPass": {
+    "transitType": "PKTransitTypeAir",
+    "primaryFields": [
+      {
+        "key": "origin",
+        "label": "PARIS",
+        "value": "CDG"
+      },
+      {
+        "key": "destination",
+        "label": "NEW YORK",
+        "value": "JFK"
+      }
+    ],
+    "auxiliaryFields": [
+      {
+        "key": "passenger",
+        "label": "PASSENGER",
+        "value": "Jane Doe"
+      },
+      {
+        "key": "seat",
+        "label": "SEAT",
+        "value": "12A"
+      }
+    ]
+  }
+}

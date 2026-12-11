@@ -1,5 +1,11 @@
 # Upgrade guide
 
+## Builder mutators stack (unreleased)
+
+| Before | After |
+|--------|-------|
+| A second `mutateApple()` / `mutateGoogle()` / `mutateSamsung()` call replaced the first hook | Every hook runs, in the order it was added. Merge your callbacks if you relied on replacing one. |
+
 ## Samsung API client and card templates (unreleased)
 
 | Before | After |

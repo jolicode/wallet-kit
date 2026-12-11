@@ -6,7 +6,11 @@ namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\PassengerCapabilityEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\Seat;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitSecurityProgramEnum;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -14,8 +18,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type SemanticTagsType from SemanticTags
  */
-class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -219,6 +224,18 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
         if (null !== $value) {
             $data[$key] = $value;
         }
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'seats' => Seat::class,
+            'wifiAccess' => WifiNetwork::class,
+            'departureLocationSecurityPrograms' => TransitSecurityProgramEnum::class,
+            'destinationLocationSecurityPrograms' => TransitSecurityProgramEnum::class,
+            'passengerEligibleSecurityPrograms' => TransitSecurityProgramEnum::class,
+            'passengerCapabilities' => PassengerCapabilityEnum::class,
+        ];
     }
 
     /**

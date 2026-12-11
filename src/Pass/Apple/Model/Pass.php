@@ -15,6 +15,7 @@ use Jolicode\WalletKit\Common\Color;
  * @phpstan-import-type RelevantDateType from RelevantDate
  * @phpstan-import-type SemanticTagsType from SemanticTags
  * @phpstan-import-type UpcomingPassInformationEntryType from UpcomingPassInformationEntry
+ * @phpstan-import-type FeaturedActionType from FeaturedAction
  *
  * @phpstan-type PassType array{
  *     formatVersion: int,
@@ -28,6 +29,7 @@ use Jolicode\WalletKit\Common\Color;
  *     eventTicket?: PassStructureType,
  *     generic?: PassStructureType,
  *     storeCard?: PassStructureType,
+ *     posterGeneric?: PassStructureType,
  *     barcodes?: list<BarcodeType>,
  *     nfc?: NfcType,
  *     webServiceURL?: string,
@@ -85,6 +87,9 @@ use Jolicode\WalletKit\Common\Color;
  *     transferURL?: string,
  *     transitInformationURL?: string,
  *     upcomingPassInformation?: list<UpcomingPassInformationEntryType>,
+ *     stripColor?: string,
+ *     logoSymbolName?: string,
+ *     featuredActions?: list<FeaturedActionType>,
  * }
  */
 class Pass
@@ -99,6 +104,7 @@ class Pass
      * @param array<string, mixed>|null           $userInfo
      * @param list<int>|null                      $auxiliaryStoreIdentifiers
      * @param UpcomingPassInformationEntry[]|null $upcomingPassInformation
+     * @param FeaturedAction[]|null               $featuredActions
      */
     public function __construct(
         // -- Required --
@@ -197,6 +203,11 @@ class Pass
 
         // -- Upcoming pass information (iOS 26+) --
         public ?array $upcomingPassInformation = null,
+
+        // -- Pass Designer additions (iOS 27+) --
+        public ?Color $stripColor = null,
+        public ?string $logoSymbolName = null,
+        public ?array $featuredActions = null,
     ) {
     }
 }

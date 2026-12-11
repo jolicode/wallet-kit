@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type RelevantDateType from RelevantDate
  */
-class RelevantDateNormalizer implements NormalizerInterface
+class RelevantDateNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param RelevantDate         $object
      * @param array<string, mixed> $context

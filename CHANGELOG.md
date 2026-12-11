@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Apple Pass Designer templates** — `PassDesignerTemplate::load()` reads a `.pkpasstemplate` saved by Pass Designer (folder, or ZIP with ext-zip: zip-slip and size limits enforced). `withFieldValue()` / `withFieldValues()`, `withFieldLabel()`, `withBarcodeMessage()` / `withBarcodes()` and `withImage()` / `withoutImage()` personalize it. `toBuilder($context, $imageUrlResolver, as:, locale:)` returns the matching vertical builder for Apple, Google and Samsung. The Apple pass is the template with the context's identity; Google and Samsung get text modules, card rows, images, barcode, colors and dates derived from it. `appleImages()`, `localizations()` and `appleContext()` feed the packager and the context, and `unmappedKeys()` lists Apple-only keys. Image URLs for Google and Samsung come from an `ImageUrlResolverInterface` (`ArrayImageUrlResolver`, `CallableImageUrlResolver`). See [docs/pass-designer.md](docs/pass-designer.md).
+- **Apple denormalizers** — every Apple normalizer now also denormalizes (`AppleDenormalizerTrait`), so `pass.json` (and `personalization.json`) can be read back into the models: `$serializer->deserialize($json, Pass::class, 'json')`. Unknown keys are ignored, a legacy single `barcode` is read, and colors may be `rgb()`, `#rrggbb` or `#rgb`.
+- **Apple iOS 27 keys (Pass Designer)** — `PassTypeEnum::POSTER_GENERIC`, `PassStructure::$footerFields`, `Pass::$featuredActions` (`FeaturedAction`), `Pass::$stripColor`, `Pass::$logoSymbolName`, and the `primaryLogo`, `secondaryLogo` and `artwork` images in `ApplePassImageEnum`.
 - **Apple APNs certificate authentication** — `ApplePushNotifier` takes an `ApnsAuthenticatorInterface`: `AppleApnsCertificateAuthenticator` pushes with the pass type certificate over mutual TLS (one identity per pass type, optional `AppleCredentials::$apnsCertificatePath`), `AppleApnsJwtAuthenticator` wraps the p8 JWT (an `AppleApnsJwtProvider` is still accepted). Bundle: `apple.apnsAuth` (`jwt` / `certificate`, auto-detected by default) and `apple.apnsCertificatePath` / `apnsCertificatePassword`.
 - **APNs delivery options** — `ApnsPushOptions` (`apns-expiration`, `ApnsPushOptions::deliverOnce()`, `apns-collapse-id` up to 64 bytes) as an optional argument of `sendUpdateNotification()` / `sendBatchUpdateNotifications()`.
 - **Apple bulk pushes (bundle)** — `ThrottledPushDispatcher::dispatchUpdateNotificationsForSerialNumbers()` and `dispatchUpdateNotificationsForPassType()` push each device once, reading and queuing tokens in chunks of `pushBatchSize` within one throttled batch group. Bulk lookups come from the new optional `PushTokenLookupRepositoryInterface`, implemented by `DoctrinePassRegistrationRepository`.
@@ -52,6 +55,9 @@
 
 ### Changed
 
+- **`mutateApple()` / `mutateGoogle()` / `mutateSamsung()` stack (behaviour change)** — each call adds a hook, run in the order they were added, instead of replacing the previous one.
+- **Apple icon** — the packager accepts `icon@2x.png` or `icon@3x.png` without `icon.png`, as Pass Designer templates ship them.
+- **Apple background image** — strict image validation allows backgrounds up to 345×505 points (poster passes) instead of 180×220.
 - **Apple `pass.strings` encoding** — strings with non-ASCII characters are written as UTF-16LE with a byte order mark, as Apple asks (ASCII-only files are unchanged); invalid UTF-8 and locales containing `/` are rejected.
 - **Apple `.p12` errors** — the packager (and the APNs certificate authenticator) tells a PEM file, a wrong password, a legacy RC2/3DES P12 refused by OpenSSL 3 and a corrupt file apart, with the OpenSSL errors, instead of always saying "Check the password".
 - **Apple bundle push authentication** — without the three p8 settings, the push notifier now uses the pass type certificate instead of failing to mint a JWT.

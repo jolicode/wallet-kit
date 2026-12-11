@@ -414,11 +414,13 @@ trait CommonWalletBuilderTrait
     }
 
     /**
+     * Post-build hook on the Apple pass. Each call adds a hook; hooks run in the order they were added.
+     *
      * @param callable(Pass): void $mutator
      */
     public function mutateApple(callable $mutator): static
     {
-        $this->common->applePassMutator = $mutator;
+        $this->common->applePassMutators[] = $mutator;
 
         return $this;
     }
@@ -457,23 +459,27 @@ trait CommonWalletBuilderTrait
 
     /**
      * Post-build hook on the Google class/object pair. Runs before required-field validation,
-     * so it can also supply fields the builder has no setter for.
+     * so it can also supply fields the builder has no setter for. Each call adds a hook; hooks run
+     * in the order they were added.
      *
      * @param callable(GoogleWalletPair): void $mutator
      */
     public function mutateGoogle(callable $mutator): static
     {
-        $this->common->googlePairMutator = $mutator;
+        $this->common->googlePairMutators[] = $mutator;
 
         return $this;
     }
 
     /**
+     * Post-build hook on the Samsung card, before required-field validation. Each call adds a hook;
+     * hooks run in the order they were added.
+     *
      * @param callable(Card): void $mutator
      */
     public function mutateSamsung(callable $mutator): static
     {
-        $this->common->samsungCardMutator = $mutator;
+        $this->common->samsungCardMutators[] = $mutator;
 
         return $this;
     }
@@ -576,8 +582,8 @@ trait CommonWalletBuilderTrait
             $object->heroImage = self::googleImage($this->common->googleHeroImageUri);
         }
 
-        if (null !== $this->common->googlePairMutator) {
-            ($this->common->googlePairMutator)($pair);
+        foreach ($this->common->googlePairMutators as $mutator) {
+            $mutator($pair);
         }
 
         $this->validateGooglePair($pair);
@@ -624,8 +630,8 @@ trait CommonWalletBuilderTrait
 
     protected function finishApplePass(Pass $pass): Pass
     {
-        if (null !== $this->common->applePassMutator) {
-            ($this->common->applePassMutator)($pass);
+        foreach ($this->common->applePassMutators as $mutator) {
+            $mutator($pass);
         }
 
         return $pass;
@@ -910,8 +916,8 @@ trait CommonWalletBuilderTrait
 
     protected function finishSamsungCard(Card $card): Card
     {
-        if (null !== $this->common->samsungCardMutator) {
-            ($this->common->samsungCardMutator)($card);
+        foreach ($this->common->samsungCardMutators as $mutator) {
+            $mutator($card);
         }
 
         foreach ($card->data as $data) {

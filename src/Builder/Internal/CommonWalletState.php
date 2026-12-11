@@ -131,12 +131,12 @@ final class CommonWalletState
 
     public ?string $googleWideLogoUri = null;
 
-    /** @var callable(Pass): void|null */
-    public $applePassMutator;
+    /** @var list<callable(Pass): void> run in registration order */
+    public array $applePassMutators = [];
 
-    /** @var callable(GoogleWalletPair): void|null */
-    public $googlePairMutator;
+    /** @var list<callable(GoogleWalletPair): void> run in registration order */
+    public array $googlePairMutators = [];
 
-    /** @var callable(Card): void|null */
-    public $samsungCardMutator;
+    /** @var list<callable(Card): void> run in registration order */
+    public array $samsungCardMutators = [];
 }

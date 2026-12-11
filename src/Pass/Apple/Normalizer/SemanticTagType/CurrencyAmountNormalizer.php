@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType;
 
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\CurrencyAmount;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\AppleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type CurrencyAmountType from CurrencyAmount
  */
-class CurrencyAmountNormalizer implements NormalizerInterface
+class CurrencyAmountNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param CurrencyAmount       $object
      * @param array<string, mixed> $context

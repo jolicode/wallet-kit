@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
+use Jolicode\WalletKit\Pass\Apple\Model\DataDetectorTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +15,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type FieldType from Field
  */
-class FieldNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class FieldNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -86,6 +90,11 @@ class FieldNormalizer implements NormalizerInterface, NormalizerAwareInterface
         }
 
         return $data;
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return ['dataDetectorTypes' => DataDetectorTypeEnum::class];
     }
 
     /**

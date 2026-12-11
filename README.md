@@ -26,6 +26,8 @@ The **`Jolicode\WalletKit\Builder`** namespace provides a fluent API centered on
 
 **Cookbook** (single-store `appleOnly` / `googleOnly`, every vertical, shared options, exceptions): [docs/builder-examples.md](docs/builder-examples.md).
 
+**Designed in Pass Designer?** Load the `.pkpasstemplate` saved by Apple's Mac app, fill in its fields, and get the builder for Apple, Google and Samsung Wallet: [docs/pass-designer.md](docs/pass-designer.md).
+
 ### Example — all platforms
 
 ```php
@@ -97,6 +99,7 @@ composer require jolicode/wallet-kit
 - `Jolicode\WalletKit\Pass\Android` — Google Wallet class and object payloads
 - `Jolicode\WalletKit\Pass\Samsung` — Samsung Wallet card payloads
 - `Jolicode\WalletKit\Builder` — Fluent builders (`WalletPass`, ...) for Apple, Google, Samsung, or all
+- `Jolicode\WalletKit\Builder\PassDesigner` — Apple Pass Designer templates (`.pkpasstemplate`) turned into builders for every platform
 - `Jolicode\WalletKit\Api\Apple` — `.pkpass` packaging, APNs push notifications
 - `Jolicode\WalletKit\Api\Google` — Google Wallet REST API client, save link generation
 - `Jolicode\WalletKit\Api\Samsung` — Samsung Wallet Partner API client

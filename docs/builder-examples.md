@@ -12,6 +12,7 @@
 - [6. Transit (bus, rail, ferry, …)](#6-transit-bus-rail-ferry-)
 - [7. Gift card](#7-gift-card)
 - [Samsung-only card types](#samsung-only-card-types)
+- [From a Pass Designer template](#from-a-pass-designer-template)
 - [Portable options (all builders)](#portable-options-all-builders)
   - [Google-specific options](#google-specific-options)
 - [Limitations](#limitations)
@@ -630,6 +631,18 @@ $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
 ```
 
 ---
+
+## From a Pass Designer template
+
+A pass designed in Apple's Pass Designer app (a `.pkpasstemplate`) gives you one of the builders above, already filled in from the template:
+
+```php
+$builder = PassDesignerTemplate::load('/passes/Membership.pkpasstemplate')
+    ->withFieldValue('MEMBER_NAME', 'Jane Doe')
+    ->toBuilder($context, new ArrayImageUrlResolver(['logo' => 'https://cdn.example.com/logo.png']));
+```
+
+See [pass-designer.md](pass-designer.md).
 
 ## Limitations
 

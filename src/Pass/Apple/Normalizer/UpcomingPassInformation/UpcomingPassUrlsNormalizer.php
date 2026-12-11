@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation;
 
 use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformation\UpcomingPassUrls;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\AppleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type UpcomingPassUrlsType from UpcomingPassUrls
  */
-class UpcomingPassUrlsNormalizer implements NormalizerInterface
+class UpcomingPassUrlsNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param UpcomingPassUrls     $object
      * @param array<string, mixed> $context
