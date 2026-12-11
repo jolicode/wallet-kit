@@ -12,7 +12,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Issuer;
 class IssuerToUserInfo
 {
     public function __construct(
-        public ?IssuerToUserInfoActionEnum $action = null,
+        public IssuerToUserInfoActionEnum|string|null $action = null,
         public ?string $value = null,
         public ?SignUpInfo $signUpInfo = null,
         public ?string $url = null,

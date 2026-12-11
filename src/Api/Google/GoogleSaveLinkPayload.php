@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Api\Google;
 
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 
 /**
  * Contents of a Google Wallet save link ("payload" claim of the savetowallet JWT).
@@ -48,7 +49,7 @@ final class GoogleSaveLinkPayload
     public function addObjectReference(GoogleVerticalEnum $vertical, string $objectId): self
     {
         if ('' === $objectId) {
-            throw new \InvalidArgumentException('Google Wallet object IDs must not be empty.');
+            throw new InvalidPayloadException('Google Wallet object IDs must not be empty.');
         }
 
         $this->entries[self::objectsPayloadKey($vertical)][] = ['id' => $objectId];

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
+
 /**
  * A Google Wallet class + object pair in its normalized (API payload) form.
  *
@@ -25,7 +27,7 @@ final class NormalizedGoogleWalletPair
     ) {
         foreach (['issuerClass' => $issuerClass, 'passObject' => $passObject] as $name => $body) {
             if (!\array_key_exists('id', $body) || !\is_string($body['id']) || '' === $body['id']) {
-                throw new \InvalidArgumentException(\sprintf('The normalized Google "%s" requires a non-empty string "id".', $name));
+                throw new InvalidPayloadException(\sprintf('The normalized Google "%s" requires a non-empty string "id".', $name));
             }
         }
     }

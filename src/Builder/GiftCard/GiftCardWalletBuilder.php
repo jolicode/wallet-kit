@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Builder\AbstractWalletBuilder;
 use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\Internal\MoneyHelper;
 use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
@@ -17,6 +18,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Money;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\GiftCard\GiftCardAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -48,7 +50,7 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Google gift card balance (object balance) and when it was last updated (balanceUpdateTime).
+     * Gift card balance: Google object balance (and balanceUpdateTime), Apple header field and balance semantic tag.
      */
     public function withBalance(?Money $balance, ?\DateTimeInterface $updatedAt = null): self
     {
@@ -73,15 +75,23 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
             $secondaryFields[] = new Field(key: 'pin', value: $this->pin, label: 'PIN');
         }
 
+        $headerFields = [];
+        $balance = MoneyHelper::fieldValue($this->balance);
+        if (null !== $balance) {
+            $headerFields[] = new Field(key: 'balance', value: $balance, label: 'Balance', currencyCode: self::nonEmpty($this->balance->currencyCode));
+        }
+
         $structure = new PassStructure(
+            headerFields: $headerFields,
             primaryFields: [
                 new Field(key: 'card', value: $this->cardNumber, label: 'Card'),
             ],
             secondaryFields: $secondaryFields,
         );
 
+        $balanceAmount = MoneyHelper::currencyAmount($this->balance);
         $applePass = $this->context->hasApple()
-            ? $this->createApplePass(PassTypeEnum::STORE_CARD, $structure)
+            ? $this->createApplePass(PassTypeEnum::STORE_CARD, $structure, null !== $balanceAmount ? new SemanticTags(balance: $balanceAmount) : null)
             : null;
 
         $googlePair = null;

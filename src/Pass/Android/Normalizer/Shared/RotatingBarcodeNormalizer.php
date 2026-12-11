@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcode;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type RotatingBarcodeType from RotatingBarcode
  */
-class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,11 +32,11 @@ class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareI
         $data = [];
 
         if (null !== $object->type) {
-            $data['type'] = $object->type->value;
+            $data['type'] = GoogleEnumValue::value($object->type);
         }
 
         if (null !== $object->renderEncoding) {
-            $data['renderEncoding'] = $object->renderEncoding->value;
+            $data['renderEncoding'] = GoogleEnumValue::value($object->renderEncoding);
         }
 
         if (null !== $object->valuePattern) {

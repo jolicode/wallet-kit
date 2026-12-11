@@ -81,7 +81,7 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
                 $metadata->getColumnName('passTypeId') => $passTypeId,
                 $metadata->getColumnName('serialNumber') => $serialNumber,
                 $metadata->getColumnName('pushToken') => $pushToken,
-                $metadata->getColumnName('registeredAt') => new \DateTimeImmutable(),
+                $metadata->getColumnName('registeredAt') => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
             ], [
                 Types::STRING,
                 Types::STRING,
@@ -227,6 +227,10 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
         return array_values($results);
     }
 
+    /**
+     * Registration dates are stored in UTC; the APNs 410 timestamp is converted
+     * to UTC too, so the comparison never depends on the server's timezone.
+     */
     public function unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int
     {
         $qb = $this->entityManager->createQueryBuilder();
@@ -236,7 +240,7 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
             ->andWhere('r.registeredAt < :inactiveSince')
             ->setParameter('pushToken', $pushToken)
             ->setParameter('passTypeId', $passTypeId)
-            ->setParameter('inactiveSince', $inactiveSince, Types::DATETIME_IMMUTABLE);
+            ->setParameter('inactiveSince', $inactiveSince->setTimezone(new \DateTimeZone('UTC')), Types::DATETIME_IMMUTABLE);
 
         return (int) $qb->getQuery()->execute();
     }

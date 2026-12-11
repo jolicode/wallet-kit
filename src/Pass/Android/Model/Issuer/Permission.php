@@ -11,7 +11,7 @@ class Permission
 {
     public function __construct(
         public ?string $emailAddress = null,
-        public ?PermissionRoleEnum $role = null,
+        public PermissionRoleEnum|string|null $role = null,
     ) {
     }
 }

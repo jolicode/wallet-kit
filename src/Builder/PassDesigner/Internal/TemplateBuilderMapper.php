@@ -22,6 +22,7 @@ use Jolicode\WalletKit\Exception\InvalidPassDesignerTemplateException;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightHeader;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
@@ -50,7 +51,10 @@ use Jolicode\WalletKit\Pass\Apple\Model\NumberStyleEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\CurrencyAmount;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\PersonNameComponents;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 
 /**
  * Fills a vertical builder from a Pass Designer template.
@@ -64,7 +68,8 @@ final class TemplateBuilderMapper
         'description', 'organizationName', 'teamIdentifier', 'passTypeIdentifier', 'formatVersion', 'serialNumber',
         'webServiceURL', 'authenticationToken', 'barcodes', 'associatedStoreIdentifiers', 'appLaunchURL',
         'backgroundColor', 'foregroundColor', 'labelColor', 'groupingIdentifier', 'expirationDate', 'voided',
-        'relevantDates', 'locations', 'maxDistance', 'semantics',
+        'relevantDates', 'locations', 'maxDistance', 'semantics', 'relevantDate', 'beacons', 'nfc', 'logoText',
+        'sharingProhibited', 'preferredStyleSchemes',
     ];
 
     /** Google Wallet shows at most 10 text modules per object. */
@@ -209,9 +214,7 @@ final class TemplateBuilderMapper
     private function flight(WalletPlatformContext $context): FlightWalletBuilder
     {
         $s = $this->pass->semantics ?? new SemanticTags();
-        $passenger = null !== $s->passengerName
-            ? trim(implode(' ', array_filter([$s->passengerName->givenName, $s->passengerName->familyName], static fn (?string $part): bool => null !== $part && '' !== $part)))
-            : '';
+        $passenger = self::personName($s->passengerName) ?? '';
 
         $missing = array_keys(array_filter([
             'airlineCode' => $s->airlineCode,
@@ -237,6 +240,22 @@ final class TemplateBuilderMapper
             ->withLocalScheduledDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date'))
             ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date'))
             ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date'));
+
+        // Google and Samsung need the departure: say which pass.json tag or builder setter provides it.
+        $hint = 'Set the originalDepartureDate (or currentDepartureDate) semantic tag in pass.json, or call withLocalScheduledDepartureDateTime() on the builder.';
+        $builder
+            ->mutateGoogle(static function (GoogleWalletPair $pair) use ($hint): void {
+                if ($pair->issuerClass instanceof FlightClass && null === $pair->issuerClass->localScheduledDepartureDateTime) {
+                    throw new InvalidPassDesignerTemplateException('The template has no departure date for Google Wallet. ' . $hint);
+                }
+            })
+            ->mutateSamsung(static function (Card $card) use ($hint): void {
+                foreach ($card->data as $data) {
+                    if ($data->attributes instanceof BoardingPassAttributes && null === $data->attributes->estimatedOrActualStartDate) {
+                        throw new InvalidPassDesignerTemplateException('The template has no departure date for Samsung Wallet. ' . $hint);
+                    }
+                }
+            });
 
         $seat = $s->seats[0] ?? null;
         if (null !== $seat || null !== $s->boardingGroup || null !== $s->boardingSequenceNumber) {
@@ -277,32 +296,58 @@ final class TemplateBuilderMapper
             $consumed[] = $primary[1]->key;
         }
 
-        $departure = self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date');
-        $arrival = self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date');
-
-        return WalletPass::transit($context, $type, TripTypeEnum::ONE_WAY)
+        $builder = WalletPass::transit($context, $type, TripTypeEnum::ONE_WAY)
             ->withTitle($this->pass->description)
             ->withTicketNumber($s->confirmationNumber ?? $this->barcodeMessage())
             ->withRoute($origin, $destination)
             ->withSeatNumber(($s->seats[0] ?? null)?->seatNumber)
-            ->withDepartureDateTime($departure)
-            ->withArrivalDateTime($arrival)
+            ->withDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date'))
+            ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date'))
             ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date'))
-            // The transit builder only gives the route to Samsung: show it on the Google ticket leg too.
-            ->mutateGoogle(static function (GoogleWalletPair $pair) use ($origin, $destination, $departure, $arrival, $s): void {
-                if (!$pair->passObject instanceof TransitObject || null !== $pair->passObject->ticketLeg || null !== $pair->passObject->ticketLegs) {
+            ->withPassengerName(self::personName($s->passengerName), $s->passengerName);
+
+        // Samsung boarding passes need a seat and a reservation number: say where they come from.
+        $builder->mutateSamsung(static function (Card $card): void {
+            foreach ($card->data as $data) {
+                $attributes = $data->attributes;
+                if (!$attributes instanceof BoardingPassAttributes) {
+                    continue;
+                }
+                if ('' === $attributes->seatNumber) {
+                    throw new InvalidPassDesignerTemplateException('Samsung Wallet needs a seat number: set the seats semantic tag in pass.json, or call withSeatNumber() on the builder (e.g. "Free" for unreserved seating).');
+                }
+                if ('' === $attributes->reservationNumber) {
+                    throw new InvalidPassDesignerTemplateException('Samsung Wallet needs a reservation number: set the confirmationNumber semantic tag or a barcode in pass.json, or call withTicketNumber() on the builder.');
+                }
+            }
+        });
+
+        $carriage = $s->carNumber;
+        $platform = $s->departurePlatform;
+        if (null !== $carriage || null !== $platform) {
+            // The builder fills the ticket leg (route, times, seat): complete it with the carriage and platform.
+            $builder->mutateGoogle(static function (GoogleWalletPair $pair) use ($carriage, $platform): void {
+                if (!$pair->passObject instanceof TransitObject || null !== $pair->passObject->ticketLegs) {
                     return;
                 }
-                $pair->passObject->ticketLeg = new TicketLeg(
-                    originName: null !== $origin ? LocalizedStringHelper::en($origin) : null,
-                    destinationName: null !== $destination ? LocalizedStringHelper::en($destination) : null,
-                    // Google transit times are local, without offset.
-                    departureDateTime: $departure?->format('Y-m-d\\TH:i:s'),
-                    arrivalDateTime: $arrival?->format('Y-m-d\\TH:i:s'),
-                    carriage: $s->carNumber,
-                    platform: $s->departurePlatform,
-                );
+                $leg = $pair->passObject->ticketLeg ??= new TicketLeg();
+                $leg->carriage ??= $carriage;
+                $leg->platform ??= $platform;
             });
+        }
+
+        return $builder;
+    }
+
+    private static function personName(?PersonNameComponents $name): ?string
+    {
+        if (null === $name) {
+            return null;
+        }
+
+        $full = trim(implode(' ', array_filter([$name->givenName, $name->familyName], static fn (?string $part): bool => null !== $part && '' !== $part)));
+
+        return '' !== $full ? $full : null;
     }
 
     /**
@@ -333,6 +378,9 @@ final class TemplateBuilderMapper
         foreach ($pass->locations ?? [] as $location) {
             $builder->addAppleLocation($location);
         }
+        foreach ($pass->beacons ?? [] as $beacon) {
+            $builder->addAppleBeacon($beacon);
+        }
 
         $builder
             ->withBackgroundColor($pass->backgroundColor)
@@ -343,7 +391,18 @@ final class TemplateBuilderMapper
             ->withAppleAssociatedStoreIdentifiers($pass->associatedStoreIdentifiers)
             ->withAppleExpiration($pass->expirationDate, $pass->voided)
             ->withAppleMaxDistance($pass->maxDistance)
-            ->withAppleSemantics($pass->semantics);
+            ->withAppleRelevantDate($pass->relevantDate)
+            ->withAppleNfc($pass->nfc)
+            ->withAppleLogoText($pass->logoText)
+            ->withAppleSharingProhibited($pass->sharingProhibited)
+            ->withApplePreferredStyleSchemes($pass->preferredStyleSchemes)
+            // The template's tags are the base layer: what vertical setters derive and withAppleSemantics() win.
+            ->withAppleBaseSemantics($pass->semantics);
+
+        $temporaryDirectory = $this->template->temporaryDirectory();
+        if (null !== $temporaryDirectory) {
+            $builder->retainResource($temporaryDirectory);
+        }
 
         if (null !== $pass->expirationDate) {
             $builder->withGoogleValidityWindow(null, $pass->expirationDate);
@@ -356,9 +415,10 @@ final class TemplateBuilderMapper
         $this->applyTexts($builder, $consumed);
 
         // The Apple pass is the template: its style, fields and Apple-only keys replace what the vertical builds.
-        $template = $this->template->pass();
+        $template = $this->template;
         $builder->mutateApple(static function (Pass $built) use ($template): void {
-            foreach (get_object_vars($template) as $property => $value) {
+            // pass() returns a fresh copy: builds must not share (and leak changes through) the template's objects.
+            foreach (get_object_vars($template->pass()) as $property => $value) {
                 if (!\in_array($property, self::BUILDER_MANAGED_PROPERTIES, true)) {
                     $built->{$property} = $value;
                 }
@@ -378,7 +438,8 @@ final class TemplateBuilderMapper
             $builder->withGoogleHeroImage($hero);
         }
 
-        $main = $hero ?? $this->url(ApplePassImageEnum::THUMBNAIL);
+        // Samsung requires a main image on coupons, event tickets and generic cards: the logo beats none.
+        $main = $hero ?? $this->url(ApplePassImageEnum::THUMBNAIL) ?? $logo;
         if (null !== $main) {
             $builder->withSamsungMainImage($main);
         }

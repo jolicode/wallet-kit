@@ -222,6 +222,55 @@ final class WalletKitExtensionTest extends TestCase
         self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $actionHandlerArgument->getInvalidBehavior());
     }
 
+    public function testSamsungCallbackSecurityDefaults(): void
+    {
+        $container = $this->createProcessedContainer([
+            'samsung' => ['partnerId' => 'partner-1', 'privateKeyPath' => '/key.pem', 'certificateId' => 'YMtt'],
+        ]);
+
+        self::assertFalse($container->getParameter('wallet_kit.samsung.callback.allow_unverified_requests'));
+        self::assertSame(['*.walletsvc.samsung.com'], $container->getParameter('wallet_kit.samsung.callback.allowed_hosts'));
+        self::assertSame('%wallet_kit.samsung.callback.allow_unverified_requests%', (string) $container->getDefinition('wallet_kit.samsung.notification_verifier')->getArgument(6));
+        self::assertSame('%wallet_kit.samsung.callback.allowed_hosts%', (string) $container->getDefinition('wallet_kit.processor.samsung_api')->getArgument(3));
+
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), false);
+        self::assertSame('%wallet_kit.samsung.callback.allowed_hosts%', (string) $container->getDefinition('wallet_kit.samsung.throttled_dispatcher')->getArgument(3));
+
+        $lockArgument = $container->getDefinition('wallet_kit.samsung.request_id_store')->getArgument(2);
+        self::assertInstanceOf(Reference::class, $lockArgument);
+        self::assertSame('lock.factory', (string) $lockArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $lockArgument->getInvalidBehavior());
+    }
+
+    public function testSamsungCallbackSecurityCanBeConfigured(): void
+    {
+        $container = $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'callback' => ['allowUnverifiedRequests' => true, 'allowedHosts' => ['wallet.example.com', '*.walletsvc.samsung.com']],
+            ],
+        ]);
+
+        self::assertTrue($container->getParameter('wallet_kit.samsung.callback.allow_unverified_requests'));
+        self::assertSame(['wallet.example.com', '*.walletsvc.samsung.com'], $container->getParameter('wallet_kit.samsung.callback.allowed_hosts'));
+    }
+
+    public function testSamsungAllowedHostsRejectsMisplacedWildcards(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'callback' => ['allowedHosts' => ['*walletsvc.samsung.com']],
+            ],
+        ]);
+    }
+
     public function testSamsungButtonTrackingIsRegisteredWhenConfigured(): void
     {
         $container = $this->createProcessedContainer([

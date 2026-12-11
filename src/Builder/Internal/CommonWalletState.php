@@ -22,7 +22,9 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Jolicode\WalletKit\Pass\Apple\Model\Beacon;
 use Jolicode\WalletKit\Pass\Apple\Model\Location;
+use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
 use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
@@ -67,6 +69,31 @@ final class CommonWalletState
     public ?float $appleMaxDistance = null;
 
     public ?SemanticTags $appleSemantics = null;
+
+    /** Lowest-priority semantic tags (e.g. from a Pass Designer template): vertical-derived and explicit tags win. */
+    public ?SemanticTags $appleBaseSemantics = null;
+
+    /** Legacy single relevant date (iOS 17 and earlier). */
+    public ?string $appleRelevantDate = null;
+
+    /** @var list<Beacon> */
+    public array $appleBeacons = [];
+
+    public ?Nfc $appleNfc = null;
+
+    public ?string $appleLogoText = null;
+
+    public ?bool $appleSharingProhibited = null;
+
+    /** @var list<string>|null */
+    public ?array $applePreferredStyleSchemes = null;
+
+    /**
+     * Objects kept alive as long as the builder (e.g. the temporary directory holding a Pass Designer template's images).
+     *
+     * @var list<object>
+     */
+    public array $retainedResources = [];
 
     public ?TimeInterval $validTimeInterval = null;
 

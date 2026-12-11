@@ -167,12 +167,19 @@ $endpoint = SamsungServerEndpoint::publicDomain('FR');
 
 // Private domain: the "callback" URL of the Send Card State (ADDED) payload
 // (recommended when you allow-list static IPs)
-$endpoint = SamsungServerEndpoint::callback('https://callback.example.samsung.com/some/path');
+$endpoint = SamsungServerEndpoint::callback('https://us-tsapi.walletsvc.samsung.com');
+
+// Hosts outside the default allowlist must be allowed explicitly
+$endpoint = SamsungServerEndpoint::callback($callbackUrl, ['*.walletsvc.samsung.com', 'wallet.partner-domain.example']);
 ```
+
+The `callback` URL arrives in the **unsigned** body of Send Card State, and the calls sent to it carry your signed Authorization token. `callback()` therefore only accepts an `https` URL without credentials whose host is in the allowlist, and throws an [`InvalidSamsungCallbackUrlException`](../src/Exception/Api/InvalidSamsungCallbackUrlException.php) (`\InvalidArgumentException`, `WalletKitException`) otherwise. The default, `SamsungServerEndpoint::DEFAULT_ALLOWED_HOSTS`, is `['*.walletsvc.samsung.com']`: the domain of the public endpoint and of the callback Samsung documents (`https://us-tsapi.walletsvc.samsung.com`). Entries are exact host names or `*.domain`, which matches any subdomain of `domain` at any depth but not `domain` itself (nor `evildomain`); hosts are compared case-insensitively. With the bundle, set `samsung.callback.allowedHosts`.
 
 ### Update and cancel notifications
 
 `updateNotification()` tells Samsung that card instances changed: Samsung then calls your **Get Card Data** endpoint. `cancelNotification()` expires the matching card instances (`eventId` for `ticket`, `vehicleNumber` for `boardingpass`); `state` defaults to `CANCELED`. Both are rate limited (HTTP 429 → `RateLimitException`).
+
+`updateNotification()` accepts the states Samsung documents for it (`SamsungWalletClient::UPDATE_NOTIFICATION_STATES`): `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED`, `SUSPENDED` and `MIGRATED`, the last one only with `atwLink` and `oldRefId`. Any other state (`CANCELED`: use `cancelNotification()`; `PENDING`) throws an [`InvalidSamsungCardStateException`](../src/Exception/Api/InvalidSamsungCardStateException.php) before anything is sent.
 
 ```php
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
@@ -181,6 +188,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 $client->updateNotification($endpoint, 'card-id-123', CardTypeEnum::LOYALTY, [
     ['refId' => 'member-42', 'state' => CardStateEnum::UPDATED],
     ['refId' => 'member-43', 'state' => CardStateEnum::EXPIRED, 'fields' => 'balance'],
+    ['refId' => 'member-44-v2', 'state' => CardStateEnum::MIGRATED, 'oldRefId' => 'member-44', 'atwLink' => $atwLink],
 ]);
 
 $client->cancelNotification($endpoint, 'card-id-123', CardTypeEnum::TICKET, [
@@ -314,7 +322,7 @@ $card = new Card(CardTypeEnum::DIGITAL_KEY, CardSubTypeEnum::HOTELS, [
 |------|--------|--------|-------------|
 | Data Transmit | `samsungAddToWalletUrl($cardId, $cdataToken)` | `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` | The card data travels in the link. The token expires about 30 seconds after it is issued: build the link when the user clicks. |
 | Data Fetch | `samsungDataFetchUrl($cardId, $refId, $certificateId)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?pdata={refId}` | Samsung Wallet fetches the card from your "Get Card Data" endpoint (`{partner server}/cards/{cardId}/{refId}`). The link does not expire: suits emails and QR codes. |
-| Data Action | `samsungDataActionUrl($cardId, $certificateId, SamsungDataActionEnum::USER_AUTH)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?adata=user_auth` | Samsung Wallet runs the action (`user_auth`: authenticates the user), then calls your "Request Action" endpoint (`{partner server}/cards/{cardId}/{refId}/requestAction`, see [Samsung partner endpoints](bundle.md#samsung-partner-endpoints)). `adata` is at most 16 characters; `user_auth` is the only documented value. |
+| Data Action | `samsungDataActionUrl($cardId, $certificateId, SamsungDataActionEnum::USER_AUTH)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?adata=user_auth` | Samsung Wallet runs the action (`user_auth`: authenticates the user), then calls your "Request Action" endpoint (`{partner server}/cards/{cardId}[/{refId}]/requestAction`, see [Samsung partner endpoints](bundle.md#samsung-partner-endpoints)). `adata` is at most 16 characters; `user_auth` is the only documented value. |
 
 ```php
 use Jolicode\WalletKit\Api\IssuanceHelper;
@@ -339,7 +347,7 @@ Notes:
 
 - Samsung caps `cdata` at 2048 characters: a longer token throws a [`SamsungCdataTooLongException`](../src/Exception/Api/SamsungCdataTooLongException.php) (a `\LengthException`). Keep the card payload small, or use a Data Fetch Link or `SamsungWalletClient::addCardForUser()` instead.
 - `SamsungCardTokenizer` produces a signed (JWS) token, not the JWE-in-JWS form of Samsung's full security spec. See its docblock.
-- Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `\ValueError`.
+- Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `InvalidIssuanceArgumentException` (a `\ValueError` implementing `WalletKitException`).
 - With the Symfony bundle, the Get Card Data endpoint behind Data Fetch Links is answered by your `SamsungCardDataProviderInterface` implementation (see [Google and Samsung callbacks](bundle.md#google-and-samsung-callbacks)).
 
 ### Web and email buttons
@@ -353,7 +361,7 @@ Samsung requires partners to send **both impression and click events** for every
 | `addButtonConfig($cardId, $cdata, $buttonId, $targetId, $tracking, $options)` | The settings of `samsungWallet.addButton({…})`, in camelCase (`cardId`, `partnerCode`, `targetId`, `RDClickUrl`, `RDImpressionUrl`, …) |
 | `emailButton($atwUrl, $imageUrl, $tracking)` | `{url, imageUrl, impressionUrl}`: Samsung's `URL`, `IMAGE_URL` and `RD_IMPRESSION_URL` for email buttons |
 
-Options (tag attribute names; `addButtonConfig()` maps them to camelCase): `buttontype` (`btnSW`, `btnATSW` or `qrcode`), `inline` and `showforced` (booleans), `locale`, `mediatheme` (`default`, `inversion`, `lightonly` or `darkonly`), `target`. Unknown options and invalid values throw `\ValueError`.
+Options (tag attribute names; `addButtonConfig()` maps them to camelCase): `buttontype` (`btnSW`, `btnATSW` or `qrcode`), `inline` and `showforced` (booleans), `locale`, `mediatheme` (`default`, `inversion`, `lightonly` or `darkonly`), `target`. Unknown options and invalid values throw `InvalidIssuanceArgumentException` (a `\ValueError` implementing `WalletKitException`).
 
 ```php
 use Jolicode\WalletKit\Api\Samsung\SamsungButtonTracking;
@@ -399,7 +407,7 @@ wallet_kit:
         partnerId: '%env(SAMSUNG_PARTNER_ID)%'
         privateKeyPath: '%env(SAMSUNG_PRIVATE_KEY_PATH)%'
         certificateId: '%env(SAMSUNG_CERTIFICATE_ID)%'
-        publicKeyPath: ~           # Samsung certificate: encrypts card data tokens, verifies inbound JWS
+        publicKeyPath: ~           # Samsung certificate: encrypts card data tokens, verifies inbound JWS (callbacks get 401 while null)
         apiBatchSize: 100          # default
         apiBatchInterval: 30       # default (seconds)
         callback:                  # Partner server endpoints (see bundle.md)
@@ -407,7 +415,11 @@ wallet_kit:
             acceptRelativePath: false
             maxClockSkew: 30       # seconds
             cardDataFormat: auto   # auto | cdata | card
+            allowedHosts: ['*.walletsvc.samsung.com'] # hosts accepted for the Send Card State "callback" URL
+            allowUnverifiedRequests: false # development only: accept unsigned callbacks while publicKeyPath is null
 ```
+
+The throttled dispatcher (`ThrottledSamsungDispatcher`, see [bundle.md](bundle.md#throttled-bulk-operations)) queues template creations and updates, Update / Cancel / Send Notifications, and server-initiated provisioning for many cards: `dispatchBulkAddCardForUser()` (`addCardForUser()`) and `dispatchBulkUpdateCardForUser()` (`updateCardForUser()`).
 
 ---
 

@@ -52,55 +52,69 @@ final class ApplePushNotifier
      */
     public function sendUpdateNotification(string $pushToken, string $passTypeId, ?ApnsPushOptions $options = null): ApnsPushResponse
     {
-        return $this->readResponse($pushToken, $passTypeId, $options, $this->trySendRequest($pushToken, $passTypeId, $options));
+        return $this->sendBatchUpdateNotifications([$pushToken], $passTypeId, $options)[0];
     }
 
     /**
+     * Handles the one recoverable APNs failure transparently: when tokens are
+     * answered 403 "ExpiredProviderToken" and the authenticator can refresh its
+     * credentials (the JWT is re-minted, once per batch), those pushes are
+     * retried once, concurrently.
+     *
      * @param string[] $pushTokens
      *
-     * @return ApnsPushResponse[] one response per input token, input order preserved
+     * @return list<ApnsPushResponse> one response per input token, input order preserved
      */
     public function sendBatchUpdateNotifications(array $pushTokens, string $passTypeId, ?ApnsPushOptions $options = null): array
     {
+        $pushTokens = array_values($pushTokens);
+
         if ([] === $pushTokens) {
             return [];
         }
 
-        // Fire all requests first (they run concurrently), then read every response.
-        // A transport failure — eager (request) or lazy (response) — never sinks the
-        // whole batch: it is recorded as a failed response for that token only.
-        /** @var list<ResponseInterface|ApnsPushResponse> $responses */
-        $responses = [];
-        foreach ($pushTokens as $pushToken) {
-            $responses[] = $this->trySendRequest($pushToken, $passTypeId, $options);
+        $results = $this->sendConcurrently($pushTokens, $passTypeId, $options);
+
+        $expired = [];
+        foreach ($results as $i => $result) {
+            if (403 === $result->getStatusCode() && 'ExpiredProviderToken' === $result->getErrorReason()) {
+                $expired[$i] = $pushTokens[$i];
+            }
         }
 
-        $results = [];
-        foreach (array_values($pushTokens) as $i => $pushToken) {
-            $results[] = $this->readResponse($pushToken, $passTypeId, $options, $responses[$i]);
+        if ([] !== $expired && $this->authenticator->onExpiredProviderToken()) {
+            foreach ($this->sendConcurrently($expired, $passTypeId, $options) as $i => $retry) {
+                $results[$i] = $retry;
+            }
         }
 
         return $results;
     }
 
     /**
-     * Reads the response and transparently handles the one recoverable APNs
-     * failure: an expired provider token — when the authenticator can refresh
-     * its credentials (the JWT is re-minted), the push is retried once.
+     * Fires every request first (they run concurrently), then reads every response.
+     * A transport failure — eager (request) or lazy (response) — never sinks the
+     * whole batch: it is recorded as a failed response for that token only.
+     *
+     * @template TKey of int
+     *
+     * @param array<TKey, string> $pushTokens
+     *
+     * @return array<TKey, ApnsPushResponse> keys preserved
      */
-    private function readResponse(string $pushToken, string $passTypeId, ?ApnsPushOptions $options, ResponseInterface|ApnsPushResponse $response): ApnsPushResponse
+    private function sendConcurrently(array $pushTokens, string $passTypeId, ?ApnsPushOptions $options): array
     {
-        $result = $this->tryBuildResponse($pushToken, $response);
-
-        if (403 === $result->getStatusCode() && 'ExpiredProviderToken' === $result->getErrorReason() && $this->authenticator->onExpiredProviderToken()) {
-            $retry = $this->tryBuildResponse($pushToken, $this->trySendRequest($pushToken, $passTypeId, $options));
-
-            if (!($retry->isFailed() && 'ExpiredProviderToken' === $retry->getErrorReason())) {
-                return $retry;
-            }
+        $responses = [];
+        foreach ($pushTokens as $i => $pushToken) {
+            $responses[$i] = $this->trySendRequest($pushToken, $passTypeId, $options);
         }
 
-        return $result;
+        $results = [];
+        foreach ($pushTokens as $i => $pushToken) {
+            $results[$i] = $this->tryBuildResponse($pushToken, $responses[$i]);
+        }
+
+        return $results;
     }
 
     private function trySendRequest(string $pushToken, string $passTypeId, ?ApnsPushOptions $options): ResponseInterface|ApnsPushResponse
@@ -206,6 +220,6 @@ final class ApplePushNotifier
 
         $date = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($timestamp, 1000), $timestamp % 1000));
 
-        return false === $date ? null : $date;
+        return false === $date ? null : $date->setTimezone(new \DateTimeZone('UTC'));
     }
 }

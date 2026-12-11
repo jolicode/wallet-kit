@@ -125,7 +125,7 @@ trait AppleDenormalizerTrait
             'bool' === $typeName => \is_bool($value) ? $value : throw self::invalidType($path, 'a boolean', $value),
             'array' === $typeName => $this->denormalizeArray($value, $listType, $path, $format, $context),
             Color::class === $typeName => \is_string($value) ? self::denormalizeColor($value, $path) : throw self::invalidType($path, 'a color string', $value),
-            is_subclass_of($typeName, \BackedEnum::class) => self::denormalizeEnum($value, $typeName, $path),
+            is_subclass_of($typeName, \BackedEnum::class) => self::denormalizeEnum($value, $typeName, $path, $type->allowsNull() ? $context : []),
             default => $this->denormalizer->denormalize($value, $typeName, $format, $context),
         };
     }
@@ -148,9 +148,12 @@ trait AppleDenormalizerTrait
 
         $items = [];
         foreach (array_values($value) as $i => $item) {
-            $items[] = is_subclass_of($listType, \BackedEnum::class)
-                ? self::denormalizeEnum($item, $listType, $path . '[' . $i . ']')
+            $item = is_subclass_of($listType, \BackedEnum::class)
+                ? self::denormalizeEnum($item, $listType, $path . '[' . $i . ']', $context)
                 : $this->denormalizer->denormalize($item, $listType, $format, $context);
+            if (null !== $item) {
+                $items[] = $item;
+            }
         }
 
         return $items;
@@ -158,14 +161,25 @@ trait AppleDenormalizerTrait
 
     /**
      * @param class-string<\BackedEnum> $enum
+     * @param array<string, mixed>      $context lenient mode ({@see AppleDenormalizerContext::LENIENT_ENUMS}) returns null for an unknown value
      */
-    private static function denormalizeEnum(mixed $value, string $enum, string $path): \BackedEnum
+    private static function denormalizeEnum(mixed $value, string $enum, string $path, array $context = []): ?\BackedEnum
     {
         if (!\is_string($value) && !\is_int($value)) {
             throw self::invalidType($path, 'a string', $value);
         }
 
-        return $enum::tryFrom($value) ?? throw new InvalidPayloadException(\sprintf('Apple Wallet "%s" has an unknown value "%s". Expected one of: %s.', $path, $value, implode(', ', array_map(static fn (\BackedEnum $case): string => (string) $case->value, $enum::cases()))));
+        $case = $enum::tryFrom($value);
+        if (null === $case && true === ($context[AppleDenormalizerContext::LENIENT_ENUMS] ?? false)) {
+            $warnings = $context[AppleDenormalizerContext::WARNINGS] ?? null;
+            if ($warnings instanceof \ArrayObject) {
+                $warnings[] = \sprintf('Apple Wallet "%s" has an unknown value "%s": ignored.', $path, $value);
+            }
+
+            return null;
+        }
+
+        return $case ?? throw new InvalidPayloadException(\sprintf('Apple Wallet "%s" has an unknown value "%s". Expected one of: %s.', $path, $value, implode(', ', array_map(static fn (\BackedEnum $case): string => (string) $case->value, $enum::cases()))));
     }
 
     /**

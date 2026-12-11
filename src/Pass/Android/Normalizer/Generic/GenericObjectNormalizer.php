@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Generic;
 
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +21,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type GenericObjectType from GenericObject
  */
-class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -30,7 +40,7 @@ class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         ];
 
         if (null !== $object->genericType) {
-            $data['genericType'] = $object->genericType->value;
+            $data['genericType'] = GoogleEnumValue::value($object->genericType);
         }
 
         if (null !== $object->cardTitle) {
@@ -110,7 +120,7 @@ class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->state) {
-            $data['state'] = $object->state->value;
+            $data['state'] = GoogleEnumValue::value($object->state);
         }
 
         if (null !== $object->messages) {
@@ -158,6 +168,18 @@ class GenericObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof GenericObject;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'messages' => Message::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

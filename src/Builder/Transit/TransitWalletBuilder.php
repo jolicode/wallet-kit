@@ -8,17 +8,24 @@ use Jolicode\WalletKit\Builder\AbstractWalletBuilder;
 use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\Internal\LocalizedStringHelper;
 use Jolicode\WalletKit\Builder\Internal\SamsungBoardingPassSubTypeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketLeg;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketSeat;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitClass;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum as GoogleTransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\DateStyleEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\PersonNameComponents;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\Seat;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
@@ -26,6 +33,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
 final class TransitWalletBuilder extends AbstractWalletBuilder
 {
+    /** Google transit times are local times, without offset. */
+    private const string LOCAL_DATE_TIME_FORMAT = 'Y-m-d\\TH:i:s';
+
     private ?string $ticketNumber = null;
 
     private ?string $title = null;
@@ -41,6 +51,10 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     private ?\DateTimeImmutable $arrival = null;
 
     private ?\DateTimeImmutable $boarding = null;
+
+    private ?string $passengerName = null;
+
+    private ?PersonNameComponents $passengerNameComponents = null;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -125,23 +139,26 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
         return $this;
     }
 
+    /**
+     * Passenger name: Google passengerNames, Samsung user and the Apple passenger field. $components also fills the
+     * Apple passengerName semantic tag (Apple wants the name split into its parts).
+     */
+    public function withPassengerName(?string $passengerName, ?PersonNameComponents $components = null): self
+    {
+        $this->passengerName = $passengerName;
+        $this->passengerNameComponents = $components;
+
+        return $this;
+    }
+
     public function build(): BuiltWalletPass
     {
-        $primaryFields = [];
-        if (null !== $this->ticketNumber && '' !== $this->ticketNumber) {
-            $primaryFields[] = new Field(key: 'ticket', value: $this->ticketNumber, label: 'Ticket');
-        }
-
-        $structure = new PassStructure(
-            primaryFields: $primaryFields,
-            transitType: $this->appleTransitType(),
-        );
-
         $applePass = $this->context->hasApple()
             ? $this->createApplePass(
                 PassTypeEnum::BOARDING_PASS,
-                $structure,
-                derivedRelevantDates: null !== $this->departure ? [RelevantDate::at($this->departure->format(\DateTimeInterface::ATOM))] : [],
+                $this->applePassStructure(),
+                $this->appleSemantics(),
+                null !== $this->departure ? [RelevantDate::at($this->departure->format(\DateTimeInterface::ATOM))] : [],
             )
             : null;
 
@@ -167,6 +184,8 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
                 state: $this->resolvedGoogleObjectState(),
                 tripType: $this->tripType,
                 ticketNumber: $this->ticketNumber,
+                passengerNames: self::nonEmpty($this->passengerName),
+                ticketLeg: $this->googleTicketLeg(),
                 barcode: $this->primaryGoogleBarcode(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 validTimeInterval: $this->common->validTimeInterval,
@@ -197,6 +216,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
             providerLogo: $this->resolvedSamsungLogoOrPlaceholder($this->common->googleLogoUri),
             seatNumber: $this->seatNumber ?? '',
             reservationNumber: $this->ticketNumber ?? '',
+            user: self::nonEmpty($this->passengerName),
             departName: $this->originName,
             arriveName: $this->destinationName,
             estimatedOrActualStartDate: self::epochMillis($this->departure),
@@ -222,6 +242,135 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     protected function validateSamsungAttributes(object $attributes): void
     {
         self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'appLinkLogo', 'appLinkName', 'appLinkData']);
+    }
+
+    /**
+     * Header: departure time. Primary: origin and destination (the ticket number when no route is set).
+     * Secondary: passenger. Auxiliary: seat, boarding and arrival times. Back: ticket number.
+     */
+    private function applePassStructure(): PassStructure
+    {
+        $headerFields = [];
+        if (null !== $this->departure) {
+            $headerFields[] = self::appleTimeField('depart', $this->departure, 'Departs');
+        }
+
+        $ticketNumber = self::nonEmpty($this->ticketNumber);
+        $origin = self::nonEmpty($this->originName);
+        $destination = self::nonEmpty($this->destinationName);
+
+        $primaryFields = [];
+        if (null !== $origin) {
+            $primaryFields[] = new Field(key: 'origin', value: $origin, label: 'From');
+        }
+        if (null !== $destination) {
+            $primaryFields[] = new Field(key: 'destination', value: $destination, label: 'To');
+        }
+
+        $backFields = [];
+        if (null !== $ticketNumber) {
+            if ([] === $primaryFields) {
+                $primaryFields[] = new Field(key: 'ticket', value: $ticketNumber, label: 'Ticket');
+            } else {
+                $backFields[] = new Field(key: 'ticket', value: $ticketNumber, label: 'Ticket');
+            }
+        }
+
+        $secondaryFields = [];
+        $passenger = $this->resolvedPassengerName();
+        if (null !== $passenger) {
+            $secondaryFields[] = new Field(key: 'passenger', value: $passenger, label: 'Passenger');
+        }
+
+        $auxiliaryFields = [];
+        $seat = self::nonEmpty($this->seatNumber);
+        if (null !== $seat) {
+            $auxiliaryFields[] = new Field(key: 'seat', value: $seat, label: 'Seat');
+        }
+        if (null !== $this->boarding) {
+            $auxiliaryFields[] = self::appleTimeField('boarding', $this->boarding, 'Boarding');
+        }
+        if (null !== $this->arrival) {
+            $auxiliaryFields[] = self::appleTimeField('arrive', $this->arrival, 'Arrives');
+        }
+
+        return new PassStructure(
+            headerFields: $headerFields,
+            primaryFields: $primaryFields,
+            secondaryFields: $secondaryFields,
+            auxiliaryFields: $auxiliaryFields,
+            backFields: $backFields,
+            transitType: $this->appleTransitType(),
+        );
+    }
+
+    private function appleSemantics(): ?SemanticTags
+    {
+        $seat = self::nonEmpty($this->seatNumber);
+        $provider = self::nonEmpty($this->context->apple?->organizationName);
+
+        $semantics = new SemanticTags(
+            seats: null !== $seat ? [new Seat(seatNumber: $seat)] : null,
+            departureLocationTimeZone: self::namedTimeZone($this->departure),
+            destinationLocationTimeZone: self::namedTimeZone($this->arrival),
+            originalArrivalDate: $this->arrival?->format(\DateTimeInterface::ATOM),
+            originalBoardingDate: $this->boarding?->format(\DateTimeInterface::ATOM),
+            originalDepartureDate: $this->departure?->format(\DateTimeInterface::ATOM),
+            passengerName: $this->passengerNameComponents,
+            transitProvider: $provider,
+            confirmationNumber: self::nonEmpty($this->ticketNumber),
+            departureStationName: self::nonEmpty($this->originName),
+            destinationStationName: self::nonEmpty($this->destinationName),
+        );
+
+        return new SemanticTags() == $semantics ? null : $semantics;
+    }
+
+    private function googleTicketLeg(): ?TicketLeg
+    {
+        $origin = self::nonEmpty($this->originName);
+        $destination = self::nonEmpty($this->destinationName);
+        $seat = self::nonEmpty($this->seatNumber);
+
+        if (null === $origin && null === $destination && null === $seat && null === $this->departure && null === $this->arrival) {
+            return null;
+        }
+
+        return new TicketLeg(
+            originName: null !== $origin ? LocalizedStringHelper::en($origin) : null,
+            destinationName: null !== $destination ? LocalizedStringHelper::en($destination) : null,
+            departureDateTime: $this->departure?->format(self::LOCAL_DATE_TIME_FORMAT),
+            arrivalDateTime: $this->arrival?->format(self::LOCAL_DATE_TIME_FORMAT),
+            ticketSeat: null !== $seat ? new TicketSeat(seat: $seat) : null,
+        );
+    }
+
+    private function resolvedPassengerName(): ?string
+    {
+        $name = self::nonEmpty($this->passengerName);
+        if (null !== $name || null === $this->passengerNameComponents) {
+            return $name;
+        }
+
+        $parts = array_filter(
+            [$this->passengerNameComponents->givenName, $this->passengerNameComponents->familyName],
+            static fn (?string $part): bool => null !== $part && '' !== $part,
+        );
+
+        return [] !== $parts ? implode(' ', $parts) : null;
+    }
+
+    private static function appleTimeField(string $key, \DateTimeImmutable $date, string $label): Field
+    {
+        return new Field(
+            key: $key,
+            value: $date->format(\DateTimeInterface::ATOM),
+            label: $label,
+            dateStyle: DateStyleEnum::NONE,
+            timeStyle: DateStyleEnum::SHORT,
+            // Show the station's local time, not the device's.
+            ignoresTimeZone: true,
+        );
     }
 
     private function appleTransitType(): TransitTypeEnum

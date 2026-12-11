@@ -92,7 +92,7 @@ class EventTicketObject
     public function __construct(
         public string $id,
         public string $classId,
-        public StateEnum $state,
+        public StateEnum|string $state,
         public ?EventSeat $seatInfo = null,
         public ?EventReservationInfo $reservationInfo = null,
         public ?string $ticketHolderName = null,
@@ -118,7 +118,7 @@ class EventTicketObject
         public ?array $merchantLocations = null,
         public ?array $valueAddedModuleData = null,
         public ?SaveRestrictions $saveRestrictions = null,
-        public ?NotifyPreferenceEnum $notifyPreference = null,
+        public NotifyPreferenceEnum|string|null $notifyPreference = null,
     ) {
     }
 }

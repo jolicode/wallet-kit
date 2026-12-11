@@ -15,7 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
 class DiscoverableProgramMerchantSignupInfo
 {
     /**
-     * @param list<SharedDataTypeEnum>|null $signupSharedDatas
+     * @param list<SharedDataTypeEnum|string>|null $signupSharedDatas
      */
     public function __construct(
         public ?Uri $signupWebsite = null,

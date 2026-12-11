@@ -9,6 +9,7 @@ use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\MissingServiceException;
 use Jolicode\WalletKit\Exception\Api\SamsungCdataTooLongException;
+use Jolicode\WalletKit\Exception\InvalidIssuanceArgumentException;
 
 final class IssuanceHelper
 {
@@ -39,7 +40,7 @@ final class IssuanceHelper
     public function appleAddToWalletUrl(string $passDownloadUrl): string
     {
         if (!str_starts_with($passDownloadUrl, 'https://')) {
-            throw new \ValueError('Apple pass download URLs must be served over HTTPS.');
+            throw new InvalidIssuanceArgumentException('Apple pass download URLs must be served over HTTPS.');
         }
 
         return $passDownloadUrl;
@@ -81,7 +82,7 @@ final class IssuanceHelper
         self::assertSamsungCardId($cardId);
 
         if ('' === $cdataToken) {
-            throw new \ValueError('The Samsung "cdata" token must not be empty.');
+            throw new InvalidIssuanceArgumentException('The Samsung "cdata" token must not be empty.');
         }
 
         if (\strlen($cdataToken) > self::SAMSUNG_CDATA_MAX_LENGTH) {
@@ -110,7 +111,7 @@ final class IssuanceHelper
         self::assertSamsungCardId($cardId);
 
         if ('' === $refId || \strlen($refId) > self::SAMSUNG_REF_ID_MAX_LENGTH) {
-            throw new \ValueError(\sprintf('The Samsung refId must be between 1 and %d characters.', self::SAMSUNG_REF_ID_MAX_LENGTH));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung refId must be between 1 and %d characters.', self::SAMSUNG_REF_ID_MAX_LENGTH));
         }
 
         self::assertSamsungCertificateId($certificateId);
@@ -143,7 +144,7 @@ final class IssuanceHelper
         $action = $action instanceof SamsungDataActionEnum ? $action->value : $action;
 
         if ('' === $action || \strlen($action) > self::SAMSUNG_ADATA_MAX_LENGTH) {
-            throw new \ValueError(\sprintf('The Samsung "adata" action must be between 1 and %d characters.', self::SAMSUNG_ADATA_MAX_LENGTH));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung "adata" action must be between 1 and %d characters.', self::SAMSUNG_ADATA_MAX_LENGTH));
         }
 
         return \sprintf(
@@ -158,14 +159,14 @@ final class IssuanceHelper
     private static function assertSamsungCardId(string $cardId): void
     {
         if ('' === $cardId || \strlen($cardId) > self::SAMSUNG_CARD_ID_MAX_LENGTH) {
-            throw new \ValueError(\sprintf('The Samsung card ID must be between 1 and %d characters.', self::SAMSUNG_CARD_ID_MAX_LENGTH));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung card ID must be between 1 and %d characters.', self::SAMSUNG_CARD_ID_MAX_LENGTH));
         }
     }
 
     private static function assertSamsungCertificateId(string $certificateId): void
     {
         if (1 !== preg_match('/^[A-Za-z0-9]{4}$/', $certificateId)) {
-            throw new \ValueError('The Samsung certificate ID must be exactly 4 alphanumeric characters.');
+            throw new InvalidIssuanceArgumentException('The Samsung certificate ID must be exactly 4 alphanumeric characters.');
         }
     }
 }

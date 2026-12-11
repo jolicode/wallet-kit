@@ -131,6 +131,9 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
                 destination: $this->destination,
                 flightHeader: $this->googleFlightHeader(),
                 localScheduledDepartureDateTime: $this->resolvedLocalScheduledDepartureDateTime(),
+                localBoardingDateTime: $this->boarding?->format(self::LOCAL_DATE_TIME_FORMAT),
+                localScheduledArrivalDateTime: $this->arrival?->format(self::LOCAL_DATE_TIME_FORMAT),
+                localGateClosingDateTime: $this->gateClosing?->format(self::LOCAL_DATE_TIME_FORMAT),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
@@ -321,10 +324,8 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
         $seatNumber = self::nonEmpty($seating?->seatNumber);
         $seatClass = self::nonEmpty($seating?->seatClass);
 
-        $departureTimeZone = null;
-        if (null !== $this->scheduledDeparture && false !== $this->scheduledDeparture->getTimezone()->getLocation()) {
-            $departureTimeZone = $this->scheduledDeparture->getTimezone()->getName();
-        }
+        $departureTimeZone = self::namedTimeZone($this->scheduledDeparture);
+        $destinationTimeZone = self::namedTimeZone($this->arrival);
 
         return new SemanticTags(
             seats: null !== $seatNumber || null !== $seatClass ? [new Seat(seatNumber: $seatNumber, seatType: $seatClass)] : null,
@@ -337,8 +338,11 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
             departureTerminal: self::nonEmpty($this->origin->terminal),
             destinationAirportCode: self::nonEmpty($this->destination->airportIataCode),
             destinationAirportName: self::nonEmpty($this->destination->airportNameOverride?->defaultValue?->value),
+            destinationLocationTimeZone: $destinationTimeZone,
             destinationGate: self::nonEmpty($this->destination->gate),
             destinationTerminal: self::nonEmpty($this->destination->terminal),
+            originalArrivalDate: $this->arrival?->format(\DateTimeInterface::ATOM),
+            originalBoardingDate: $this->boarding?->format(\DateTimeInterface::ATOM),
             originalDepartureDate: $this->scheduledDeparture?->format(\DateTimeInterface::ATOM),
             boardingGroup: self::nonEmpty($seating?->boardingGroup),
             boardingSequenceNumber: self::nonEmpty($seating?->sequenceNumber),

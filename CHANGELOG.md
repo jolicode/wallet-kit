@@ -160,6 +160,46 @@ Builder and normalizer output is now checked against each platform's reference: 
 
 - `PassRegistrationRepositoryInterface::unregisterByPushToken(string $pushToken): void` is replaced by `unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int`. See [UPGRADE.md](UPGRADE.md#apple-push-and-registration-fixes-unreleased).
 
+### Deprecated — final audit
+
+- `SamsungRequestIdStore::markSeen()`: use `claim()`, and `release()` when processing fails.
+
+### Added — final audit
+
+- **Builder parity** — Apple transit passes show the route, departure / boarding / arrival times, seat, passenger and ticket number, with derived semantic tags (station names, `original*Date`, time zones, `seats`, `passengerName`, `transitProvider`, `confirmationNumber`). Transit `withPassengerName()` (Google `passengerNames`, Samsung `user`, Apple field and tag) and a Google `ticketLeg` (route, local times, seat). Google flight classes get `localScheduledArrivalDateTime`, `localBoardingDateTime` and `localGateClosingDateTime`; Apple flights `originalBoardingDate`, `originalArrivalDate` and `destinationLocationTimeZone`. Apple gift cards show the balance (header field with `currencyCode`, `balance` tag), loyalty cards the points and secondary points, offers the details (secondary field) and fine print (back field).
+- **Apple builder setters** — `withAppleRelevantDate()` (iOS 17 and earlier), `addAppleBeacon()` (at most 10), `withAppleNfc()`, `withAppleLogoText()`, `withAppleSharingProhibited()` and `withApplePreferredStyleSchemes()` on every builder; Pass Designer templates seed them, so builder calls override the template.
+- **APNs provider token refresh (Apple)** — `ApplePushNotifier::sendBatchUpdateNotifications()` refreshes an expired provider token once per batch (instead of once per token) and sends every `ExpiredProviderToken` retry concurrently; results keep input order. `sendUpdateNotification()` goes through the same path.
+- **APNs delivery options in the queue (bundle)** — every `ThrottledPushDispatcher::dispatch*()` method takes an optional `ApnsPushOptions`, stored as `apnsOptions` in the queued payload and sent by `ApplePushProcessor` (one APNs batch per pass type and options). New `ApnsPushOptions::toArray()` / `fromArray()`.
+- **One class call per class (Google)** — new `GoogleWalletClient::createOrUpdateClass()` and `createOrUpdateObject()` (`createOrUpdatePass()` now calls both). `GoogleApiProcessor` creates or updates each class once per batch for its `create_or_update` operations; a class failure fails every operation of that class.
+- **Google class and object models from responses** — the class and object resources of all 7 verticals (and their sub-models) denormalize: `GoogleApiResponse::toModel()` / `toModels()` work with e.g. `LoyaltyObject::class`, unknown keys are ignored. New `GoogleWalletClient::getClassModel()` / `getObjectModel()`.
+- **Samsung queued card updates** — `ThrottledSamsungDispatcher::dispatchBulkUpdateCardForUser()` and the `update_card_for_user` operation (`SamsungWalletClient::updateCardForUser()`).
+- **Samsung Request Action without refId** — route `wallet_kit_samsung_request_action_no_ref` (`POST {prefix}/samsung/cards/{cardId}/requestAction`); the refId then comes from `actionPayload.refId` (or is null).
+- **Atomic callback deduplication** — the Google nonce and Samsung `x-request-id` stores claim ids atomically (optional `LockFactory`, else `CacheInterface::get()`; plain PSR-6 stays best effort); the bundle injects `lock.factory` when available. `SamsungRequestIdStore::claim()` / `release()`.
+- **Pass Designer** — templates are serializable (the images are embedded and written back to a new temporary directory); `warnings()` lists the enum values from a newer Pass Designer that `load()` skipped (`AppleDenormalizerContext::LENIENT_ENUMS` for your own denormalization).
+
+### Security — final audit
+
+- **Samsung callbacks fail closed** — without `samsung.publicKeyPath`, Samsung callbacks are rejected (401) instead of being processed unauthenticated. `samsung.callback.allowUnverifiedRequests: true` (development only) restores the old behavior.
+- **Samsung callback host allowlist** — the `callback` URL of Send Card State arrives unsigned and receives signed Server API calls: `SamsungServerEndpoint::callback($url, $allowedHosts)` only accepts hosts in the allowlist (default `['*.walletsvc.samsung.com']`, bundle `samsung.callback.allowedHosts`), checked when dispatching and when processing; others throw `InvalidSamsungCallbackUrlException` (permanent failure in the queue).
+
+### Fixed — final audit
+
+- **Samsung replay protection** — an `x-request-id` is only kept once the handler, card data provider or action handler succeeded: when it throws or answers 5xx, Samsung's retry is processed again.
+- **Samsung routing** — `POST …/cards/{cardId}/requestAction` is no longer matched by the card state route as a `refId`.
+- **Samsung push states** — `SamsungWalletClient::updateNotification()` rejects states Update Notification does not accept (and `MIGRATED` without `atwLink` / `oldRefId`) with `InvalidSamsungCardStateException`; `dispatchBulkPush()` validates the operations (keys, card type, state, `cc2` or callback host) before queuing, and the processor fails invalid ones permanently.
+
+- **UTC registration dates (bundle)** — `PassRegistration` dates are created in UTC, and `DoctrinePassRegistrationRepository::unregisterInactivePushToken()` converts the APNs 410 timestamp to UTC, so a registration made after the 410 is never removed because of the server's time zone. `ApnsPushResponse::getUnregisteredAt()` is in UTC.
+- **Unknown Google enum values** — values this version does not know (e.g. a new `role` or `state`) are kept as the raw string instead of becoming `null`, and are normalized back unchanged.
+- **Samsung coupon expiry** — falls back to the Apple expiration date (`withAppleExpiration()`) before `0`.
+- **Apple background image size** — strict image validation allows 180 × 220 points again, and 345 × 505 only on poster event tickets (`maxWidth()` / `maxHeight()` take `$posterEventTicket`).
+- **Pass Designer templates**
+  - The extracted images of a zipped template stay on disk as long as a builder or the `ApplePassImages` from `appleImages()` uses them, not only the template.
+  - Each `build()` gets its own copy of the template's objects: changing a built pass no longer leaks into the next build.
+  - What vertical setters derive (e.g. a gift card `withBalance()`) overrides the template's semantic tags; `withAppleSemantics()` still wins over both.
+  - Without `locale:`, Google and Samsung get the texts of the default localization (`tooling.json` development region, else `en`, else the first one) instead of raw `pass.strings` keys.
+  - `pass.json` validation: `formatVersion` must be an integer of at least 1, style keys and `userInfo` must be objects; a UTF-8 BOM is ignored. Folder images are size-checked like ZIP entries. `\101` octal escapes in `pass.strings` are decoded. `unmappedKeys()` reports `relevantDate`, `relevantDates` and `labelColor`. The Samsung main image falls back to the logo. A flight without a departure date, or a transit pass without seat or reservation number, fails with an `InvalidPassDesignerTemplateException` naming the `pass.json` tag and the builder setter to use.
+- **Exception contract** — `IssuanceHelper`, `SamsungWebButton` and `SamsungButtonTracking` throw `InvalidIssuanceArgumentException` (a `\ValueError`); `ApplePassImages`, `ArrayImageUrlResolver`, `ApnsPushOptions`, the Google save link generator and payload, `GoogleWalletClient` argument checks, Google normalizers and `NormalizedGoogleWalletPair` throw `InvalidPayloadException` (an `\InvalidArgumentException`); `PassDesignerTemplate` throws `InvalidPassDesignerTemplateException` for unknown image names; bundle dispatchers and processors throw `InvalidPendingOperationException`, invalid `cc2` `InvalidSamsungServerEndpointException`, missing openssl in callback verifiers `MissingExtensionException` and missing optional services `MissingServiceException`, each with the same SPL parent as before. All implement `WalletKitException`, and a test keeps it that way.
+
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 
 ### Added

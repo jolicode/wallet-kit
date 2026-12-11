@@ -23,7 +23,7 @@ class BoardingAndSeatingInfo
         public ?Image $boardingPrivilegeImage = null,
         public ?string $boardingPosition = null,
         public ?string $sequenceNumber = null,
-        public ?BoardingDoorEnum $boardingDoor = null,
+        public BoardingDoorEnum|string|null $boardingDoor = null,
         public ?LocalizedString $seatAssignment = null,
     ) {
     }

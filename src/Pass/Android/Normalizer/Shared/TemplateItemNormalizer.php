@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TemplateItem;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type TemplateItemType from TemplateItem
  */
-class TemplateItemNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class TemplateItemNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -35,7 +40,7 @@ class TemplateItemNormalizer implements NormalizerInterface, NormalizerAwareInte
         }
 
         if (null !== $object->predefinedItem) {
-            $data['predefinedItem'] = $object->predefinedItem->value;
+            $data['predefinedItem'] = GoogleEnumValue::value($object->predefinedItem);
         }
 
         return $data;

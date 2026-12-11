@@ -191,10 +191,26 @@ final class SamsungNotificationVerifierTest extends TestCase
         self::assertFalse($this->verifier->verify(self::request($token), 'POST'));
     }
 
-    public function testWithoutPublicKeyVerificationIsSkipped(): void
+    public function testWithoutPublicKeyRequestsAreRejected(): void
     {
         $verifier = new SamsungNotificationVerifier(null, SamsungJwsSigner::PARTNER_ID);
 
+        self::assertFalse($verifier->isVerificationEnabled());
+        self::assertFalse($verifier->verify(Request::create(self::URI, 'POST'), 'POST', self::RELATIVE_PATH));
+        self::assertFalse($verifier->verify(self::request(self::$signer->token('POST', self::PATH)), 'POST'));
+    }
+
+    public function testWithoutPublicKeyUnverifiedRequestsCanBeAllowed(): void
+    {
+        $verifier = new SamsungNotificationVerifier(null, SamsungJwsSigner::PARTNER_ID, allowUnverified: true);
+
         self::assertTrue($verifier->verify(Request::create(self::URI, 'POST'), 'POST', self::RELATIVE_PATH));
+    }
+
+    public function testAllowUnverifiedDoesNotBypassAConfiguredKey(): void
+    {
+        $verifier = new SamsungNotificationVerifier(self::$signer->certificatePath, SamsungJwsSigner::PARTNER_ID, allowUnverified: true);
+
+        self::assertFalse($verifier->verify(self::request('x.y.z'), 'POST'));
     }
 }

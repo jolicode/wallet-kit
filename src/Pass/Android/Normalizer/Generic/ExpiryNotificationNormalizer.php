@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Generic;
 
 use Jolicode\WalletKit\Pass\Android\Model\Generic\ExpiryNotification;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type ExpiryNotificationType from ExpiryNotification
  */
-class ExpiryNotificationNormalizer implements NormalizerInterface
+class ExpiryNotificationNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param ExpiryNotification   $object
      * @param array<string, mixed> $context

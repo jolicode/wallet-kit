@@ -4,7 +4,17 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Transit;
 
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketLeg;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +22,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type TransitObjectType from TransitObject
  */
-class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,8 +38,8 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         $data = [
             'id' => $object->id,
             'classId' => $object->classId,
-            'state' => $object->state->value,
-            'tripType' => $object->tripType->value,
+            'state' => GoogleEnumValue::value($object->state),
+            'tripType' => GoogleEnumValue::value($object->tripType),
         ];
 
         if (null !== $object->ticketNumber) {
@@ -36,7 +47,7 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->passengerType) {
-            $data['passengerType'] = $object->passengerType->value;
+            $data['passengerType'] = GoogleEnumValue::value($object->passengerType);
         }
 
         if (null !== $object->passengerNames) {
@@ -48,7 +59,7 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->ticketStatus) {
-            $data['ticketStatus'] = $object->ticketStatus->value;
+            $data['ticketStatus'] = GoogleEnumValue::value($object->ticketStatus);
         }
 
         if (null !== $object->customTicketStatus) {
@@ -56,7 +67,7 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->concessionCategory) {
-            $data['concessionCategory'] = $object->concessionCategory->value;
+            $data['concessionCategory'] = GoogleEnumValue::value($object->concessionCategory);
         }
 
         if (null !== $object->customConcessionCategory) {
@@ -180,7 +191,7 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
         }
 
         if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
+            $data['notifyPreference'] = GoogleEnumValue::value($object->notifyPreference);
         }
 
         if (null !== $object->deviceContext) {
@@ -196,6 +207,19 @@ class TransitObjectNormalizer implements NormalizerInterface, NormalizerAwareInt
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof TransitObject;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'ticketLegs' => TicketLeg::class,
+            'messages' => Message::class,
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

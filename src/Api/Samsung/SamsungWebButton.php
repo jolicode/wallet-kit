@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Api\Samsung;
 
+use Jolicode\WalletKit\Exception\InvalidIssuanceArgumentException;
+
 /**
  * Settings of the "Add to Samsung Wallet" web and email buttons.
  *
@@ -82,7 +84,7 @@ final class SamsungWebButton
         self::assertRequired($cardId, $cdata, $buttonId);
 
         if ('' === $targetId) {
-            throw new \ValueError('The Samsung button target ID must not be empty.');
+            throw new InvalidIssuanceArgumentException('The Samsung button target ID must not be empty.');
         }
 
         $config = [
@@ -131,7 +133,7 @@ final class SamsungWebButton
     {
         foreach (['Add to Wallet' => $atwUrl, 'button image' => $imageUrl] as $kind => $url) {
             if (!str_starts_with($url, 'https://')) {
-                throw new \ValueError(\sprintf('The Samsung email %s URL must be an HTTPS URL.', $kind));
+                throw new InvalidIssuanceArgumentException(\sprintf('The Samsung email %s URL must be an HTTPS URL.', $kind));
             }
         }
 
@@ -146,7 +148,7 @@ final class SamsungWebButton
     {
         foreach (['card ID' => $cardId, 'cdata token' => $cdata, 'button ID' => $buttonId] as $name => $value) {
             if ('' === $value) {
-                throw new \ValueError(\sprintf('The Samsung button %s must not be empty.', $name));
+                throw new InvalidIssuanceArgumentException(\sprintf('The Samsung button %s must not be empty.', $name));
             }
         }
     }
@@ -162,7 +164,7 @@ final class SamsungWebButton
 
         foreach ($options as $name => $value) {
             if (!\array_key_exists($name, self::OPTION_KEYS)) {
-                throw new \ValueError(\sprintf('Unknown Samsung button option "%s"; allowed: %s.', $name, implode(', ', array_keys(self::OPTION_KEYS))));
+                throw new InvalidIssuanceArgumentException(\sprintf('Unknown Samsung button option "%s"; allowed: %s.', $name, implode(', ', array_keys(self::OPTION_KEYS))));
             }
 
             if (null === $value) {
@@ -183,7 +185,7 @@ final class SamsungWebButton
     private static function bool(string $name, mixed $value): string
     {
         if (!\is_bool($value)) {
-            throw new \ValueError(\sprintf('The Samsung button option "%s" must be a boolean.', $name));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung button option "%s" must be a boolean.', $name));
         }
 
         return $value ? 'true' : 'false';
@@ -195,7 +197,7 @@ final class SamsungWebButton
     private static function oneOf(string $name, mixed $value, array $allowed): string
     {
         if (!\in_array($value, $allowed, true)) {
-            throw new \ValueError(\sprintf('The Samsung button option "%s" must be one of: %s.', $name, implode(', ', $allowed)));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung button option "%s" must be one of: %s.', $name, implode(', ', $allowed)));
         }
 
         return $value;
@@ -204,7 +206,7 @@ final class SamsungWebButton
     private static function string(string $name, mixed $value): string
     {
         if (!\is_string($value) || '' === $value) {
-            throw new \ValueError(\sprintf('The Samsung button option "%s" must be a non-empty string.', $name));
+            throw new InvalidIssuanceArgumentException(\sprintf('The Samsung button option "%s" must be a non-empty string.', $name));
         }
 
         return $value;

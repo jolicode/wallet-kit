@@ -13,8 +13,14 @@ use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightObject;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
+use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardObject;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerContactInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
@@ -23,9 +29,16 @@ use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\PermissionRoleEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferClass;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferObject;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeValues;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitClass;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -424,6 +437,41 @@ final class GoogleWalletClientTest extends TestCase
         self::assertSame('PUT', $requestMethods[2]);   // updateObject
     }
 
+    public function testCreateOrUpdateClassAndObjectAreSeparateCalls(): void
+    {
+        $requests = [];
+        $httpClient = new MockHttpClient(function ($method, $url) use (&$requests) {
+            $requests[] = $method . ' ' . substr($url, (int) strrpos($url, '/generic'));
+
+            return 1 === \count($requests)
+                ? new MockResponse('{"error":"conflict"}', ['http_code' => 409])
+                : new MockResponse('{}', ['http_code' => 200]);
+        });
+
+        $normalizer = $this->createStub(NormalizerInterface::class);
+        $normalizer->method('normalize')->willReturn(['id' => 'test']);
+
+        $client = $this->createClient($httpClient, $normalizer);
+        $client->createOrUpdateClass($this->createPair());
+        self::assertSame(['POST /genericClass', 'PUT /genericClass/issuer.genericClass'], $requests, 'the class only, updated on 409');
+
+        $client->createOrUpdateObject($this->createPair());
+        self::assertSame(['POST /genericClass', 'PUT /genericClass/issuer.genericClass', 'POST /genericObject'], $requests, 'the object only');
+    }
+
+    public function testCreateOrUpdateClassThrowsWhenGoogleRefusesTheClass(): void
+    {
+        $client = $this->createClient(new MockHttpClient(new MockResponse('{"error":"bad"}', ['http_code' => 400])), WalletSerializerFactory::create());
+
+        try {
+            $client->createOrUpdateClass($this->createPair());
+            self::fail('ApiResponseException expected');
+        } catch (ApiResponseException $e) {
+            self::assertSame(400, $e->statusCode);
+            self::assertStringContainsString('class', $e->getMessage());
+        }
+    }
+
     /**
      * @param \Closure(GoogleWalletClient): mixed $call
      * @param array<string, mixed>|null           $expectedBody
@@ -604,6 +652,56 @@ final class GoogleWalletClientTest extends TestCase
         $permissions = $client->getPermissionsModel('3388000000012345');
         self::assertSame(PermissionRoleEnum::OWNER, $permissions->permissions[0]->role ?? null, 'deprecated lowercase aliases are accepted');
         self::assertSame(PermissionRoleEnum::WRITER, $permissions->permissions[1]->role ?? null);
+    }
+
+    public function testClassAndObjectResponsesConvertToModels(): void
+    {
+        $urls = [];
+        $httpClient = new MockHttpClient(static function ($method, $url) use (&$urls) {
+            $urls[] = $method . ' ' . $url;
+
+            return str_contains($url, 'Class/')
+                ? new MockResponse('{"kind":"walletobjects#loyaltyClass","id":"3388000000012345.gold","issuerName":"Acme","programName":"Gold","reviewStatus":"approved","hexBackgroundColor":"#112233"}')
+                : new MockResponse('{"kind":"walletobjects#loyaltyObject","id":"3388000000012345.m1","classId":"3388000000012345.gold","state":"FUTURE_STATE","loyaltyPoints":{"balance":{"int":"12"}}}');
+        });
+
+        $client = $this->createClient($httpClient, WalletSerializerFactory::create());
+
+        $class = $client->getClassModel(GoogleVerticalEnum::LOYALTY, '3388000000012345.gold');
+        self::assertInstanceOf(LoyaltyClass::class, $class);
+        self::assertSame('Gold', $class->programName);
+        self::assertSame(ReviewStatusEnum::APPROVED, $class->reviewStatus);
+
+        $object = $client->getObjectModel(GoogleVerticalEnum::LOYALTY, '3388000000012345.m1');
+        self::assertInstanceOf(LoyaltyObject::class, $object);
+        self::assertSame('FUTURE_STATE', $object->state);
+        self::assertSame(12, $object->loyaltyPoints?->balance?->int);
+
+        self::assertSame([
+            'GET https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/3388000000012345.gold',
+            'GET https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/3388000000012345.m1',
+        ], $urls);
+    }
+
+    public function testEveryVerticalMapsToItsClassAndObjectModel(): void
+    {
+        $httpClient = new MockHttpClient(static fn ($method, $url) => str_contains($url, 'Class/')
+            ? new MockResponse('{"id":"1.c","issuerName":"Acme","reviewStatus":"UNDER_REVIEW","redemptionChannel":"ONLINE","provider":"P","title":"T","eventName":{"defaultValue":{"language":"en","value":"E"}},"merchantName":"M","flightHeader":{"carrier":{"carrierIataCode":"AF"},"flightNumber":"1"},"origin":{"airportIataCode":"CDG"},"destination":{"airportIataCode":"JFK"},"localScheduledDepartureDateTime":"2026-12-11T10:00","transitType":"RAIL"}')
+            : new MockResponse('{"id":"1.o","classId":"1.c","state":"ACTIVE","cardNumber":"42","passengerName":"P","reservationInfo":{},"tripType":"ONE_WAY","cardTitle":{"defaultValue":{"language":"en","value":"T"}},"header":{"defaultValue":{"language":"en","value":"H"}}}'));
+        $client = $this->createClient($httpClient, WalletSerializerFactory::create());
+
+        foreach ([
+            [GoogleVerticalEnum::GENERIC, GenericClass::class, GenericObject::class],
+            [GoogleVerticalEnum::OFFER, OfferClass::class, OfferObject::class],
+            [GoogleVerticalEnum::LOYALTY, LoyaltyClass::class, LoyaltyObject::class],
+            [GoogleVerticalEnum::EVENT_TICKET, EventTicketClass::class, EventTicketObject::class],
+            [GoogleVerticalEnum::FLIGHT, FlightClass::class, FlightObject::class],
+            [GoogleVerticalEnum::TRANSIT, TransitClass::class, TransitObject::class],
+            [GoogleVerticalEnum::GIFT_CARD, GiftCardClass::class, GiftCardObject::class],
+        ] as [$vertical, $classModel, $objectModel]) {
+            self::assertInstanceOf($classModel, $client->getClassModel($vertical, '1.c'));
+            self::assertInstanceOf($objectModel, $client->getObjectModel($vertical, '1.o'));
+        }
     }
 
     public function testToModelThrowsOnErrorResponses(): void

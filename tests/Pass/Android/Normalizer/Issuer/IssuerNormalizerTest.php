@@ -39,8 +39,17 @@ final class IssuerNormalizerTest extends TestCase
 
         self::assertSame(IssuerToUserInfoActionEnum::SIGN_UP, $signUp->action);
         self::assertSame(IssuerToUserInfoActionEnum::S2AP, $s2ap->action);
-        self::assertNull($unknown->action, 'values added upstream later do not break denormalization');
+        self::assertSame('SOMETHING_NEW', $unknown->action, 'values added upstream later are kept as raw strings');
         self::assertSame(PermissionRoleEnum::WRITER, $writer->role);
+    }
+
+    public function testUnknownEnumValuesRoundTrip(): void
+    {
+        $permission = $this->serializer->denormalize(['emailAddress' => 'a@acme.test', 'role' => 'FUTURE_ROLE'], Permission::class);
+
+        self::assertSame('FUTURE_ROLE', $permission->role);
+        self::assertSame(['emailAddress' => 'a@acme.test', 'role' => 'FUTURE_ROLE'], $this->serializer->normalize($permission));
+        self::assertSame(['action' => 'FUTURE_ACTION'], $this->serializer->normalize(new IssuerToUserInfo(action: 'FUTURE_ACTION')));
     }
 
     public function testDenormalizingANonArrayThrows(): void

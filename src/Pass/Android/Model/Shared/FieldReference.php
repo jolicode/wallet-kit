@@ -13,7 +13,7 @@ class FieldReference
 {
     public function __construct(
         public ?string $fieldPath = null,
-        public ?DateFormatEnum $dateFormat = null,
+        public DateFormatEnum|string|null $dateFormat = null,
     ) {
     }
 }

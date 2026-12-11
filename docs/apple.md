@@ -68,7 +68,7 @@ $images = (new ApplePassImages())
 $pkpass = $packager->package($pass, $images);
 ```
 
-`add()` throws `\InvalidArgumentException` on an unknown image name, a scale other than 1, 2 or 3, or a malformed locale.
+`add()` throws `InvalidPayloadException` (an `\InvalidArgumentException` implementing `WalletKitException`) on an unknown image name, a scale other than 1, 2 or 3, or a malformed locale.
 
 ### Localized resources
 
@@ -117,7 +117,7 @@ $packager = new ApplePassPackager($serializer, $credentials, strictImageValidati
 | `logo` | 160 × 50 |
 | `thumbnail` | 90 × 90 |
 | `strip` | 375 × 144 (the height Wallet shows depends on the pass style) |
-| `background` | 180 × 220 |
+| `background` | 180 × 220 (345 × 505 on a poster event ticket: an `eventTicket` whose `preferredStyleSchemes` has `posterEventTicket`) |
 | `footer` | 286 × 15 |
 | `personalizationLogo` | 150 × 40 |
 
@@ -231,7 +231,7 @@ Other models:
 - Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL` (its `password` is required, as Apple requires it).
 - [`BarcodeFormatEnum`](../src/Pass/Apple/Model/BarcodeFormatEnum.php): QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 (`I2OF5`).
 
-The builders set `relevantDates`, `locations`, `maxDistance` and pass-level `semantics` without `mutateApple()`: see `addAppleRelevantDate()`, `addAppleLocation()`, `withAppleMaxDistance()` and `withAppleSemantics()` in [the builder examples](builder-examples.md#portable-options-all-builders).
+The builders set `relevantDates`, `relevantDate`, `locations`, `beacons`, `maxDistance`, `nfc`, `logoText`, `sharingProhibited`, `preferredStyleSchemes` and pass-level `semantics` without `mutateApple()`: see `addAppleRelevantDate()`, `withAppleRelevantDate()`, `addAppleLocation()`, `addAppleBeacon()`, `withAppleMaxDistance()`, `withAppleNfc()`, `withAppleLogoText()`, `withAppleSharingProhibited()`, `withApplePreferredStyleSchemes()` and `withAppleSemantics()` in [the builder examples](builder-examples.md#portable-options-all-builders). `ApplePassImageEnum::maxWidth()` / `maxHeight()` take `posterEventTicket: true` for the larger poster background.
 
 ```php
 use Jolicode\WalletKit\Common\Color;
@@ -321,7 +321,7 @@ $credentials = new AppleCredentials(
 $notifier = new ApplePushNotifier($httpClient, new AppleApnsJwtProvider($credentials));
 ```
 
-The JWT provider caches tokens for ~50 minutes (Apple tokens expire after 1 hour). If APNs answers `ExpiredProviderToken`, the notifier mints a new JWT and retries once. Both authenticators implement [`ApnsAuthenticatorInterface`](../src/Api/Auth/ApnsAuthenticatorInterface.php), so you can plug your own.
+The JWT provider caches tokens for ~50 minutes (Apple tokens expire after 1 hour). If APNs answers `ExpiredProviderToken`, the notifier mints a new JWT and retries once (once per batch, see [Batch push](#batch-push)). Both authenticators implement [`ApnsAuthenticatorInterface`](../src/Api/Auth/ApnsAuthenticatorInterface.php), so you can plug your own.
 
 ### Delivery options
 
@@ -340,6 +340,8 @@ $notifier->sendUpdateNotification($pushToken, 'pass.com.example.app', new ApnsPu
 $notifier->sendBatchUpdateNotifications($pushTokens, 'pass.com.example.app', ApnsPushOptions::deliverOnce());
 ```
 
+`toArray()` and `ApnsPushOptions::fromArray()` convert the options to and from a JSON-safe array (`expiration` as a Unix timestamp, `0` for `deliverOnce()`; `collapseId`), for example to queue a push. `fromArray()` throws an `InvalidPayloadException` on a value of the wrong type.
+
 ### Single push
 
 ```php
@@ -352,7 +354,7 @@ if ($response->isSuccessful()) {
 
 ### Batch push
 
-Requests are dispatched concurrently (Symfony HttpClient keeps lazy requests in flight while reading responses one by one).
+Requests are dispatched concurrently (Symfony HttpClient keeps lazy requests in flight while reading responses one by one). When some tokens are answered `403 ExpiredProviderToken`, the notifier reads every response first, refreshes the provider token once, then sends all those retries concurrently; each retry's response replaces the 403 of its token.
 
 Every token gets its own response, in input order. A transport error on one token (DNS failure, connection reset, timeout) never stops the batch. That token gets a response with status `0`, `isFailed() === true` and an error reason that starts with `transport error:`. `sendUpdateNotification()` reports transport errors the same way and does not throw.
 
@@ -365,7 +367,8 @@ foreach ($responses as $response) {
         // (the APNs topic), and only those made before APNs saw it go inactive:
         // the device may have registered again since.
         $tokenToRemove = $response->getPushToken();
-        $inactiveSince = $response->getUnregisteredAt() ?? new \DateTimeImmutable();
+        // A UTC date: compare it with registration dates stored in UTC.
+        $inactiveSince = $response->getUnregisteredAt() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     if ($response->isRateLimited()) {
@@ -393,7 +396,7 @@ See [`ApnsPushResponse`](../src/Api/Apple/ApnsPushResponse.php).
 | `getStatusCode()`          | `int`    | Raw HTTP status code                     |
 | `getErrorReason()`         | `?string`| APNs error reason (e.g. `BadDeviceToken`)|
 | `getApnsId()`              | `?string`| APNs notification UUID                   |
-| `getUnregisteredAt()`      | `?\DateTimeImmutable` | On a 410: when APNs confirmed the token was no longer valid for the topic (the body's `timestamp`); `null` otherwise |
+| `getUnregisteredAt()`      | `?\DateTimeImmutable` | On a 410: when APNs confirmed the token was no longer valid for the topic (the body's `timestamp`, in UTC); `null` otherwise |
 
 ---
 

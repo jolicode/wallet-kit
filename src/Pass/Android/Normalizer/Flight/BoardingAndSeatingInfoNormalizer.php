@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Flight;
 
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type BoardingAndSeatingInfoType from BoardingAndSeatingInfo
  */
-class BoardingAndSeatingInfoNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class BoardingAndSeatingInfoNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -51,7 +56,7 @@ class BoardingAndSeatingInfoNormalizer implements NormalizerInterface, Normalize
         }
 
         if (null !== $object->boardingDoor) {
-            $data['boardingDoor'] = $object->boardingDoor->value;
+            $data['boardingDoor'] = GoogleEnumValue::value($object->boardingDoor);
         }
 
         if (null !== $object->seatAssignment) {

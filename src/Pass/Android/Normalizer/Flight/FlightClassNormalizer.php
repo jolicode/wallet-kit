@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Flight;
 
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +21,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type FlightClassType from FlightClass
  */
-class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,7 +37,7 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
         $data = [
             'id' => $object->id,
             'issuerName' => $object->issuerName,
-            'reviewStatus' => $object->reviewStatus->value,
+            'reviewStatus' => GoogleEnumValue::value($object->reviewStatus),
             'origin' => $this->normalizer->normalize($object->origin, $format, $context),
             'destination' => $this->normalizer->normalize($object->destination, $format, $context),
             'flightHeader' => $this->normalizer->normalize($object->flightHeader, $format, $context),
@@ -58,7 +68,7 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
         }
 
         if (null !== $object->flightStatus) {
-            $data['flightStatus'] = $object->flightStatus->value;
+            $data['flightStatus'] = GoogleEnumValue::value($object->flightStatus);
         }
 
         if (null !== $object->boardingAndSeatingPolicy) {
@@ -90,7 +100,7 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
         }
 
         if (null !== $object->multipleDevicesAndHoldersAllowedStatus) {
-            $data['multipleDevicesAndHoldersAllowedStatus'] = $object->multipleDevicesAndHoldersAllowedStatus->value;
+            $data['multipleDevicesAndHoldersAllowedStatus'] = GoogleEnumValue::value($object->multipleDevicesAndHoldersAllowedStatus);
         }
 
         if (null !== $object->callbackOptions) {
@@ -102,7 +112,7 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
         }
 
         if (null !== $object->viewUnlockRequirement) {
-            $data['viewUnlockRequirement'] = $object->viewUnlockRequirement->value;
+            $data['viewUnlockRequirement'] = GoogleEnumValue::value($object->viewUnlockRequirement);
         }
 
         if (null !== $object->messages) {
@@ -158,7 +168,7 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
         }
 
         if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
+            $data['notifyPreference'] = GoogleEnumValue::value($object->notifyPreference);
         }
 
         if (null !== $object->review) {
@@ -182,6 +192,18 @@ class FlightClassNormalizer implements NormalizerInterface, NormalizerAwareInter
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof FlightClass;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'messages' => Message::class,
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

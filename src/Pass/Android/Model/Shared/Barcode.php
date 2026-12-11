@@ -14,10 +14,10 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 class Barcode
 {
     public function __construct(
-        public ?BarcodeTypeEnum $type = null,
+        public BarcodeTypeEnum|string|null $type = null,
         public ?string $value = null,
         public ?string $alternateText = null,
-        public ?BarcodeRenderEncodingEnum $renderEncoding = null,
+        public BarcodeRenderEncodingEnum|string|null $renderEncoding = null,
         public ?LocalizedString $showCodeText = null,
     ) {
     }

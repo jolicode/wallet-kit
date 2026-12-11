@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Processor;
 
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 
 final class ApplePushProcessor implements PendingOperationProcessorInterface
 {
@@ -27,12 +29,13 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
         $result = new ProcessResult();
 
         /**
-         * passTypeId (APNs topic) => pushToken => operations. A token is pushed once
-         * per topic; duplicates within a topic share that push's outcome.
+         * One group per passTypeId (APNs topic) and push options, then pushToken =>
+         * operations. A token is pushed once per group; duplicates within a group
+         * share that push's outcome.
          *
-         * @var array<string, array<string, list<PendingOperation>>> $operationsByTopic
+         * @var array<string, array{passTypeId: string, options: ApnsPushOptions|null, tokens: array<string, list<PendingOperation>>}> $groups
          */
-        $operationsByTopic = [];
+        $groups = [];
 
         foreach ($operations as $operation) {
             $payload = $operation->payload;
@@ -43,15 +46,26 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                 continue;
             }
 
-            $operationsByTopic[(string) $payload['passTypeId']][(string) $payload['pushToken']][] = $operation;
+            try {
+                $options = self::pushOptions($payload);
+            } catch (InvalidPayloadException $e) {
+                $result->addFailure($operation, \sprintf('Invalid "apnsOptions" in Apple push payload: %s', $e->getMessage()));
+
+                continue;
+            }
+
+            $passTypeId = (string) $payload['passTypeId'];
+            // toArray() is canonical: equal options always share a group.
+            $groupKey = $passTypeId . "\0" . json_encode($options?->toArray(), \JSON_THROW_ON_ERROR);
+            $groups[$groupKey] ??= ['passTypeId' => $passTypeId, 'options' => $options, 'tokens' => []];
+            $groups[$groupKey]['tokens'][(string) $payload['pushToken']][] = $operation;
         }
 
-        foreach ($operationsByTopic as $passTypeId => $tokenToOperations) {
-            $passTypeId = (string) $passTypeId;
+        foreach ($groups as ['passTypeId' => $passTypeId, 'options' => $options, 'tokens' => $tokenToOperations]) {
             $pushTokens = array_map(strval(...), array_keys($tokenToOperations));
 
             try {
-                $responses = $this->pushNotifier->sendBatchUpdateNotifications($pushTokens, $passTypeId);
+                $responses = $this->pushNotifier->sendBatchUpdateNotifications($pushTokens, $passTypeId, $options);
             } catch (\Throwable $e) {
                 // e.g. APNs JWT minting failed: no token of this group was pushed.
                 self::failTokens($result, $tokenToOperations, $pushTokens, \sprintf('APNs push failed: %s', $e->getMessage()));
@@ -90,7 +104,7 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                     $this->registrationRepository->unregisterInactivePushToken(
                         $pushToken,
                         $passTypeId,
-                        $response->getUnregisteredAt() ?? new \DateTimeImmutable(),
+                        $response->getUnregisteredAt() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
                     );
                 }
             }
@@ -101,6 +115,26 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @throws InvalidPayloadException
+     */
+    private static function pushOptions(array $payload): ?ApnsPushOptions
+    {
+        $data = \array_key_exists('apnsOptions', $payload) ? $payload['apnsOptions'] : null;
+
+        if (null === $data) {
+            return null;
+        }
+
+        if (!\is_array($data)) {
+            throw new InvalidPayloadException('expected an array');
+        }
+
+        return ApnsPushOptions::fromArray($data);
     }
 
     /**

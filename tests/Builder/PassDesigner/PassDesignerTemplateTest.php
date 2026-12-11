@@ -168,7 +168,7 @@ final class PassDesignerTemplateTest extends TestCase
         self::assertSame('pawprint.fill', $apple->logoSymbolName);
         self::assertSame('viewMembership', $apple->featuredActions[0]->type ?? null);
         self::assertSame("Stacey's Doggy Day Care", $apple->structure->footerFields[0]->value ?? null);
-        self::assertSame(['logoSymbolName', 'featuredActions'], $template->unmappedKeys());
+        self::assertSame(['labelColor', 'logoSymbolName', 'featuredActions'], $template->unmappedKeys());
         self::assertSame('1.0', $template->designerVersion());
     }
 

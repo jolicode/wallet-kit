@@ -9,6 +9,7 @@ use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
 use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Symfony\Component\Serializer\SerializerInterface;
 
@@ -125,9 +126,10 @@ final class ApplePassPackager
         /** @var array<string, string> $files filename => binary content */
         $files = ['pass.json' => $passJson];
 
+        $posterEventTicket = self::isPosterEventTicket($pass);
         foreach ($images as $filename => $path) {
             $this->assertImageFilename($filename);
-            $files[$filename] = $this->readLocalImage($filename, $path);
+            $files[$filename] = $this->readLocalImage($filename, $path, $posterEventTicket);
         }
 
         // 3. Generate .lproj/pass.strings for each locale
@@ -213,7 +215,15 @@ final class ApplePassPackager
         return [ApplePassImageEnum::from($matches[2]), '' === ($matches[3] ?? '') ? 1 : (int) $matches[3]];
     }
 
-    private function readLocalImage(string $filename, string $path): string
+    /**
+     * An event ticket that prefers the poster style (iOS 18+), whose images are larger.
+     */
+    private static function isPosterEventTicket(Pass $pass): bool
+    {
+        return PassTypeEnum::EVENT_TICKET === $pass->passType && \in_array('posterEventTicket', $pass->preferredStyleSchemes ?? [], true);
+    }
+
+    private function readLocalImage(string $filename, string $path, bool $posterEventTicket): string
     {
         $content = @file_get_contents($path);
 
@@ -222,13 +232,13 @@ final class ApplePassPackager
         }
 
         if ($this->strictImageValidation) {
-            self::assertImageContent($filename, $content);
+            self::assertImageContent($filename, $content, $posterEventTicket);
         }
 
         return $content;
     }
 
-    private static function assertImageContent(string $filename, string $content): void
+    private static function assertImageContent(string $filename, string $content, bool $posterEventTicket): void
     {
         [$image, $scale] = self::parseImageFilename($filename);
 
@@ -238,8 +248,8 @@ final class ApplePassPackager
             throw new PackagingException(\sprintf('Image "%s" is not a PNG file.', $filename));
         }
 
-        $maxWidth = $image->maxWidth() * $scale;
-        $maxHeight = $image->maxHeight() * $scale;
+        $maxWidth = $image->maxWidth($posterEventTicket) * $scale;
+        $maxHeight = $image->maxHeight($posterEventTicket) * $scale;
 
         if ($size[0] > $maxWidth || $size[1] > $maxHeight) {
             throw new PackagingException(\sprintf('Image "%s" is %dx%d pixels, larger than the %dx%d maximum for "%s" at @%dx.', $filename, $size[0], $size[1], $maxWidth, $maxHeight, $image->value, $scale));

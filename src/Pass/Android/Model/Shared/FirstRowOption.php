@@ -13,7 +13,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 class FirstRowOption
 {
     public function __construct(
-        public ?TransitOptionEnum $transitOption = null,
+        public TransitOptionEnum|string|null $transitOption = null,
         public ?FieldSelector $fieldOption = null,
     ) {
     }

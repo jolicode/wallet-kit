@@ -12,7 +12,7 @@ namespace Jolicode\WalletKit\Pass\Android\Model\Shared;
 class SecurityAnimation
 {
     public function __construct(
-        public ?SecurityAnimationTypeEnum $animationType = null,
+        public SecurityAnimationTypeEnum|string|null $animationType = null,
     ) {
     }
 }

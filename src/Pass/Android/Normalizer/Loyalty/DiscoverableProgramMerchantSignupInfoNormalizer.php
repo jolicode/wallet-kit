@@ -6,6 +6,10 @@ namespace Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty;
 
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\DiscoverableProgramMerchantSignupInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\SharedDataTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -13,8 +17,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type DiscoverableProgramMerchantSignupInfoType from DiscoverableProgramMerchantSignupInfo
  */
-class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -32,7 +37,7 @@ class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInter
         }
 
         if (null !== $object->signupSharedDatas) {
-            $data['signupSharedDatas'] = array_map(static fn (SharedDataTypeEnum $value): string => $value->value, $object->signupSharedDatas);
+            $data['signupSharedDatas'] = array_map(static fn ($item) => GoogleEnumValue::value($item), $object->signupSharedDatas);
         }
 
         return $data;
@@ -44,6 +49,14 @@ class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInter
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof DiscoverableProgramMerchantSignupInfo;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'signupSharedDatas' => SharedDataTypeEnum::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

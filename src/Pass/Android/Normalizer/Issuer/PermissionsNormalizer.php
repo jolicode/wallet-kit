@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Issuer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
@@ -59,7 +60,7 @@ class PermissionsNormalizer implements NormalizerInterface, NormalizerAwareInter
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Permissions
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet permissions data must be an array.');
+            throw new InvalidPayloadException('Google Wallet permissions data must be an array.');
         }
 
         $permissions = null;

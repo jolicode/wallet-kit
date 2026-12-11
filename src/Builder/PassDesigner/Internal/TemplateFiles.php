@@ -60,12 +60,13 @@ final class TemplateFiles
         $toolingJson = null;
         $images = [];
         $localizations = [];
+        $total = 0;
 
         foreach (self::directoryEntries($root) as $name => $path) {
             match (self::kind($name)) {
                 'pass' => $passJson = self::readFile($path, $name, self::MAX_JSON_BYTES),
                 'tooling' => $toolingJson = self::readFile($path, $name, self::MAX_JSON_BYTES),
-                'image' => $images[$name] = $path,
+                'image' => $images[$name] = self::checkedImage($path, $name, $total),
                 'strings' => $localizations[self::locale($name)] = PassStringsParser::parse(self::readFile($path, $name, self::MAX_JSON_BYTES), $name),
                 default => null,
             };
@@ -150,9 +151,7 @@ final class TemplateFiles
 
                 $content = self::readZipEntry($zip, $index, $name, 'image' === $kind ? self::MAX_FILE_BYTES : self::MAX_JSON_BYTES);
                 $total += \strlen($content);
-                if ($total > self::MAX_TOTAL_BYTES) {
-                    throw new InvalidPassDesignerTemplateException(\sprintf('The template archive is larger than %d MB once extracted.', self::MAX_TOTAL_BYTES / 1024 / 1024));
-                }
+                self::assertTotalSize($total);
 
                 switch ($kind) {
                     case 'pass':
@@ -166,11 +165,7 @@ final class TemplateFiles
                         break;
                     case 'image':
                         $temporaryDirectory ??= new TemporaryDirectory();
-                        $path = $temporaryDirectory->path . \DIRECTORY_SEPARATOR . str_replace('/', '_', $name);
-                        if (false === file_put_contents($path, $content)) {
-                            throw new InvalidPassDesignerTemplateException(\sprintf('Unable to extract "%s" from the template archive.', $name));
-                        }
-                        $images[$name] = $path;
+                        $images[$name] = $temporaryDirectory->write($name, $content);
                         break;
                 }
             }
@@ -259,6 +254,29 @@ final class TemplateFiles
     private static function locale(string $name): string
     {
         return substr($name, 0, (int) strpos($name, '.lproj/'));
+    }
+
+    /**
+     * Checks a directory image against the same size limits as a zipped one, and returns its path.
+     */
+    private static function checkedImage(string $path, string $name, int &$total): string
+    {
+        $size = @filesize($path);
+        if (false === $size || $size > self::MAX_FILE_BYTES) {
+            throw new InvalidPassDesignerTemplateException(\sprintf('"%s" is missing or larger than %d KB.', $name, self::MAX_FILE_BYTES / 1024));
+        }
+
+        $total += $size;
+        self::assertTotalSize($total);
+
+        return $path;
+    }
+
+    private static function assertTotalSize(int $total): void
+    {
+        if ($total > self::MAX_TOTAL_BYTES) {
+            throw new InvalidPassDesignerTemplateException(\sprintf('The template is larger than %d MB.', self::MAX_TOTAL_BYTES / 1024 / 1024));
+        }
     }
 
     private static function readFile(string $path, string $name, int $maxBytes): string

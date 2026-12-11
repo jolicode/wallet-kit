@@ -74,7 +74,7 @@ final class ModelPopulator
 
         $name = $type->getName();
         if ($depth > 6) {
-            return $type->allowsNull() ? null : self::scalar($name);
+            return $parameter->allowsNull() ? null : self::scalar($name);
         }
 
         if ('array' === $name) {
@@ -125,7 +125,7 @@ final class ModelPopulator
         }
 
         $types = [];
-        preg_match_all('/@param\s+list<([\\\\\w]+)>(?:\|null)?\s+\$(\w+)/', $doc, $matches, \PREG_SET_ORDER);
+        preg_match_all('/@param\s+list<([\\\\\w]+)(?:\|string)?>(?:\|null)?\s+\$(\w+)/', $doc, $matches, \PREG_SET_ORDER);
         foreach ($matches as $match) {
             $types[$match[2]] = $match[1];
         }

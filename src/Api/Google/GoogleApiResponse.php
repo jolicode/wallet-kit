@@ -43,7 +43,7 @@ final class GoogleApiResponse
     }
 
     /**
-     * Converts the response body into a model, e.g. an Issuer or Permissions.
+     * Converts the response body into a model, e.g. a LoyaltyObject, an Issuer or Permissions.
      *
      * @template T of object
      *

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Issuer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerContactInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTapMerchantData;
@@ -74,7 +75,7 @@ class IssuerNormalizer implements NormalizerInterface, NormalizerAwareInterface,
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Issuer
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet issuer data must be an array.');
+            throw new InvalidPayloadException('Google Wallet issuer data must be an array.');
         }
 
         return new Issuer(

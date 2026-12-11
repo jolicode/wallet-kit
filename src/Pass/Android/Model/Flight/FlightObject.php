@@ -57,7 +57,7 @@ class FlightObject
     public function __construct(
         public string $id,
         public string $classId,
-        public StateEnum $state,
+        public StateEnum|string $state,
         public string $passengerName,
         public ReservationInfo $reservationInfo,
         public ?BoardingAndSeatingInfo $boardingAndSeatingInfo = null,
@@ -80,7 +80,7 @@ class FlightObject
         public ?array $merchantLocations = null,
         public ?array $valueAddedModuleData = null,
         public ?SaveRestrictions $saveRestrictions = null,
-        public ?NotifyPreferenceEnum $notifyPreference = null,
+        public NotifyPreferenceEnum|string|null $notifyPreference = null,
     ) {
     }
 }

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Transit;
 
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketLeg;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketSeat;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type TicketLegType from TicketLeg
  */
-class TicketLegNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class TicketLegNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -95,6 +100,14 @@ class TicketLegNormalizer implements NormalizerInterface, NormalizerAwareInterfa
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof TicketLeg;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'ticketSeats' => TicketSeat::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

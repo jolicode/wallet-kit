@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Samsung;
 
 use Jolicode\WalletKit\Api\Auth\Jwt;
+use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,9 +31,11 @@ use Symfony\Component\HttpFoundation\Request;
  * the partner's: it is only checked when $expectedCertificateId is configured.
  * The header "utc" must be within ±$maxClockSkewSeconds of the server clock.
  *
- * When no verification key is configured, requests are accepted and a notice
- * is logged — this is fail-open by design, but loudly documented (docs/bundle.md):
- * configure "samsung.publicKeyPath" to get fail-closed behavior.
+ * Fail closed: when no verification key is configured, every request is rejected
+ * (and an error logged), unless $allowUnverified is enabled — a development-only
+ * escape hatch ("samsung.callback.allowUnverifiedRequests") that accepts unsigned
+ * calls and logs a warning for each of them. $allowUnverified never relaxes the
+ * checks once a key is configured.
  *
  * @see https://developer.samsung.com/wallet/securityauthentication/restapiauthorizationtoken.html
  */
@@ -47,6 +50,7 @@ final class SamsungNotificationVerifier
         private readonly int $maxClockSkewSeconds = 30,
         private readonly bool $acceptRelativePath = false,
         ?LoggerInterface $logger = null,
+        private readonly bool $allowUnverified = false,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -62,19 +66,27 @@ final class SamsungNotificationVerifier
      *                                    accepted as signed path only when $acceptRelativePath is enabled
      * @param string|null $expectedRefId  when the payload carries a refId, it must match this one
      *
-     * @return bool true when the request is verified (or verification is disabled)
+     * @return bool true when the request is verified (or, without a key, when unverified requests are allowed)
      */
     public function verify(Request $request, string $expectedMethod, ?string $relativePath = null, ?string $expectedRefId = null): bool
     {
         if (null === $this->publicKeyPath) {
-            $this->logger->notice(
-                'Samsung callback accepted without signature verification: no public key configured. Set wallet_kit.samsung.publicKeyPath.',
+            if ($this->allowUnverified) {
+                $this->logger->warning(
+                    'Samsung callback accepted without signature verification: no public key configured and wallet_kit.samsung.callback.allowUnverifiedRequests is enabled (development only).',
+                );
+
+                return true;
+            }
+
+            $this->logger->error(
+                'Samsung callback rejected: no public key configured to verify its signature. Set wallet_kit.samsung.publicKeyPath.',
             );
 
-            return true;
+            return false;
         }
         if (!\extension_loaded('openssl')) {
-            throw new \LogicException('The openssl extension is required to verify Samsung notification signatures.');
+            throw new MissingExtensionException('The openssl extension is required to verify Samsung notification signatures.');
         }
 
         $publicKey = self::loadPublicKey($this->publicKeyPath);

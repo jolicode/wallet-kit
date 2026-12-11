@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Generic;
 
 use Jolicode\WalletKit\Pass\Android\Model\Generic\UpcomingNotification;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type UpcomingNotificationType from UpcomingNotification
  */
-class UpcomingNotificationNormalizer implements NormalizerInterface
+class UpcomingNotificationNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
+
     /**
      * @param UpcomingNotification $object
      * @param array<string, mixed> $context

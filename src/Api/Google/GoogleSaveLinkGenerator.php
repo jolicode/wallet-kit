@@ -11,6 +11,7 @@ use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
 use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Jolicode\WalletKit\Exception\Api\SaveLinkTooLongException;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
@@ -49,7 +50,7 @@ final class GoogleSaveLinkGenerator
         self::assertValidOrigins($origins);
 
         if (null !== $linkTtlSeconds && $linkTtlSeconds < 1) {
-            throw new \InvalidArgumentException('The Google save link TTL must be at least 1 second.');
+            throw new InvalidPayloadException('The Google save link TTL must be at least 1 second.');
         }
     }
 
@@ -132,7 +133,7 @@ final class GoogleSaveLinkGenerator
     public function signJwt(array $payload, array $origins = []): string
     {
         if ([] === $payload) {
-            throw new \InvalidArgumentException('A Google save link needs at least one class or object.');
+            throw new InvalidPayloadException('A Google save link needs at least one class or object.');
         }
 
         self::assertValidOrigins($origins);
@@ -185,7 +186,7 @@ final class GoogleSaveLinkGenerator
     {
         foreach ($origins as $origin) {
             if (1 !== preg_match('#^https?://[^/\s?\#:@]+(:\d{1,5})?$#i', $origin)) {
-                throw new \InvalidArgumentException(\sprintf('Invalid Google save link origin "%s": expected "scheme://host[:port]".', $origin));
+                throw new InvalidPayloadException(\sprintf('Invalid Google save link origin "%s": expected "scheme://host[:port]".', $origin));
             }
         }
     }

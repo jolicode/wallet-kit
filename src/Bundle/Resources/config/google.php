@@ -86,6 +86,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service('cache.app')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
+            service('lock.factory')->nullOnInvalid(),
         ])
     ;
 

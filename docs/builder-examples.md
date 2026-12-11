@@ -266,8 +266,12 @@ $built = WalletPass::offer(
         messageEncoding: 'iso-8859-1',
     ))
     ->withGoogleValidityWindow('2026-04-01T00:00:00', '2026-06-30T23:59:59')
+    ->withDetails('Valid on any hot drink.')       // Google class details, Apple secondary field
+    ->withFinePrint('One per customer and visit.') // Google class finePrint, Apple back field
     ->build();
 ```
+
+The Samsung coupon `expiry` is the end of the Google validity window, else the Apple expiration date (`withAppleExpiration()`).
 
 ---
 
@@ -290,10 +294,11 @@ $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
         authenticationToken: 'opaque-shared-secret-at-least-16-chars',
     )
     ->withGrouping('loyalty-tier-gold', 2)
+    ->withPoints('Points', 1250)                     // Google loyaltyPoints, Apple header field
     ->build();
 ```
 
-On Apple, the account ID is a secondary `account` field and the `membershipProgramName` / `membershipProgramNumber` semantic tags are filled.
+On Apple, the account ID is a secondary `account` field, the points balance a header `points` field and the secondary points (`withSecondaryLoyaltyPoints()`) a secondary `secondaryPoints` field (with its `currencyCode` for a money balance), and the `membershipProgramName` / `membershipProgramNumber` semantic tags are filled.
 
 ---
 
@@ -370,7 +375,9 @@ $built = WalletPass::flight(
     // origin airport's time zone: it feeds the departure field, relevantDates and semantic tags.
     // Samsung also requires it (estimatedOrActualStartDate + its "UTC+02:00" offset, taken from the date).
     ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:30:00', new \DateTimeZone('Europe/Paris')))
-    // Optional Samsung times, each sent with its UTC offset: give them in the local airport's time zone.
+    // Optional times: Google local times (localScheduledArrivalDateTime, localBoardingDateTime,
+    // localGateClosingDateTime), Samsung times with their UTC offset, Apple semantic tags.
+    // Give them in the local airport's time zone.
     ->withArrivalDateTime(new \DateTimeImmutable('2026-08-15T12:55:00', new \DateTimeZone('America/New_York')))
     ->withBoardingDateTime(new \DateTimeImmutable('2026-08-15T09:50:00', new \DateTimeZone('Europe/Paris')))
     ->withGateClosingDateTime(new \DateTimeImmutable('2026-08-15T10:10:00', new \DateTimeZone('Europe/Paris')))
@@ -384,7 +391,7 @@ $built = WalletPass::flight(
     ->build();
 ```
 
-On Apple, origin and destination show the IATA code (or the airport name; the field is left out when neither is known), the header shows the flight number and departure time, the auxiliary fields show gate, boarding group, seat and class, the pass is relevant at departure, and flight semantic tags are filled (`airlineCode`, `flightNumber` when numeric, `flightCode`, `departure*` / `destination*` airport, gate and terminal, `departureLocationTimeZone` for a named time zone, `originalDepartureDate`, `boardingGroup`, `boardingSequenceNumber`, `confirmationNumber`, `seats`).
+On Apple, origin and destination show the IATA code (or the airport name; the field is left out when neither is known), the header shows the flight number and departure time, the auxiliary fields show gate, boarding group, seat and class, the pass is relevant at departure, and flight semantic tags are filled (`airlineCode`, `flightNumber` when numeric, `flightCode`, `departure*` / `destination*` airport, gate and terminal, `departureLocationTimeZone` / `destinationLocationTimeZone` for a named time zone, `originalDepartureDate`, `originalBoardingDate`, `originalArrivalDate`, `boardingGroup`, `boardingSequenceNumber`, `confirmationNumber`, `seats`).
 
 ---
 
@@ -401,6 +408,7 @@ use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\PersonNameComponents;
 
 $built = WalletPass::transit(
     $context,
@@ -412,11 +420,15 @@ $built = WalletPass::transit(
     ->withTitle('Paris → Lyon')                           // Samsung title
     ->withRoute('Paris Gare de Lyon', 'Lyon Part-Dieu')   // Samsung departName / arriveName
     ->withSeatNumber('12')                                // Samsung seatNumber (required)
+    ->withPassengerName('Alex Martin', new PersonNameComponents(familyName: 'Martin', givenName: 'Alex')) // Google passengerNames, Samsung user, Apple field + semantic tag
     ->withDepartureDateTime(new \DateTimeImmutable('2026-08-15T08:04:00', new \DateTimeZone('Europe/Paris'))) // Samsung start date + UTC offset, Apple relevant date
+    ->withBoardingDateTime(new \DateTimeImmutable('2026-08-15T07:50:00', new \DateTimeZone('Europe/Paris')))
     ->withArrivalDateTime(new \DateTimeImmutable('2026-08-15T10:00:00', new \DateTimeZone('Europe/Paris')))   // Samsung end date + UTC offset
     ->withGoogleObjectState(StateEnum::ACTIVE)
     ->build();
 ```
+
+On Apple, the header shows the departure time, the primary fields the origin and destination (the ticket number when no route is set), the secondary field the passenger, the auxiliary fields the seat, boarding and arrival times, and the back the ticket number. The semantic tags `departureStationName`, `destinationStationName`, `original*Date`, `*LocationTimeZone`, `seats`, `passengerName`, `transitProvider` (the Apple organization name) and `confirmationNumber` are filled. On Google, the route, times (local, without offset) and seat fill the object `ticketLeg`.
 
 Google `TransitTypeEnum` cases (`BUS`, `RAIL`, `TRAM`, `FERRY`, …) are mapped to the closest Apple [`TransitTypeEnum`](../src/Pass/Apple/Model/TransitTypeEnum.php) (for example `RAIL` / `TRAM` → `TRAIN`).
 
@@ -436,6 +448,7 @@ use Jolicode\WalletKit\Common\Color;
 
 $built = WalletPass::giftCard($context, cardNumber: '6034932523842700')
     ->withPin('4829')                                // Google pin, Samsung barcode.pin
+    ->withBalanceMicros(25_000_000, 'EUR')           // Google balance, Apple header field + balance semantic tag
     ->withBackgroundColor(Color::fromHex('#4e342e')) // Google class color (objects have none)
     ->build();
 ```
@@ -517,7 +530,12 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `withAppleAuthenticationToken` | Per-pass token completing a Web Service URL set on the context (e.g. by the Symfony bundle). Apple requires URL and token together, the URL over HTTPS and the token at least 16 characters. A URL without a token throws; a token without a URL (e.g. the bundle could not generate one from the CLI) is ignored and the pass has no Web Service. |
 | `addAppleRelevantDate` | Adds a [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php) (`RelevantDate::at()` / `::between()`, iOS 18+). Replaces the dates the event ticket and flight builders derive. |
 | `addAppleLocation` / `withAppleMaxDistance` | Apple relevant [`Location`](../src/Pass/Apple/Model/Location.php)s (at most 10, more throws `InvalidPayloadException`) and `maxDistance` in meters. |
-| `withAppleSemantics` | Pass-level [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php). Each non-null tag overrides the one the vertical derives (event, flight, loyalty); the other derived tags stay. |
+| `withAppleSemantics` | Pass-level [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php). Each non-null tag overrides the one the vertical derives (event, flight, transit, loyalty, gift card balance); the other derived tags stay. |
+| `withAppleRelevantDate` | Legacy single `relevantDate` (W3C date), read by iOS 17 and earlier; set it next to `addAppleRelevantDate()` to support every version. |
+| `addAppleBeacon` | Apple relevant [`Beacon`](../src/Pass/Apple/Model/Beacon.php)s (at most 10, more throws `InvalidPayloadException`). |
+| `withAppleNfc` | Apple [`Nfc`](../src/Pass/Apple/Model/Nfc.php) payload (Value Added Services; needs an NFC-enabled certificate). |
+| `withAppleLogoText` / `withAppleSharingProhibited` | Apple `logoText` and `sharingProhibited`. |
+| `withApplePreferredStyleSchemes` | Apple `preferredStyleSchemes` (iOS 26+), e.g. `['posterEventTicket', 'eventTicket']` for a poster event ticket with a classic fallback. |
 | `withAppleAppLaunchUrl` / `withAppleAssociatedStoreIdentifiers` | Associated app hints (Apple). |
 | `withAppleExpiration` | Apple expiration / voided. Also sets the Samsung card `state` (see below). |
 | `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window. |
@@ -545,7 +563,7 @@ Each platform rejects payloads with missing required fields, so the builder thro
 | Google | Transit | `withLogo()` or `withGoogleLogo()` |
 | Google | Flight | `withLocalScheduledDepartureDateTime()` or a validity window start |
 | Samsung | all but generic | `appLinkLogo`, `appLinkName`, `appLinkData` on `withSamsung()`; a provider name |
-| Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end (expiry) |
+| Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end or `withAppleExpiration()` (expiry) |
 | Samsung | Event ticket | `withSamsungMainImage()`, `withSamsungLogo()`, `withTicketNumber()`, `withEventDateTime()` or validity start, a notice, and `withSamsungSubType()` only takes the ticket sub-types (`InvalidPayloadException` otherwise) |
 | Samsung | Generic | `withSamsungMainImage()`, a notice |
 | Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`), a confirmation code, `withLocalScheduledDepartureDateTime()` or a validity window start, origin and destination names (airport name override or IATA code) |

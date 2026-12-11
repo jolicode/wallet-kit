@@ -147,11 +147,20 @@ final class PassStringsParser
                 continue;
             }
 
+            // Octal escape (\101 is "A", \0 is NUL), as in old-style property lists.
+            if (1 === preg_match('/\G\\\\([0-7]{1,3})/', $content, $octal, 0, $offset)) {
+                $code = (int) octdec($octal[1]);
+                $decoded = $code < 0x80 ? \chr($code) : json_decode(\sprintf('"\\u%04x"', $code));
+                $value .= \is_string($decoded) ? $decoded : "\u{FFFD}";
+                $offset += 1 + \strlen($octal[1]);
+
+                continue;
+            }
+
             $value .= match ($escaped) {
                 'n' => "\n",
                 't' => "\t",
                 'r' => "\r",
-                '0' => "\0",
                 default => $escaped,
             };
             $offset += 2;

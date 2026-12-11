@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Builder\AbstractWalletBuilder;
 use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\Internal\MoneyHelper;
 use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
@@ -59,7 +60,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Google loyalty points balance shown on the pass (object loyaltyPoints).
+     * Loyalty points balance: Google object loyaltyPoints and an Apple header field.
      */
     public function withLoyaltyPoints(?LoyaltyPoints $points): self
     {
@@ -69,7 +70,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Second Google loyalty balance, e.g. rewards next to points (object secondaryLoyaltyPoints).
+     * Second loyalty balance, e.g. rewards next to points: Google object secondaryLoyaltyPoints and an Apple secondary field.
      */
     public function withSecondaryLoyaltyPoints(?LoyaltyPoints $points): self
     {
@@ -109,7 +110,17 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
             $secondaryFields[] = new Field(key: 'account', value: $accountId, label: 'Account');
         }
 
-        $structure = new PassStructure(primaryFields: $primaryFields, secondaryFields: $secondaryFields);
+        $headerFields = [];
+        $points = self::applePointsField('points', $this->loyaltyPoints, 'Points');
+        if (null !== $points) {
+            $headerFields[] = $points;
+        }
+        $secondaryPoints = self::applePointsField('secondaryPoints', $this->secondaryLoyaltyPoints, 'Rewards');
+        if (null !== $secondaryPoints) {
+            $secondaryFields[] = $secondaryPoints;
+        }
+
+        $structure = new PassStructure(headerFields: $headerFields, primaryFields: $primaryFields, secondaryFields: $secondaryFields);
         $semantics = null !== $programName || null !== $accountId
             ? new SemanticTags(membershipProgramName: $programName, membershipProgramNumber: $accountId)
             : null;
@@ -178,6 +189,31 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
         );
 
         return $this->createSamsungCard(CardTypeEnum::LOYALTY, CardSubTypeEnum::OTHERS, $attributes);
+    }
+
+    /**
+     * Apple field for a points balance: its label (else $defaultLabel) and value; money balances get their currency code.
+     */
+    private static function applePointsField(string $key, ?LoyaltyPoints $points, string $defaultLabel): ?Field
+    {
+        $balance = $points?->balance;
+        if (null === $balance) {
+            return null;
+        }
+
+        [$value, $currencyCode] = match (true) {
+            null !== $balance->int => [$balance->int, null],
+            null !== $balance->double => [$balance->double, null],
+            null !== $balance->money => [MoneyHelper::fieldValue($balance->money), self::nonEmpty($balance->money->currencyCode)],
+            default => [self::nonEmpty($balance->string), null],
+        };
+        if (null === $value) {
+            return null;
+        }
+
+        $label = self::nonEmpty($points->label) ?? self::nonEmpty($points->localizedLabel?->defaultValue?->value) ?? $defaultLabel;
+
+        return new Field(key: $key, value: $value, label: $label, currencyCode: $currencyCode);
     }
 
     protected function validateGooglePair(GoogleWalletPair $pair): void

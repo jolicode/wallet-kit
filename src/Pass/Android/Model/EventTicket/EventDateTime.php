@@ -20,7 +20,7 @@ class EventDateTime
         public ?string $start = null,
         public ?string $end = null,
         public ?string $doorsOpen = null,
-        public ?DoorsOpenLabelEnum $doorsOpenLabel = null,
+        public DoorsOpenLabelEnum|string|null $doorsOpenLabel = null,
         public ?LocalizedString $customDoorsOpenLabel = null,
     ) {
     }

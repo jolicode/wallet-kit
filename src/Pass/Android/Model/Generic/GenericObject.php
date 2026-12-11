@@ -57,7 +57,7 @@ class GenericObject
     public function __construct(
         public string $id,
         public string $classId,
-        public ?GenericTypeEnum $genericType = null,
+        public GenericTypeEnum|string|null $genericType = null,
         public ?LocalizedString $cardTitle = null,
         public ?LocalizedString $subheader = null,
         public ?LocalizedString $header = null,
@@ -75,7 +75,7 @@ class GenericObject
         public ?GroupingInfo $groupingInfo = null,
         public ?string $smartTapRedemptionValue = null,
         public ?RotatingBarcode $rotatingBarcode = null,
-        public ?StateEnum $state = null,
+        public StateEnum|string|null $state = null,
         public ?array $messages = null,
         public ?PassConstraints $passConstraints = null,
         public ?array $linkedObjectIds = null,

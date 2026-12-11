@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Issuer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfoActionEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Issuer\SignUpInfo;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -33,7 +35,7 @@ class IssuerToUserInfoNormalizer implements NormalizerInterface, NormalizerAware
         $data = [];
 
         if (null !== $object->action) {
-            $data['action'] = $object->action->value;
+            $data['action'] = GoogleEnumValue::value($object->action);
         }
 
         if (null !== $object->value) {
@@ -65,7 +67,7 @@ class IssuerToUserInfoNormalizer implements NormalizerInterface, NormalizerAware
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): IssuerToUserInfo
     {
         if (!\is_array($data)) {
-            throw new \InvalidArgumentException('Google Wallet issuer-to-user info data must be an array.');
+            throw new InvalidPayloadException('Google Wallet issuer-to-user info data must be an array.');
         }
 
         return new IssuerToUserInfo(

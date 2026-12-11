@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\EventTicket;
 
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\MerchantLocation;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ValueAddedModuleData;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +21,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type EventTicketClassType from EventTicketClass
  */
-class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -28,7 +38,7 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
             'id' => $object->id,
             'issuerName' => $object->issuerName,
             'eventName' => $this->normalizer->normalize($object->eventName, $format, $context),
-            'reviewStatus' => $object->reviewStatus->value,
+            'reviewStatus' => GoogleEnumValue::value($object->reviewStatus),
         ];
 
         if (null !== $object->eventId) {
@@ -72,7 +82,7 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->confirmationCodeLabel) {
-            $data['confirmationCodeLabel'] = $object->confirmationCodeLabel->value;
+            $data['confirmationCodeLabel'] = GoogleEnumValue::value($object->confirmationCodeLabel);
         }
 
         if (null !== $object->customSeatLabel) {
@@ -104,7 +114,7 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->multipleDevicesAndHoldersAllowedStatus) {
-            $data['multipleDevicesAndHoldersAllowedStatus'] = $object->multipleDevicesAndHoldersAllowedStatus->value;
+            $data['multipleDevicesAndHoldersAllowedStatus'] = GoogleEnumValue::value($object->multipleDevicesAndHoldersAllowedStatus);
         }
 
         if (null !== $object->callbackOptions) {
@@ -116,7 +126,7 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->viewUnlockRequirement) {
-            $data['viewUnlockRequirement'] = $object->viewUnlockRequirement->value;
+            $data['viewUnlockRequirement'] = GoogleEnumValue::value($object->viewUnlockRequirement);
         }
 
         if (null !== $object->messages) {
@@ -172,7 +182,7 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->notifyPreference) {
-            $data['notifyPreference'] = $object->notifyPreference->value;
+            $data['notifyPreference'] = GoogleEnumValue::value($object->notifyPreference);
         }
 
         if (null !== $object->review) {
@@ -180,19 +190,19 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
         }
 
         if (null !== $object->seatLabel) {
-            $data['seatLabel'] = $object->seatLabel->value;
+            $data['seatLabel'] = GoogleEnumValue::value($object->seatLabel);
         }
 
         if (null !== $object->rowLabel) {
-            $data['rowLabel'] = $object->rowLabel->value;
+            $data['rowLabel'] = GoogleEnumValue::value($object->rowLabel);
         }
 
         if (null !== $object->sectionLabel) {
-            $data['sectionLabel'] = $object->sectionLabel->value;
+            $data['sectionLabel'] = GoogleEnumValue::value($object->sectionLabel);
         }
 
         if (null !== $object->gateLabel) {
-            $data['gateLabel'] = $object->gateLabel->value;
+            $data['gateLabel'] = GoogleEnumValue::value($object->gateLabel);
         }
 
         if (null !== $object->classTemplateInfo) {
@@ -208,6 +218,18 @@ class EventTicketClassNormalizer implements NormalizerInterface, NormalizerAware
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof EventTicketClass;
+    }
+
+    /** @return array<string, class-string> */
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'messages' => Message::class,
+            'imageModulesData' => ImageModuleData::class,
+            'textModulesData' => TextModuleData::class,
+            'merchantLocations' => MerchantLocation::class,
+            'valueAddedModuleData' => ValueAddedModuleData::class,
+        ];
     }
 
     /** @return array<class-string, bool> */

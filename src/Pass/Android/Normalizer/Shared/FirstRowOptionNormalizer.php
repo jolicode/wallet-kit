@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Android\Normalizer\Shared;
 
 use Jolicode\WalletKit\Pass\Android\Model\Shared\FirstRowOption;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleDenormalizerTrait;
+use Jolicode\WalletKit\Pass\Android\Normalizer\GoogleEnumValue;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type FirstRowOptionType from FirstRowOption
  */
-class FirstRowOptionNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class FirstRowOptionNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use GoogleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -27,7 +32,7 @@ class FirstRowOptionNormalizer implements NormalizerInterface, NormalizerAwareIn
         $data = [];
 
         if (null !== $object->transitOption) {
-            $data['transitOption'] = $object->transitOption->value;
+            $data['transitOption'] = GoogleEnumValue::value($object->transitOption);
         }
 
         if (null !== $object->fieldOption) {
