@@ -9,7 +9,10 @@ declare(strict_types=1);
  *   - missing UPPER_CASE enum values in existing PHP enums
  *   - camelCase aliases present in the API (informational)
  *   - discovery enums with no matching PHP enum
- *   - discovery properties missing from modeled schemas (opt-in with --properties)
+ *   - discovery properties missing from modeled schemas, and model keys the
+ *     discovery schema does not have (opt-in with --properties). Every
+ *     `@phpstan-type <Name>Type array{...}` under the model directory is compared
+ *     to the discovery schema `<Name>` (see GOOGLE_SCHEMA_ALIAS_OVERRIDES).
  *
  * Usage:
  *   php google-wallet-diff.php              — enum diff only
@@ -19,19 +22,31 @@ declare(strict_types=1);
  *   0 — no actionable differences
  *   1 — actionable differences found: a PHP enum misses an UPPER_CASE discovery
  *       value, or (with --properties) a non-deprecated discovery property is
- *       neither modeled nor listed in allowlist/google.php. Deprecated
- *       properties and "Extra in PHP" are informational.
- *   2 — runtime error
+ *       neither modeled nor listed in allowlist/google.php, a model key is not
+ *       in the discovery schema nor listed in allowlist/google-extra.php
+ *       ("Extra in PHP"), or an allowlist entry is stale. Deprecated properties
+ *       and unmapped aliases are informational.
+ *   2 — runtime error (fetch failure, unparsable model shape)
  */
 
 require_once __DIR__ . '/lib/phpstan-shape.php';
 
 const DISCOVERY_URL = 'https://walletobjects.googleapis.com/$discovery/rest?version=v1';
 
+/** phpstan alias => discovery schema, where the alias is not `<Schema>Type`. */
+const GOOGLE_SCHEMA_ALIAS_OVERRIDES = [
+    'AppLinkInfoType' => 'AppLinkDataAppLinkInfo',
+    'AppTargetType' => 'AppLinkDataAppLinkInfoAppTarget',
+    'GoogleBarcodeType' => 'Barcode',
+    'GoogleDateTimeType' => 'DateTime',
+    'GoogleMessageType' => 'Message',
+];
+
 $root = dirname(__DIR__, 2);
 $modelDir = $root . '/src/Pass/Android/Model';
 $baselinePath = __DIR__ . '/google-wallet-baseline.json';
 $allowlistPath = __DIR__ . '/allowlist/google.php';
+$extraAllowlistPath = __DIR__ . '/allowlist/google-extra.php';
 $showProperties = \in_array('--properties', $argv, true);
 
 // ── 1. Fetch live discovery ──────────────────────────────────────────────────
@@ -214,19 +229,28 @@ if ($showProperties) {
     echo str_repeat('─', 72) . "\n";
     echo "SCHEMA PROPERTY COMPARISON\n\n";
 
-    $phpModels = scanPhpModelProperties($modelDir);
+    try {
+        $phpModels = scanPhpModelProperties($modelDir);
+    } catch (RuntimeException $e) {
+        fwrite(STDERR, "Could not parse the PHP model shapes: {$e->getMessage()}\n");
+        exit(2);
+    }
     $ignored = is_file($allowlistPath) ? require $allowlistPath : [];
+    $ignoredExtra = is_file($extraAllowlistPath) ? require $extraAllowlistPath : [];
     $hasPropertyDiff = false;
+    $unmapped = [];
 
-    foreach ($phpModels as $phpClass => $phpData) {
+    foreach ($phpModels as $alias => $phpData) {
         $schemaName = $phpData['schemaName'];
         if (!isset($schemas[$schemaName]['properties'])) {
+            $unmapped[] = "{$alias} -> {$schemaName}";
             continue;
         }
 
         $discoveryProps = array_keys($schemas[$schemaName]['properties']);
         $phpProps = $phpData['properties'];
         $ignoredProps = array_keys($ignored[$schemaName] ?? []);
+        $ignoredExtraProps = array_keys($ignoredExtra[$schemaName] ?? []);
 
         $deprecatedProps = array_keys(array_filter(
             $schemas[$schemaName]['properties'],
@@ -235,8 +259,11 @@ if ($showProperties) {
 
         $missingDeprecated = array_values(array_diff(array_intersect($discoveryProps, $deprecatedProps), $phpProps, $ignoredProps));
         $missingInPhp = array_values(array_diff($discoveryProps, $phpProps, $ignoredProps, $deprecatedProps));
-        $extraInPhp = array_values(array_diff($phpProps, $discoveryProps));
-        $staleIgnored = array_values(array_diff($ignoredProps, array_diff($discoveryProps, $phpProps)));
+        $extraInPhp = array_values(array_diff($phpProps, $discoveryProps, $ignoredExtraProps));
+        $staleIgnored = array_merge(
+            array_diff($ignoredProps, array_diff($discoveryProps, $phpProps)),
+            array_map(static fn (string $p): string => "{$p} (extra)", array_values(array_diff($ignoredExtraProps, array_diff($phpProps, $discoveryProps)))),
+        );
 
         sort($missingInPhp);
         sort($extraInPhp);
@@ -248,23 +275,42 @@ if ($showProperties) {
         }
 
         $hasPropertyDiff = true;
-        if ($missingInPhp !== []) {
+        if ($missingInPhp !== [] || $extraInPhp !== [] || $staleIgnored !== []) {
             $hasActionable = true;
         }
         $relFile = str_replace($root . '/', '', $phpData['file']);
-        echo "  {$phpClass} <> {$schemaName} ({$relFile})\n";
+        echo "  {$alias} <> {$schemaName} ({$relFile})\n";
 
         if ($missingInPhp !== []) {
             echo "    Not in PHP: " . implode(', ', $missingInPhp) . "\n";
         }
+        if ($extraInPhp !== []) {
+            echo "    Extra in PHP: " . implode(', ', $extraInPhp) . "\n";
+        }
+        if ($staleIgnored !== []) {
+            echo "    Stale allowlist entries: " . implode(', ', $staleIgnored) . "\n";
+        }
         if ($missingDeprecated !== []) {
             echo "    (info) Deprecated, not in PHP: " . implode(', ', $missingDeprecated) . "\n";
         }
-        if ($extraInPhp !== []) {
-            echo "    (info) Extra in PHP: " . implode(', ', $extraInPhp) . "\n";
+        echo "\n";
+    }
+
+    // Allowlist entries for schemas no alias maps to are stale too.
+    $mappedSchemas = array_column($phpModels, 'schemaName');
+    foreach (['allowlist/google.php' => $ignored, 'allowlist/google-extra.php' => $ignoredExtra] as $file => $list) {
+        $orphans = array_diff(array_keys($list), $mappedSchemas);
+        if ($orphans !== []) {
+            $hasActionable = true;
+            $hasPropertyDiff = true;
+            echo "  Stale allowlist schemas in {$file}: " . implode(', ', $orphans) . "\n\n";
         }
-        if ($staleIgnored !== []) {
-            echo "    (info) Stale allowlist entries: " . implode(', ', $staleIgnored) . "\n";
+    }
+
+    if ($unmapped !== []) {
+        echo "  (info) Unmapped aliases (no discovery schema; add to GOOGLE_SCHEMA_ALIAS_OVERRIDES if it is a typo):\n";
+        foreach ($unmapped as $line) {
+            echo "    {$line}\n";
         }
         echo "\n";
     }
@@ -331,6 +377,10 @@ function scanPhpEnums(string $modelDir): array
 }
 
 /**
+ * Every `@phpstan-type FooType array{...}` alias under $modelDir, mapped to its
+ * discovery schema: the alias minus `Type`, unless GOOGLE_SCHEMA_ALIAS_OVERRIDES
+ * names another one.
+ *
  * @return array<string, array{file: string, schemaName: string, properties: list<string>}>
  */
 function scanPhpModelProperties(string $modelDir): array
@@ -343,29 +393,25 @@ function scanPhpModelProperties(string $modelDir): array
             continue;
         }
 
-        $filename = $file->getFilename();
-        if (!preg_match('/^((?:EventTicket|Flight|Generic|GiftCard|Loyalty|Offer|Transit)(?:Class|Object)|Issuer|IssuerContactInfo|SmartTapMerchantData|AuthenticationKey|SmartTap|IssuerToUserInfo|SignUpInfo|Permissions|Permission)\.php$/', $filename, $m)) {
-            continue;
-        }
-
-        $className = $m[1];
         $content = file_get_contents($file->getPathname());
         if ($content === false) {
             continue;
         }
 
-        try {
-            $props = extractPhpStanShapeKeys($content, $className . 'Type');
-        } catch (RuntimeException) {
-            continue;
-        }
+        foreach (listPhpStanShapeAliases($content) as $alias) {
+            if (!str_ends_with($alias, 'Type')) {
+                continue;
+            }
 
-        $models[$className] = [
-            'file' => $file->getPathname(),
-            'schemaName' => $className,
-            'properties' => $props,
-        ];
+            $models[$alias] = [
+                'file' => $file->getPathname(),
+                'schemaName' => GOOGLE_SCHEMA_ALIAS_OVERRIDES[$alias] ?? substr($alias, 0, -4),
+                'properties' => extractPhpStanShapeKeys($content, $alias),
+            ];
+        }
     }
+
+    ksort($models);
 
     return $models;
 }

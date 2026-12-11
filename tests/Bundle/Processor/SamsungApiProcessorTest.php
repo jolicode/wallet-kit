@@ -13,6 +13,7 @@ use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -28,15 +29,13 @@ final class SamsungApiProcessorTest extends TestCase
 
     protected function setUp(): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::rsaPrivateKeyPem();
         $this->privateKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_key_') ?: '';
         file_put_contents($this->privateKeyPath, $privatePem);
 
         // The same key pair stands in for Samsung's certificate: only encryption is exercised here.
         $this->samsungPublicKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_pub_') ?: '';
-        file_put_contents($this->samsungPublicKeyPath, openssl_pkey_get_details($key)['key']);
+        file_put_contents($this->samsungPublicKeyPath, TestKeys::rsaPublicKeyPem());
 
         $this->requests = [];
     }

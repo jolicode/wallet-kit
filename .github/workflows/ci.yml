@@ -18,6 +18,9 @@ jobs:
                   coverage: none
             - name: setup-castor
               uses: castor-php/setup-castor@v0.1.0
+              with:
+                  # Keep in sync with the Castor version documented in README.md.
+                  version: v1.9.1
             - name: php-cs-fixer check
               env:
                   PHP_CS_FIXER_IGNORE_ENV: 1
@@ -36,6 +39,9 @@ jobs:
                   coverage: none
             - name: setup-castor
               uses: castor-php/setup-castor@v0.1.0
+              with:
+                  # Keep in sync with the Castor version documented in README.md.
+                  version: v1.9.1
             # Each command hits the network (Google discovery, Apple DocC JSON,
             # Samsung developer pages); run them all and fail if any drifted.
             - name: Google discovery revision + property diff, Apple and Samsung upstream keysets
@@ -66,6 +72,9 @@ jobs:
               run: composer install --no-interaction --no-ansi
             - name: setup-castor
               uses: castor-php/setup-castor@v0.1.0
+              with:
+                  # Keep in sync with the Castor version documented in README.md.
+                  version: v1.9.1
             - name: phpstan
               run: castor qa:phpstan
 

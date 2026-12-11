@@ -15,13 +15,16 @@ declare(strict_types=1);
  *   php samsung-wallet-keyset.php baseline  — write live upstream keys to samsung-wallet-keyset.json
  *
  * Samsung only publishes HTML. Each attribute table row starts with a cell
- * holding the key (`boardingTime.utcOffset`) followed by `<code>Type(len)</code>`.
- * A missing page or table fails loudly (exit 2) instead of reporting "no drift".
+ * holding the key (`boardingTime.utcOffset`) followed by `<code>Type(len)</code>`,
+ * and the description cell starts with (Required), (Optional) or (Conditional):
+ * see lib/samsung-spec.php. A missing page or table fails loudly (exit 2)
+ * instead of reporting "no drift".
  *
  * Keys Samsung documents that we deliberately don't model: allowlist/samsung.php.
  */
 
 require_once __DIR__ . '/lib/upstream-keyset.php';
+require_once __DIR__ . '/lib/samsung-spec.php';
 
 const SAMSUNG_SPEC_BASE = 'https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/';
 
@@ -56,7 +59,7 @@ runUpstreamKeysetCommand([
     'snapshotPath' => __DIR__ . '/samsung-wallet-keyset.json',
     'allowlistPath' => __DIR__ . '/allowlist/samsung.php',
     'fetchUpstream' => static function () use ($entities): array {
-        $result = ['sources' => [], 'entities' => [], 'deprecated' => []];
+        $result = ['sources' => [], 'entities' => [], 'deprecated' => [], 'meta' => []];
         $cache = [];
         foreach ($entities as $entity => [, , , $page, $prefix]) {
             $url = SAMSUNG_SPEC_BASE . $page . '.html';
@@ -72,6 +75,14 @@ runUpstreamKeysetCommand([
                     }
                 }
             }
+            $result['meta'][$entity] = [];
+            foreach ($cache[$url]['meta'] as $key => $meta) {
+                if ('' === $prefix) {
+                    $result['meta'][$entity][$key] = $meta;
+                } elseif (str_starts_with($key, $prefix) && \strlen($key) > \strlen($prefix)) {
+                    $result['meta'][$entity][substr($key, \strlen($prefix))] = $meta;
+                }
+            }
         }
 
         return $result;
@@ -79,58 +90,9 @@ runUpstreamKeysetCommand([
 ], $argv);
 
 /**
- * Keys from every attribute table on a card specification page, and the ones
- * flagged `<span class="deprecated">`.
- *
- * @return array{keys: list<string>, deprecated: list<string>}
+ * @return array{keys: list<string>, deprecated: list<string>, meta: array<string, array{required: bool|null, type: string|null, rawType: string, maxLength: int|null, allowedValues: list<string>|null}>}
  */
 function fetchSamsungSpecKeys(string $url): array
 {
-    $html = httpGet($url, 'text/html');
-
-    $doc = new DOMDocument();
-    $previous = libxml_use_internal_errors(true);
-    $loaded = $doc->loadHTML($html);
-    libxml_clear_errors();
-    libxml_use_internal_errors($previous);
-    if (!$loaded) {
-        throw new RuntimeException("Could not parse HTML from {$url}.");
-    }
-
-    $xpath = new DOMXPath($doc);
-    $keys = [];
-    $deprecated = [];
-    $tables = 0;
-    foreach ($xpath->query('//table') ?: [] as $table) {
-        $headers = [];
-        foreach ($xpath->query('.//th', $table) ?: [] as $th) {
-            $headers[] = strtolower(trim($th->textContent));
-        }
-        // Attribute tables have a Description column; the card type/subtype table does not.
-        if (!\in_array('description', $headers, true)) {
-            continue;
-        }
-        ++$tables;
-
-        foreach ($xpath->query('.//tr', $table) ?: [] as $tr) {
-            // First cell of the row that carries a <code> type annotation (skips rowspan group cells).
-            $cell = $xpath->query('./td[code]', $tr)?->item(0);
-            if (null === $cell || null === $cell->firstChild) {
-                continue;
-            }
-            $name = trim($cell->firstChild->textContent);
-            if (preg_match('/^[A-Za-z][A-Za-z0-9_.{}\[\]]*$/', $name)) {
-                $keys[] = $name;
-                if ($xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " deprecated ")]', $cell)?->length) {
-                    $deprecated[] = $name;
-                }
-            }
-        }
-    }
-
-    if (0 === $tables || [] === $keys) {
-        throw new RuntimeException("No attribute table found in {$url} (page layout changed?).");
-    }
-
-    return ['keys' => $keys, 'deprecated' => $deprecated];
+    return parseSamsungSpecHtml(httpGet($url, 'text/html'), $url);
 }

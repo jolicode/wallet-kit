@@ -6,3 +6,9 @@ parameters:
         - tests
     bootstrapFiles:
         - vendor/autoload.php
+    # Global functions of the spec tools, exercised by tests/Tools.
+    scanFiles:
+        - tools/spec/lib/phpstan-shape.php
+        - tools/spec/lib/upstream-keyset.php
+        - tools/spec/lib/apple-docc.php
+        - tools/spec/lib/samsung-spec.php

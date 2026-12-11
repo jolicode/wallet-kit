@@ -21,6 +21,7 @@ use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 use Jolicode\WalletKit\Bundle\Repository\DoctrinePassRegistrationRepository;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +34,7 @@ final class AppleWebServiceControllerTest extends TestCase
     private SpyAppleRegistrationHandler $spy;
     private StubApplePassProvider $provider;
     private string $passTypeId = 'pass.com.example';
+    private ?string $certDir = null;
 
     protected function setUp(): void
     {
@@ -77,25 +79,22 @@ final class AppleWebServiceControllerTest extends TestCase
         );
     }
 
+    protected function tearDown(): void
+    {
+        if (null !== $this->certDir) {
+            foreach (glob($this->certDir . '/*') ?: [] as $file) {
+                @unlink($file);
+            }
+            @rmdir($this->certDir);
+        }
+    }
+
     private function createCertificates(): array
     {
-        $dir = sys_get_temp_dir() . '/apple-ws-' . bin2hex(random_bytes(4));
+        $dir = $this->certDir = sys_get_temp_dir() . '/apple-ws-' . bin2hex(random_bytes(4));
         mkdir($dir);
 
-        $caKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        $caCsr = openssl_csr_new(['CN' => 'Test WWDR CA'], $caKey);
-        $caCert = openssl_csr_sign($caCsr, null, $caKey, 365);
-        openssl_x509_export($caCert, $caPem);
-        file_put_contents("$dir/wwdr.pem", $caPem);
-
-        $leafKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        $leafCsr = openssl_csr_new(['CN' => 'Pass Type ID: ' . $this->passTypeId], $leafKey);
-        $leafCert = openssl_csr_sign($leafCsr, $caCert, $caKey, 365);
-
-        $p12File = "$dir/cert.p12";
-        openssl_pkcs12_export_to_file($leafCert, $p12File, $leafKey, 'test');
-
-        return ['p12' => $p12File, 'wwdr' => "$dir/wwdr.pem"];
+        return TestKeys::writeAppleCredentialFiles("$dir/cert.p12", "$dir/wwdr.pem", $this->passTypeId);
     }
 
     private function request(string $method, string $uri, array $headers = [], ?string $content = null): Request
@@ -312,6 +311,8 @@ final class AppleWebServiceControllerTest extends TestCase
             $this->passTypeId,
             'SERIAL-001',
         );
+
+        @unlink($icon);
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('Thu, 01 Jan 2026 11:00:00 GMT', $response->headers->get('Last-Modified'));

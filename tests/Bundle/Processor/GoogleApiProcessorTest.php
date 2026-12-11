@@ -19,6 +19,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Tests\Bundle\InMemoryPendingOperationRepository;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -35,9 +36,7 @@ final class GoogleApiProcessorTest extends TestCase
 
     protected function setUp(): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::rsaPrivateKeyPem();
 
         $this->serviceAccountPath = tempnam(sys_get_temp_dir(), 'wallet_kit_sa_') ?: '';
         file_put_contents($this->serviceAccountPath, json_encode([

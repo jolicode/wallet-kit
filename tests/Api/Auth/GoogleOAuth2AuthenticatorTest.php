@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Api\Auth;
 use Jolicode\WalletKit\Api\Auth\GoogleOAuth2Authenticator;
 use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -17,10 +18,7 @@ final class GoogleOAuth2AuthenticatorTest extends TestCase
 
     protected function setUp(): void
     {
-        // Generate an RSA key pair for the test service account
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::rsaPrivateKeyPem();
 
         $this->serviceAccountPath = tempnam(sys_get_temp_dir(), 'wallet_kit_sa_') ?: '';
         file_put_contents($this->serviceAccountPath, json_encode([

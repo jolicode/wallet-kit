@@ -14,10 +14,14 @@ declare(strict_types=1);
  *   php apple-pass-keyset.php check     — live upstream vs model + snapshot (exit 0/1/2, see lib/upstream-keyset.php)
  *   php apple-pass-keyset.php baseline  — write live upstream keys to apple-pass-keyset.json
  *
+ * Besides key names, `check` compares what Apple publishes per key (required,
+ * type, allowed values) with the shapes: see lib/upstream-keyset.php.
+ *
  * Keys Apple documents that we deliberately don't model: allowlist/apple.php.
  */
 
 require_once __DIR__ . '/lib/upstream-keyset.php';
+require_once __DIR__ . '/lib/apple-docc.php';
 
 const APPLE_DOCC_BASE = 'https://developer.apple.com/tutorials/data/documentation/walletpasses/';
 
@@ -60,18 +64,20 @@ runUpstreamKeysetCommand([
     'snapshotPath' => __DIR__ . '/apple-pass-keyset.json',
     'allowlistPath' => __DIR__ . '/allowlist/apple.php',
     'fetchUpstream' => static function () use ($entities): array {
-        $result = ['sources' => [], 'entities' => [], 'deprecated' => []];
+        $result = ['sources' => [], 'entities' => [], 'deprecated' => [], 'meta' => []];
         $cache = [];
         foreach ($entities as $entity => [, , $slugs]) {
             $result['sources'][$entity] = [];
             $result['entities'][$entity] = [];
             $result['deprecated'][$entity] = [];
+            $result['meta'][$entity] = [];
             foreach ($slugs as $slug) {
                 $url = APPLE_DOCC_BASE . $slug . '.json';
                 $cache[$url] ??= fetchAppleDoccProperties($url);
                 $result['sources'][$entity][] = $url;
                 $result['entities'][$entity] = [...$result['entities'][$entity], ...$cache[$url]['names']];
                 $result['deprecated'][$entity] = [...$result['deprecated'][$entity], ...$cache[$url]['deprecated']];
+                $result['meta'][$entity] = [...$result['meta'][$entity], ...$cache[$url]['meta']];
             }
         }
 
@@ -80,7 +86,7 @@ runUpstreamKeysetCommand([
 ], $argv);
 
 /**
- * @return array{names: list<string>, deprecated: list<string>}
+ * @return array{names: list<string>, deprecated: list<string>, meta: array<string, array{required: bool|null, type: string|null, rawType: string, allowedValues: list<string>|null}>}
  */
 function fetchAppleDoccProperties(string $url): array
 {
@@ -89,27 +95,9 @@ function fetchAppleDoccProperties(string $url): array
     } catch (JsonException $e) {
         throw new RuntimeException("Invalid JSON from {$url}: {$e->getMessage()}");
     }
-
-    $names = null;
-    $deprecated = [];
-    foreach ($doc['primaryContentSections'] ?? [] as $section) {
-        if ('properties' !== ($section['kind'] ?? null)) {
-            continue;
-        }
-        $names ??= [];
-        foreach ($section['items'] ?? [] as $item) {
-            if (\is_string($item['name'] ?? null)) {
-                $names[] = $item['name'];
-                if (true === ($item['deprecated'] ?? false)) {
-                    $deprecated[] = $item['name'];
-                }
-            }
-        }
+    if (!\is_array($doc)) {
+        throw new RuntimeException("Unexpected JSON from {$url} (DocC layout changed?).");
     }
 
-    if (null === $names || [] === $names) {
-        throw new RuntimeException("No properties section in {$url} (DocC layout changed?).");
-    }
-
-    return ['names' => $names, 'deprecated' => $deprecated];
+    return parseAppleDoccProperties($doc, $url);
 }

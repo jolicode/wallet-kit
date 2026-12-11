@@ -394,5 +394,1535 @@
         "pass": [
             "barcode"
         ]
+    },
+    "meta": {
+        "barcode": {
+            "altText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "format": {
+                "required": true,
+                "type": "string",
+                "allowedValues": [
+                    "PKBarcodeFormatAztec",
+                    "PKBarcodeFormatCodabar",
+                    "PKBarcodeFormatCode128",
+                    "PKBarcodeFormatCode39",
+                    "PKBarcodeFormatEAN13",
+                    "PKBarcodeFormatI2of5",
+                    "PKBarcodeFormatPDF417",
+                    "PKBarcodeFormatQR"
+                ]
+            },
+            "message": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "messageEncoding": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "beacon": {
+            "major": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "minor": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "proximityUUID": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "relevantText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "currencyAmount": {
+            "amount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "currencyCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "eventDateInfo": {
+            "date": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "ignoreTimeComponents": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "timeZone": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "unannounced": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "undetermined": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            }
+        },
+        "field": {
+            "attributedValue": {
+                "required": false,
+                "type": null,
+                "allowedValues": null
+            },
+            "changeMessage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "currencyCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "dataDetectorTypes": {
+                "required": false,
+                "type": "array",
+                "allowedValues": [
+                    "PKDataDetectorTypeAddress",
+                    "PKDataDetectorTypeCalendarEvent",
+                    "PKDataDetectorTypeLink",
+                    "PKDataDetectorTypePhoneNumber"
+                ]
+            },
+            "dateStyle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "PKDateStyleFull",
+                    "PKDateStyleLong",
+                    "PKDateStyleMedium",
+                    "PKDateStyleNone",
+                    "PKDateStyleShort"
+                ]
+            },
+            "ignoresTimeZone": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "isRelative": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "key": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "label": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "numberStyle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "PKNumberStyleDecimal",
+                    "PKNumberStylePercent",
+                    "PKNumberStyleScientific",
+                    "PKNumberStyleSpellOut"
+                ]
+            },
+            "row": {
+                "required": false,
+                "type": "number",
+                "allowedValues": [
+                    "0",
+                    "1"
+                ]
+            },
+            "textAlignment": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "PKTextAlignmentCenter",
+                    "PKTextAlignmentLeft",
+                    "PKTextAlignmentNatural",
+                    "PKTextAlignmentRight"
+                ]
+            },
+            "timeStyle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "PKDateStyleFull",
+                    "PKDateStyleLong",
+                    "PKDateStyleMedium",
+                    "PKDateStyleNone",
+                    "PKDateStyleShort"
+                ]
+            },
+            "value": {
+                "required": true,
+                "type": null,
+                "allowedValues": null
+            }
+        },
+        "location": {
+            "altitude": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "latitude": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null
+            },
+            "longitude": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null
+            },
+            "relevantText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "nfc": {
+            "encryptionPublicKey": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "message": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "requiresAuthentication": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            }
+        },
+        "pass": {
+            "accessibilityURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "addOnURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "appLaunchURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "associatedStoreIdentifiers": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "authenticationToken": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "auxiliaryStoreIdentifiers": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "backgroundColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "bagPolicyURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "barcode": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "barcodes": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "beacons": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "boardingPass": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "changeSeatURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenueEmail": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenuePhoneNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenueWebsite": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "coupon": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "description": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "directionsInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "entertainmentURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventLogoText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventTicket": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "expirationDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "footerBackgroundColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "foregroundColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "formatVersion": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null
+            },
+            "generic": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "groupingIdentifier": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "labelColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "locations": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "logoText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "managementURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "maxDistance": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "merchandiseURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "nfc": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "orderFoodURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "organizationName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "parkingInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "passTypeIdentifier": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "preferredStyleSchemes": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "purchaseAdditionalBaggageURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "purchaseLoungeAccessURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "purchaseParkingURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "purchaseWifiURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "registerServiceAnimalURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "relevantDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "relevantDates": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "reportLostBagURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "requestWheelchairURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "sellURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "semantics": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "serialNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "sharingProhibited": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "storeCard": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "suppressHeaderDarkening": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "suppressStripShine": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "teamIdentifier": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "trackBagsURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transferURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitProviderEmail": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitProviderPhoneNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitProviderWebsiteURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "upcomingPassInformation": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "upgradeURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "useAutomaticColors": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "userInfo": {
+                "required": false,
+                "type": null,
+                "allowedValues": null
+            },
+            "voided": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "webServiceURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "passStructure": {
+            "additionalInfoFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "auxiliaryFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "backFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "headerFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "primaryFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "secondaryFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "transitType": {
+                "required": true,
+                "type": "string",
+                "allowedValues": [
+                    "PKTransitTypeAir",
+                    "PKTransitTypeBoat",
+                    "PKTransitTypeBus",
+                    "PKTransitTypeGeneric",
+                    "PKTransitTypeTrain"
+                ]
+            }
+        },
+        "personNameComponents": {
+            "familyName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "givenName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "middleName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "namePrefix": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "nameSuffix": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "nickname": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "phoneticRepresentation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "relevantDate": {
+            "date": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "endDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "startDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "seat": {
+            "seatAisle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatDescription": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatIdentifier": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatRow": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatSection": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatSectionColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seatType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "semanticLocation": {
+            "latitude": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null
+            },
+            "longitude": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null
+            }
+        },
+        "semanticTags": {
+            "additionalTicketAttributes": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "admissionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "admissionLevelAbbreviation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "airlineCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "albumIDs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "artistIDs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "attendeeName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "awayTeamAbbreviation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "awayTeamLocation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "awayTeamName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "balance": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "boardingGroup": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "boardingSequenceNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "boardingZone": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "carNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "confirmationNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "currentArrivalDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "currentBoardingDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "currentDepartureDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureAirportCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureAirportName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureCityName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureGate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureLocation": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "departureLocationDescription": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureLocationSecurityPrograms": {
+                "required": false,
+                "type": "array",
+                "allowedValues": [
+                    "PKTransitSecurityProgramCLEAR",
+                    "PKTransitSecurityProgramGlobalEntry",
+                    "PKTransitSecurityProgramITD",
+                    "PKTransitSecurityProgramITI",
+                    "PKTransitSecurityProgramOSS",
+                    "PKTransitSecurityProgramTSAPreCheck",
+                    "PKTransitSecurityProgramTSAPreCheckTouchlessID"
+                ]
+            },
+            "departureLocationTimeZone": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departurePlatform": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureStationName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "departureTerminal": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationAirportCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationAirportName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationCityName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationGate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationLocation": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "destinationLocationDescription": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationLocationSecurityPrograms": {
+                "required": false,
+                "type": "array",
+                "allowedValues": [
+                    "PKTransitSecurityProgramCLEAR",
+                    "PKTransitSecurityProgramGlobalEntry",
+                    "PKTransitSecurityProgramITD",
+                    "PKTransitSecurityProgramITI",
+                    "PKTransitSecurityProgramOSS",
+                    "PKTransitSecurityProgramTSAPreCheck",
+                    "PKTransitSecurityProgramTSAPreCheckTouchlessID"
+                ]
+            },
+            "destinationLocationTimeZone": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationPlatform": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationStationName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "destinationTerminal": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "duration": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "entranceDescription": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventEndDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventStartDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "eventStartDateInfo": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "eventType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "PKEventTypeConference",
+                    "PKEventTypeConvention",
+                    "PKEventTypeGeneric",
+                    "PKEventTypeLivePerformance",
+                    "PKEventTypeMovie",
+                    "PKEventTypeSocialGathering",
+                    "PKEventTypeSports",
+                    "PKEventTypeWorkshop"
+                ]
+            },
+            "flightCode": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "flightNumber": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "genre": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "homeTeamAbbreviation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "homeTeamLocation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "homeTeamName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "internationalDocumentsAreVerified": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "internationalDocumentsVerifiedDeclarationName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "leagueAbbreviation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "leagueName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "loungePlaceIDs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "membershipProgramName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "membershipProgramNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "membershipProgramStatus": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "originalArrivalDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "originalBoardingDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "originalDepartureDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "passengerAirlineSSRs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "passengerCapabilities": {
+                "required": false,
+                "type": "array",
+                "allowedValues": [
+                    "PKPassengerCapabilityCarryon",
+                    "PKPassengerCapabilityLapInfant",
+                    "PKPassengerCapabilityPersonalItem",
+                    "PKPassengerCapabilityPreboarding",
+                    "PKPassengerCapabilityPriorityBoarding"
+                ]
+            },
+            "passengerEligibleSecurityPrograms": {
+                "required": false,
+                "type": "array",
+                "allowedValues": [
+                    "PKTransitSecurityProgramCLEAR",
+                    "PKTransitSecurityProgramGlobalEntry",
+                    "PKTransitSecurityProgramITD",
+                    "PKTransitSecurityProgramITI",
+                    "PKTransitSecurityProgramOSS",
+                    "PKTransitSecurityProgramTSAPreCheck",
+                    "PKTransitSecurityProgramTSAPreCheckTouchlessID"
+                ]
+            },
+            "passengerInformationSSRs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "passengerName": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "passengerServiceSSRs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "performerNames": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "playlistIDs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "priorityStatus": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "seats": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "securityScreening": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "silenceRequested": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "sportName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "tailgatingAllowed": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "ticketFareClass": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "totalPrice": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "transitProvider": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitStatus": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitStatusReason": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "vehicleName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "vehicleNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "vehicleType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueBoxOfficeOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueCloseDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueDoorsOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueEntrance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueEntranceDoor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueEntranceGate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueEntrancePortal": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueFanZoneOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueGatesOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueLocation": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "venueName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueParkingLotsOpenDate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venuePhoneNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueRegionName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "venueRoom": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "wifiAccess": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            }
+        },
+        "upcomingPassDateInformation": {
+            "date": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "ignoreTimeComponents": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "isAllDay": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "isUnannounced": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "isUndetermined": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "timeZone": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "upcomingPassImage": {
+            "URLs": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "reuseExisting": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            }
+        },
+        "upcomingPassImageUrlEntry": {
+            "SHA256": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "URL": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "scale": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            },
+            "size": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null
+            }
+        },
+        "upcomingPassImages": {
+            "headerImage": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "venueMap": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            }
+        },
+        "upcomingPassInformationEntry": {
+            "URLs": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "additionalInfoFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "auxiliaryStoreIdentifiers": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null
+            },
+            "backFields": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "dateInformation": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "identifier": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "images": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "isActive": {
+                "required": false,
+                "type": "bool",
+                "allowedValues": null
+            },
+            "name": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "semantics": {
+                "required": false,
+                "type": "object",
+                "allowedValues": null
+            },
+            "type": {
+                "required": true,
+                "type": "string",
+                "allowedValues": [
+                    "event"
+                ]
+            }
+        },
+        "upcomingPassUrls": {
+            "accessibilityURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "addOnURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "bagPolicyURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenueEmail": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenuePhoneNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "contactVenueWebsite": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "directionsInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "merchandiseURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "orderFoodURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "parkingInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "purchaseParkingURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "sellURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transferURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "transitInformationURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            }
+        },
+        "wifiNetwork": {
+            "captiveToken": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "captiveTokenAuthURL": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null
+            },
+            "password": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            },
+            "ssid": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null
+            }
+        }
     }
 }

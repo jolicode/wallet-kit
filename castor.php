@@ -49,7 +49,7 @@ function qa_phpstan(bool $generateBaseline = false): void
         $params[] = '--generate-baseline';
     }
 
-    phpstan($params, '2.1.17');
+    phpstan($params, '2.4.0');
 }
 
 #[AsTask('tests', description: 'Run PHPUnit')]

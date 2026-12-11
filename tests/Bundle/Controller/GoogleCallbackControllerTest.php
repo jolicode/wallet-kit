@@ -103,9 +103,11 @@ final class GoogleCallbackControllerTest extends TestCase
         $controller = $this->controller();
         $body = $this->signer->envelope(['nonce' => 'same-nonce']);
 
-        self::assertSame(200, $controller->handleCallback(self::post($body))->getStatusCode());
-        self::assertSame(200, $controller->handleCallback(self::post($body))->getStatusCode());
+        $first = $controller->handleCallback(self::post($body));
+        $duplicate = $controller->handleCallback(self::post($body));
 
+        self::assertSame(200, $first->getStatusCode());
+        self::assertSame(200, $duplicate->getStatusCode());
         self::assertCount(1, $this->handler->calls);
     }
 

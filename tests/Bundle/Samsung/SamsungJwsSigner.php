@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Bundle\Samsung;
 
 use Jolicode\WalletKit\Api\Auth\Jwt;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 
 /**
  * Plays Samsung's role: signs inbound Partner API calls with an RSA key whose
@@ -20,9 +21,12 @@ final class SamsungJwsSigner
     public readonly string $certificatePath;
     private readonly \OpenSSLAsymmetricKey $key;
 
-    public function __construct()
+    /**
+     * @param string $keyName TestKeys name of the RSA key: pass another one for a foreign signer
+     */
+    public function __construct(string $keyName = 'samsung-jws')
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
+        $key = TestKeys::rsa($keyName);
         $csr = openssl_csr_new(['CN' => 'Samsung Wallet Test'], $key);
         openssl_x509_export(openssl_csr_sign($csr, null, $key, 1), $certificate);
         $this->key = $key;

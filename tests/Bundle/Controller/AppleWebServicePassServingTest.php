@@ -20,6 +20,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
 use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -53,16 +54,11 @@ final class AppleWebServicePassServingTest extends TestCase
 
     private function packager(string $passTypeId): ApplePassPackager
     {
-        $caKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        $caCert = openssl_csr_sign(openssl_csr_new(['CN' => 'Test WWDR CA'], $caKey), null, $caKey, 365);
-        openssl_x509_export($caCert, $caPem);
-        $wwdr = $this->dir . '/wwdr-' . $passTypeId . '.pem';
-        file_put_contents($wwdr, $caPem);
-
-        $leafKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        $leafCert = openssl_csr_sign(openssl_csr_new(['CN' => 'Pass Type ID: ' . $passTypeId], $leafKey), $caCert, $caKey, 365);
-        $p12 = $this->dir . '/cert-' . $passTypeId . '.p12';
-        openssl_pkcs12_export_to_file($leafCert, $p12, $leafKey, 'test');
+        ['p12' => $p12, 'wwdr' => $wwdr] = TestKeys::writeAppleCredentialFiles(
+            $this->dir . '/cert-' . $passTypeId . '.p12',
+            $this->dir . '/wwdr-' . $passTypeId . '.pem',
+            $passTypeId,
+        );
 
         return new ApplePassPackager(BuilderTestSerializerFactory::create(), new AppleCredentials($p12, 'test', $wwdr, passTypeIdentifier: $passTypeId));
     }
