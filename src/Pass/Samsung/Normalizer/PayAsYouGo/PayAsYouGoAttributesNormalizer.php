@@ -33,8 +33,6 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
             'appLinkData' => $object->appLinkData,
         ];
 
-        $data += SamsungFlatKeys::prefix('barcode', $this->normalizer->normalize($object->barcode, $format, $context));
-
         if (null !== $object->subtitle1) {
             $data['subtitle1'] = $object->subtitle1;
         }

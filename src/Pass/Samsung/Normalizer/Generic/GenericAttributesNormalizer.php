@@ -30,17 +30,14 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             'providerName' => $object->providerName,
             'startDate' => $object->startDate,
             'noticeDesc' => $object->noticeDesc,
+            'mainImg' => $object->mainImg,
         ];
 
         // App links are optional on generic cards: omit them rather than sending empty strings.
         foreach (['appLinkLogo', 'appLinkName', 'appLinkData'] as $key) {
-            if ('' !== $object->{$key}) {
+            if (null !== $object->{$key} && '' !== $object->{$key}) {
                 $data[$key] = $object->{$key};
             }
-        }
-
-        if (null !== $object->mainImg) {
-            $data['mainImg'] = $object->mainImg;
         }
 
         if (null !== $object->subtitle) {

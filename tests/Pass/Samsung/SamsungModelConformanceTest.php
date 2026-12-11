@@ -23,6 +23,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungDateDetails;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungFile;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\TransitCard\TransitCardAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
@@ -44,7 +45,6 @@ final class SamsungModelConformanceTest extends TestCase
      */
     private const array KNOWN_UNDOCUMENTED = [
         'generic' => ['subtitle', 'coverImage', 'blinkColor', 'preventCaptureYn'],
-        'payasyougo' => ['barcode'],
     ];
 
     /**
@@ -135,6 +135,11 @@ final class SamsungModelConformanceTest extends TestCase
             appLinkData: 'https://example.com',
             issueDate: 1,
             expiry: 2,
+            mainImg: 'https://example.com/m.png',
+            editable: false,
+            deletable: true,
+            displayRedeemButton: false,
+            notification: true,
             barcode: new SamsungBarcode(SerialTypeEnum::BARCODE, 'A', PtFormatEnum::DUAL_BARCODE, PtSubFormatEnum::CODE_128, value2: 'B'),
         ));
         self::assertIsArray($coupon);
@@ -199,6 +204,8 @@ final class SamsungModelConformanceTest extends TestCase
             appLinkLogo: 'https://example.com/l.png',
             appLinkName: 'n',
             appLinkData: 'https://example.com',
+            mainImg: 'https://example.com/m.png',
+            logoImage: new SamsungImage('https://example.com/d.png', 'https://example.com/l.png'),
             barcode: new SamsungBarcode(SerialTypeEnum::QRCODE, 'v', PtFormatEnum::QRCODE, PtSubFormatEnum::QR_CODE, visibleFrom: 1765400000000),
         ));
         self::assertIsArray($ticket);
@@ -245,8 +252,8 @@ final class SamsungModelConformanceTest extends TestCase
         yield 'time on a reservation start date' => [$reservation(['startDateDetails' => new SamsungDateDetails(time: 1)])];
         yield 'relativeNotiTime on a reservation end date' => [$reservation(['endDateDetails' => new SamsungDateDetails(relativeNotiTime: '60')])];
         yield 'relativeNotiTime on the arrival' => [$reservation(['arrival' => new SamsungDateDetails(relativeNotiTime: '60')])];
-        yield 'relativeNotiTime on a ticket' => [new EventTicketAttributes('t', 'p', 1, 'R1', 2, 'n', 'l', 'n', 'd', startDateDetails: new SamsungDateDetails(relativeNotiTime: '60'))];
-        yield 'time on a generic card' => [new GenericAttributes('t', 'p', 1, 'n', 'l', 'n', 'd', endDateDetails: new SamsungDateDetails(time: 1))];
+        yield 'relativeNotiTime on a ticket' => [new EventTicketAttributes('t', 'p', 1, 'R1', 2, 'n', 'l', 'n', 'd', 'm', new SamsungImage('dark', 'light'), startDateDetails: new SamsungDateDetails(relativeNotiTime: '60'))];
+        yield 'time on a generic card' => [new GenericAttributes('t', 'p', 1, 'n', 'm', 'l', 'n', 'd', endDateDetails: new SamsungDateDetails(time: 1))];
     }
 
     #[DataProvider('unsupportedDateDetails')]

@@ -15,6 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Generic\GenericAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -107,30 +108,31 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::GENERIC, $googleClass, $googleObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $providerName = $this->resolvedSamsungProviderName();
-            $attributes = new GenericAttributes(
-                title: $this->googleCardTitle ?? $providerName,
-                providerName: $providerName,
-                startDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
-                noticeDesc: $this->resolvedSamsungNotice() ?? '',
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                mainImg: $this->resolvedSamsungMainImage(),
-                groupingId: $this->common->groupingIdentifier,
-                endDate: $this->validityEndMillis(),
-                logoImage: $this->resolvedSamsungLogo(),
-                bgColor: $this->resolvedBackgroundColor(),
-                fontColor: $this->resolvedSamsungFontColor(),
-                serial1: $this->primarySamsungBarcode(),
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, $attributes);
-        }
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $providerName = $this->resolvedSamsungProviderName();
+        $attributes = new GenericAttributes(
+            title: $this->googleCardTitle ?? $providerName,
+            providerName: $providerName,
+            startDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
+            noticeDesc: $this->resolvedSamsungNotice() ?? '',
+            mainImg: $this->resolvedSamsungMainImage() ?? '',
+            appLinkLogo: $s->appLinkLogo,
+            appLinkName: $s->appLinkName,
+            appLinkData: $s->appLinkData,
+            groupingId: $this->common->groupingIdentifier,
+            endDate: $this->validityEndMillis(),
+            logoImage: $this->resolvedSamsungLogo(),
+            bgColor: $this->resolvedBackgroundColor(),
+            fontColor: $this->resolvedSamsungFontColor(),
+            serial1: $this->primarySamsungBarcode(),
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, $attributes);
     }
 
     private function organizationName(): string

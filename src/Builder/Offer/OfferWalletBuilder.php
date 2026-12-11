@@ -15,6 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Coupon\CouponAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -73,33 +74,34 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::OFFER, $offerClass, $offerObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $attributes = new CouponAttributes(
-                title: $this->title,
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                issueDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
-                // 0 means "no expiry known": rejected by validateSamsungAttributes() unless mutateSamsung() sets it.
-                expiry: $this->validityEndMillis() ?? 0,
-                mainImg: $this->resolvedSamsungMainImage(),
-                logoImage: $this->resolvedSamsungLogo(),
-                brandName: $this->provider,
-                noticeDesc: $this->resolvedSamsungNotice(),
-                barcode: $this->primarySamsungBarcode(),
-                bgColor: $this->resolvedBackgroundColor(),
-                fontColor: $this->resolvedSamsungFontColor(),
-                editable: false,
-                deletable: true,
-                displayRedeemButton: \in_array($this->redemptionChannel, [RedemptionChannelEnum::INSTORE, RedemptionChannelEnum::BOTH], true),
-                notification: true,
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::COUPON, CardSubTypeEnum::OTHERS, $attributes);
-        }
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $attributes = new CouponAttributes(
+            title: $this->title,
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            issueDate: $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
+            // 0 means "no expiry known": rejected by validateSamsungAttributes() unless mutateSamsung() sets it.
+            expiry: $this->validityEndMillis() ?? 0,
+            mainImg: $this->resolvedSamsungMainImage() ?? '',
+            logoImage: $this->resolvedSamsungLogo(),
+            brandName: $this->provider,
+            noticeDesc: $this->resolvedSamsungNotice(),
+            barcode: $this->primarySamsungBarcode(),
+            bgColor: $this->resolvedBackgroundColor(),
+            fontColor: $this->resolvedSamsungFontColor(),
+            editable: false,
+            deletable: true,
+            displayRedeemButton: \in_array($this->redemptionChannel, [RedemptionChannelEnum::INSTORE, RedemptionChannelEnum::BOTH], true),
+            notification: true,
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::COUPON, CardSubTypeEnum::OTHERS, $attributes);
     }
 
     protected function validateSamsungAttributes(object $attributes): void

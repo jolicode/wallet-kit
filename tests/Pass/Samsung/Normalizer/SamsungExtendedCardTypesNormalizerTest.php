@@ -301,6 +301,9 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             appLinkLogo: 'https://example.com/logo.png',
             appLinkName: 'Rail',
             appLinkData: 'https://example.com',
+            providerLogo: new SamsungImage('https://example.com/dark.png', 'https://example.com/light.png', 'https://example.com/logo.png'),
+            seatNumber: '12A',
+            reservationNumber: 'R-1',
             barcode: new SamsungBarcode(SerialTypeEnum::QRCODE, 'B', antiFraudAnimation: true, errorCorrectionLevel: 'M'),
             groupingId: 'g-1',
             coachNumber: 'B4',
@@ -313,6 +316,11 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             itineraryInformation: '[]',
         ))['attributes'];
 
+        self::assertSame('https://example.com/logo.png', $attrs['providerLogo']);
+        self::assertSame('https://example.com/dark.png', $attrs['providerLogo.darkUrl']);
+        self::assertSame('https://example.com/light.png', $attrs['providerLogo.lightUrl']);
+        self::assertSame('12A', $attrs['seatNumber']);
+        self::assertSame('R-1', $attrs['reservationNumber']);
         self::assertSame('M', $attrs['barcode.errorCorrectionLevel']);
         self::assertSame('Y', $attrs['barcode.antiFraudAnimationYn']);
         self::assertSame('g-1', $attrs['groupingId']);
@@ -338,6 +346,8 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             appLinkLogo: 'L',
             appLinkName: 'A',
             appLinkData: 'D',
+            mainImg: 'https://example.com/main.png',
+            logoImage: new SamsungImage('https://example.com/dark.png', 'https://example.com/light.png', 'https://example.com/logo.png'),
             eventId: 'evt-1',
             wideImage: 'https://example.com/wide.png',
             classification: 'ONETIME',
@@ -348,6 +358,8 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             selectorId: 'sel1',
         ))['attributes'];
 
+        self::assertSame('https://example.com/main.png', $attrs['mainImg']);
+        self::assertSame('https://example.com/logo.png', $attrs['logoImage']);
         self::assertSame('evt-1', $attrs['eventId']);
         self::assertSame('https://example.com/wide.png', $attrs['wideImage']);
         self::assertSame('ONETIME', $attrs['classification']);
@@ -367,6 +379,11 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             appLinkData: 'D',
             issueDate: 1,
             expiry: 2,
+            mainImg: 'https://example.com/main.png',
+            editable: false,
+            deletable: true,
+            displayRedeemButton: false,
+            notification: true,
             barcode: new SamsungBarcode(SerialTypeEnum::SHIPPING, 'v1', PtFormatEnum::DUAL_BARCODE, value2: 'v2'),
             redeemDate: 3,
             redeem: true,
@@ -375,6 +392,12 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             redeemUrl: 'https://example.com/redeem',
         ))['attributes'];
 
+        self::assertSame('https://example.com/main.png', $attrs['mainImg']);
+        self::assertSame('N', $attrs['editableYn']);
+        self::assertSame('Y', $attrs['deletableYn']);
+        self::assertSame('N', $attrs['displayRedeemButtonYn']);
+        self::assertSame('Y', $attrs['notificationYn']);
+        self::assertArrayNotHasKey('preventCaptureYn', $attrs);
         self::assertSame('SHIPPING', $attrs['barcode.serialType']);
         self::assertSame('v2', $attrs['barcode.value2']);
         self::assertSame(3, $attrs['redeemDate']);
@@ -391,6 +414,7 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             providerName: 'P',
             startDate: 1,
             noticeDesc: 'N',
+            mainImg: 'https://example.com/main.png',
             appLinkLogo: 'L',
             appLinkName: 'A',
             appLinkData: 'D',
@@ -400,6 +424,8 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             image1: 'https://example.com/i.png',
         ))['attributes'];
 
+        self::assertSame('https://example.com/main.png', $attrs['mainImg']);
+        self::assertSame('L', $attrs['appLinkLogo']);
         self::assertSame('[{"label":"Gate","value":"A12"}]', $attrs['extendedFields']);
         self::assertSame('one', $attrs['text1']);
         self::assertSame('twelve', $attrs['text12']);
@@ -428,12 +454,12 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
 
         $payg = $this->normalizeCard(CardTypeEnum::PAY_AS_YOU_GO, CardSubTypeEnum::EV_CHARGES, new PayAsYouGoAttributes(
             title: 'EV', noticeDesc: 'N', appLinkLogo: 'L', appLinkName: 'A', appLinkData: 'D',
-            barcode: new SamsungBarcode(SerialTypeEnum::BARCODE, '1'),
             authentication: 'auth', userVerificationValue: 'uvv', transactions: '[]',
         ))['attributes'];
         self::assertSame('auth', $payg['authentication']);
         self::assertSame('uvv', $payg['userVerificationValue']);
         self::assertSame('[]', $payg['transactions']);
+        self::assertSame([], array_filter(array_keys($payg), static fn (string $key): bool => str_starts_with($key, 'barcode')));
 
         $id = $this->normalizeCard(CardTypeEnum::ID_CARD, CardSubTypeEnum::EMPLOYEES, new DigitalIdAttributes(
             title: 'ID', holderName: 'Sam', identifier: 'X1', issueDate: 1, providerName: 'P', csInfo: '{}',

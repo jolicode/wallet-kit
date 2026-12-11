@@ -16,6 +16,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Loyalty\LoyaltyAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -110,32 +111,33 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::LOYALTY, $loyaltyClass, $loyaltyObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $barcode = $this->primarySamsungBarcode()
-                ?? (null !== $this->accountId && '' !== $this->accountId ? SamsungBarcodeMapper::serialNumber($this->accountId) : null);
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-            $attributes = new LoyaltyAttributes(
-                title: $this->programName ?? $this->resolvedSamsungProviderName(),
-                providerName: $this->resolvedSamsungProviderName(),
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                logoImage: $this->resolvedSamsungLogo($this->programLogoUri),
-                startDate: $this->validityStartMillis(),
-                endDate: $this->validityEndMillis(),
-                barcode: $barcode,
-                bgColor: $this->resolvedBackgroundColor(),
-                fontColor: $this->resolvedSamsungFontColor(),
-                noticeDesc: $this->resolvedSamsungNotice(),
-                merchantName: $this->programName,
-                user: $this->accountName,
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::LOYALTY, CardSubTypeEnum::OTHERS, $attributes);
-        }
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $barcode = $this->primarySamsungBarcode()
+            ?? (null !== $this->accountId && '' !== $this->accountId ? SamsungBarcodeMapper::serialNumber($this->accountId) : null);
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+        $attributes = new LoyaltyAttributes(
+            title: $this->programName ?? $this->resolvedSamsungProviderName(),
+            providerName: $this->resolvedSamsungProviderName(),
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            logoImage: $this->resolvedSamsungLogo($this->programLogoUri),
+            startDate: $this->validityStartMillis(),
+            endDate: $this->validityEndMillis(),
+            barcode: $barcode,
+            bgColor: $this->resolvedBackgroundColor(),
+            fontColor: $this->resolvedSamsungFontColor(),
+            noticeDesc: $this->resolvedSamsungNotice(),
+            merchantName: $this->programName,
+            user: $this->accountName,
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::LOYALTY, CardSubTypeEnum::OTHERS, $attributes);
     }
 
     protected function validateGooglePair(GoogleWalletPair $pair): void

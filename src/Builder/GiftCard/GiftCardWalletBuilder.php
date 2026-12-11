@@ -15,6 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardObject;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\GiftCard\GiftCardAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -87,32 +88,33 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::GIFT_CARD, $giftClass, $giftObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $providerName = $this->resolvedSamsungProviderName();
-            $barcode = $this->primarySamsungBarcode() ?? SamsungBarcodeMapper::serialNumber($this->cardNumber);
-            $barcode->pin = $this->pin;
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-            $attributes = new GiftCardAttributes(
-                title: $providerName,
-                providerName: $providerName,
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                logoImage: $this->resolvedSamsungLogo(),
-                startDate: $this->validityStartMillis(),
-                endDate: $this->validityEndMillis(),
-                barcode: $barcode,
-                bgColor: $this->resolvedBackgroundColor(),
-                fontColor: $this->resolvedSamsungFontColor(),
-                mainImg: $this->resolvedSamsungMainImage(),
-                noticeDesc: $this->resolvedSamsungNotice(),
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::GIFT_CARD, CardSubTypeEnum::OTHERS, $attributes);
-        }
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $providerName = $this->resolvedSamsungProviderName();
+        $barcode = $this->primarySamsungBarcode() ?? SamsungBarcodeMapper::serialNumber($this->cardNumber);
+        $barcode->pin = $this->pin;
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+        $attributes = new GiftCardAttributes(
+            title: $providerName,
+            providerName: $providerName,
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            logoImage: $this->resolvedSamsungLogo(),
+            startDate: $this->validityStartMillis(),
+            endDate: $this->validityEndMillis(),
+            barcode: $barcode,
+            bgColor: $this->resolvedBackgroundColor(),
+            fontColor: $this->resolvedSamsungFontColor(),
+            mainImg: $this->resolvedSamsungMainImage(),
+            noticeDesc: $this->resolvedSamsungNotice(),
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::GIFT_CARD, CardSubTypeEnum::OTHERS, $attributes);
     }
 
     protected function validateSamsungAttributes(object $attributes): void

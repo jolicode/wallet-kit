@@ -88,7 +88,7 @@ final class SamsungOnlyBuilderPayloadTest extends TestCase
     {
         return [
             'idcard' => static fn (WalletPlatformContext $c) => WalletPass::samsungIdCard($c, 'Employee ID', 'Pat Lee', 'EMP-1', self::ISSUED, '{"call":"+33100000000"}'),
-            'payasyougo' => static fn (WalletPlatformContext $c) => WalletPass::samsungPayAsYouGo($c, 'EV Charge', new SamsungBarcode(SerialTypeEnum::QRCODE, 'EV-1', PtFormatEnum::QRCODE, PtSubFormatEnum::QR_CODE))->withSamsungNotice('Plug in and scan.'),
+            'payasyougo' => static fn (WalletPlatformContext $c) => WalletPass::samsungPayAsYouGo($c, 'EV Charge')->withSamsungNotice('Plug in and scan.'),
             'digitalkey' => static fn (WalletPlatformContext $c) => WalletPass::samsungDigitalKey($c, 'Home key', new \DateTimeImmutable('@1765400000'), '{"call":"+33100000000"}'),
             'reservation' => static fn (WalletPlatformContext $c) => WalletPass::samsungReservation($c, 'Dinner', 'R-42', 'Pat Lee', 'Pat', 'Lee', '+33100000000', self::MAIN_IMG),
             'transitcard' => static fn (WalletPlatformContext $c) => WalletPass::samsungTransitCard($c, 'City Pass'),
@@ -198,7 +198,7 @@ final class SamsungOnlyBuilderPayloadTest extends TestCase
 
     public function testPayAsYouGo(): void
     {
-        $built = WalletPass::samsungPayAsYouGo(self::context(), 'EV Charge', new SamsungBarcode(SerialTypeEnum::QRCODE, 'EV-1', PtFormatEnum::QRCODE, PtSubFormatEnum::QR_CODE))
+        $built = WalletPass::samsungPayAsYouGo(self::context(), 'EV Charge')
             ->withSubType(CardSubTypeEnum::EV_CHARGES)
             ->withSamsungNotice('Plug in and scan.')
             ->withProvision(new SamsungProvision('p'))
@@ -217,7 +217,7 @@ final class SamsungOnlyBuilderPayloadTest extends TestCase
         $this->expectException(MissingRequiredFieldException::class);
         $this->expectExceptionMessage('noticeDesc');
 
-        WalletPass::samsungPayAsYouGo(self::context(), 'EV', new SamsungBarcode(SerialTypeEnum::QRCODE, 'v'))->build();
+        WalletPass::samsungPayAsYouGo(self::context(), 'EV')->build();
     }
 
     public function testDigitalKey(): void

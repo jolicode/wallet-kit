@@ -37,13 +37,8 @@ class EventTicketAttributesNormalizer implements NormalizerInterface, Normalizer
             'appLinkData' => $object->appLinkData,
         ];
 
-        if (null !== $object->mainImg) {
-            $data['mainImg'] = $object->mainImg;
-        }
-
-        if (null !== $object->logoImage) {
-            $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
-        }
+        $data['mainImg'] = $object->mainImg;
+        $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
 
         if (null !== $object->endDate) {
             $data['endDate'] = $object->endDate;

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder\Samsung;
 
-use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Samsung\Model\Reservation\ReservationAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -92,12 +91,12 @@ final class ReservationWalletBuilder extends AbstractSamsungOnlyWalletBuilder
         return $this;
     }
 
-    public function build(): BuiltWalletPass
+    protected function samsungAttributes(): object
     {
         $appLink = $this->samsungAppLink();
         $providerName = $this->resolvedSamsungProviderName();
 
-        return $this->buildSamsungOnly(new ReservationAttributes(
+        return new ReservationAttributes(
             title: $this->title,
             appLinkLogo: $appLink['appLinkLogo'] ?? '',
             appLinkName: $appLink['appLinkName'] ?? '',
@@ -119,7 +118,7 @@ final class ReservationWalletBuilder extends AbstractSamsungOnlyWalletBuilder
             startDateDetails: $this->startDateDetails,
             endDateDetails: $this->endDateDetails,
             arrival: $this->arrival,
-        ));
+        );
     }
 
     protected function validateSamsungAttributes(object $attributes): void

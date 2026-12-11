@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder\Samsung;
 
-use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -92,11 +91,11 @@ final class TransitCardWalletBuilder extends AbstractSamsungOnlyWalletBuilder
         ));
     }
 
-    public function build(): BuiltWalletPass
+    protected function samsungAttributes(): object
     {
         $appLink = $this->samsungAppLink();
 
-        return $this->buildSamsungOnly(new TransitCardAttributes(
+        return new TransitCardAttributes(
             title: $this->title,
             providerName: $this->resolvedSamsungProviderName(),
             appLinkLogo: $appLink['appLinkLogo'] ?? '',
@@ -110,7 +109,7 @@ final class TransitCardWalletBuilder extends AbstractSamsungOnlyWalletBuilder
             fontColor: $this->resolvedSamsungFontColor(),
             barcode: $this->resolvedSamsungBarcode(),
             balance: $this->balance,
-        ));
+        );
     }
 
     protected function validateSamsungAttributes(object $attributes): void

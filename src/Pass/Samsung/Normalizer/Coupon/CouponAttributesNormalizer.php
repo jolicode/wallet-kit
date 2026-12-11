@@ -34,9 +34,11 @@ class CouponAttributesNormalizer implements NormalizerInterface, NormalizerAware
             'expiry' => $object->expiry,
         ];
 
-        if (null !== $object->mainImg) {
-            $data['mainImg'] = $object->mainImg;
-        }
+        $data['mainImg'] = $object->mainImg;
+        $data['editableYn'] = $object->editable ? 'Y' : 'N';
+        $data['deletableYn'] = $object->deletable ? 'Y' : 'N';
+        $data['displayRedeemButtonYn'] = $object->displayRedeemButton ? 'Y' : 'N';
+        $data['notificationYn'] = $object->notification ? 'Y' : 'N';
 
         if (null !== $object->logoImage) {
             $data += SamsungFlatKeys::prefix('logoImage', $this->normalizer->normalize($object->logoImage, $format, $context));
@@ -68,22 +70,6 @@ class CouponAttributesNormalizer implements NormalizerInterface, NormalizerAware
 
         if (null !== $object->summaryUrl) {
             $data['summaryUrl'] = $object->summaryUrl;
-        }
-
-        if (null !== $object->editable) {
-            $data['editableYn'] = $object->editable ? 'Y' : 'N';
-        }
-
-        if (null !== $object->deletable) {
-            $data['deletableYn'] = $object->deletable ? 'Y' : 'N';
-        }
-
-        if (null !== $object->displayRedeemButton) {
-            $data['displayRedeemButtonYn'] = $object->displayRedeemButton ? 'Y' : 'N';
-        }
-
-        if (null !== $object->notification) {
-            $data['notificationYn'] = $object->notification ? 'Y' : 'N';
         }
 
         if (null !== $object->preventCapture) {

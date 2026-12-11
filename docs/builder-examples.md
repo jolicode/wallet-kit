@@ -22,7 +22,7 @@ After `build()`, you get a [`BuiltWalletPass`](../src/Builder/BuiltWalletPass.ph
 
 - `$built->apple()` → Apple [`Pass`](../src/Pass/Apple/Model/Pass.php) for `pass.json` (throws [`ApplePassNotAvailableException`](../src/Exception/ApplePassNotAvailableException.php) if the context had no Apple slice)
 - `$built->google()->issuerClass` / `$built->google()->passObject` → Google class and object (throws [`GoogleWalletPairNotAvailableException`](../src/Exception/GoogleWalletPairNotAvailableException.php) if there was no Google slice)
-- `$built->samsung()` → Samsung [`Card`](../src/Pass/Samsung/Model/Card.php) envelope (throws [`SamsungCardNotAvailableException`](../src/Exception/SamsungCardNotAvailableException.php) if there was no Samsung slice)
+- `$built->samsung()` → Samsung [`Card`](../src/Pass/Samsung/Model/Card.php) envelope (throws [`SamsungCardNotAvailableException`](../src/Exception/SamsungCardNotAvailableException.php) if there was no Samsung slice). The card is built and validated on this first call, from a snapshot of the builder taken by `build()`: missing Samsung fields don't block `apple()` / `google()`.
 
 Serialize with **Symfony Serializer** — [`WalletSerializerFactory::create()`](../src/Builder/WalletSerializerFactory.php) registers every normalizer this package ships.
 
@@ -308,6 +308,7 @@ declare(strict_types=1);
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 
 $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
     ->withVenue('Main Hall', '1 Music Street, Paris')                    // Google EventVenue, Apple venue fields + semantics
@@ -318,6 +319,8 @@ $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
     )
     ->withTicketHolderName('Sam Rivera')
     ->withTicketNumber('EVT-7F3A-9910')                                  // Samsung reservationNumber (required)
+    ->withIssueDate(new \DateTimeImmutable('2026-05-02T14:00:00+02:00'))  // Samsung issueDate (default: validity start, then now)
+    ->withSamsungSubType(CardSubTypeEnum::PERFORMANCES)                  // performances (default), sports, movies, entrances, others
     ->addAppleBarcode(new Barcode(
         altText: 'Entry',
         format: BarcodeFormatEnum::QR,
@@ -364,7 +367,12 @@ $built = WalletPass::flight(
 )
     // Required by Google (sent as local airport time, without offset). Apple keeps the offset, so give the
     // origin airport's time zone: it feeds the departure field, relevantDates and semantic tags.
+    // Samsung also requires it (estimatedOrActualStartDate + its "UTC+02:00" offset, taken from the date).
     ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:30:00', new \DateTimeZone('Europe/Paris')))
+    // Optional Samsung times, each sent with its UTC offset: give them in the local airport's time zone.
+    ->withArrivalDateTime(new \DateTimeImmutable('2026-08-15T12:55:00', new \DateTimeZone('America/New_York')))
+    ->withBoardingDateTime(new \DateTimeImmutable('2026-08-15T09:50:00', new \DateTimeZone('Europe/Paris')))
+    ->withGateClosingDateTime(new \DateTimeImmutable('2026-08-15T10:10:00', new \DateTimeZone('Europe/Paris')))
     ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(
         boardingGroup: '2',
         seatNumber: '14A',          // required by Samsung boarding passes
@@ -403,6 +411,8 @@ $built = WalletPass::transit(
     ->withTitle('Paris → Lyon')                           // Samsung title
     ->withRoute('Paris Gare de Lyon', 'Lyon Part-Dieu')   // Samsung departName / arriveName
     ->withSeatNumber('12')                                // Samsung seatNumber (required)
+    ->withDepartureDateTime(new \DateTimeImmutable('2026-08-15T08:04:00', new \DateTimeZone('Europe/Paris'))) // Samsung start date + UTC offset, Apple relevant date
+    ->withArrivalDateTime(new \DateTimeImmutable('2026-08-15T10:00:00', new \DateTimeZone('Europe/Paris')))   // Samsung end date + UTC offset
     ->withGoogleObjectState(StateEnum::ACTIVE)
     ->build();
 ```
@@ -440,13 +450,13 @@ Samsung Wallet card types with no Apple or Google counterpart have their own bui
 | Entry point | Card type | Required arguments | Main options | Sub-types |
 |---|---|---|---|---|
 | `WalletPass::samsungIdCard()` | `idcard` | title, holder name, identifier, issue date, `csInfo` | `withIdPhoto()`, `withDocument()` (up to 5), `withProvision()`, `withExpiry()` | employees, nationals, students, drivers, guests, others |
-| `WalletPass::samsungPayAsYouGo()` | `payasyougo` | title, barcode | `withProvision()`, `withIdentifier()`, `withGrade()` | evcharges, others |
+| `WalletPass::samsungPayAsYouGo()` | `payasyougo` | title | `withProvision()`, `withIdentifier()`, `withGrade()` | evcharges, others |
 | `WalletPass::samsungDigitalKey()` | `digitalkey` | title, issue date, `csInfo` | `withKeyId()`, `withKeyStatus()`, `withHolderName()`, `withProvision()`, `withExpiry()` | doors, hotels, cars, others |
 | `WalletPass::samsungReservation()` | `reservation` | title, reservation number, full/first/last name, phone number, main image | `withStartDateDetails()`, `withEndDateDetails()`, `withArrival()` | rentalcars, restaurants, accommodations, etickets, taxis, activities, others |
 | `WalletPass::samsungTransitCard()` | `transitcard` | title | `withTrips()`, `withBalance()`, `withTotpBarcode()` | others |
 | `WalletPass::samsungClip()` | `clip` | title, main image, start date, time zone | `withEndDate()`, `withDestination()` | businesstrips, trips, others |
 
-Every Samsung-only builder also has `withSubType()` (default `others`; a sub-type Samsung does not allow for the card type throws `InvalidPayloadException`), `withSamsungBarcode()` (defaults to the first `addAppleBarcode()`), `withSamsungLogo()`, `withSamsungNotice()`, `withBackgroundColor()`, `withForegroundColor()` (font color) and `mutateSamsung()` for any other attribute. Dates accept a `\DateTimeInterface` or epoch milliseconds. The provider name comes from the Samsung context (`providerName`), then the Apple organization name, then the Google issuer name; `appLinkLogo` / `appLinkName` / `appLinkData` come from the Samsung context (required by pay-as-you-go, reservation, transit and clip cards).
+Every Samsung-only builder also has `withSubType()` (default `others`; a sub-type Samsung does not allow for the card type throws `InvalidPayloadException`), `withSamsungBarcode()` (defaults to the first `addAppleBarcode()`; pay-as-you-go cards have no barcode), `withSamsungLogo()`, `withSamsungNotice()`, `withBackgroundColor()`, `withForegroundColor()` (font color) and `mutateSamsung()` for any other attribute. Dates accept a `\DateTimeInterface` or epoch milliseconds. The provider name comes from the Samsung context (`providerName`), then the Apple organization name, then the Google issuer name; `appLinkLogo` / `appLinkName` / `appLinkData` come from the Samsung context (required by pay-as-you-go, reservation, transit and clip cards).
 
 ```php
 use Jolicode\WalletKit\Builder\WalletPass;
@@ -508,7 +518,7 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `addAppleLocation` / `withAppleMaxDistance` | Apple relevant [`Location`](../src/Pass/Apple/Model/Location.php)s (at most 10, more throws `InvalidPayloadException`) and `maxDistance` in meters. |
 | `withAppleSemantics` | Pass-level [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php). Each non-null tag overrides the one the vertical derives (event, flight, loyalty); the other derived tags stay. |
 | `withAppleAppLaunchUrl` / `withAppleAssociatedStoreIdentifiers` | Associated app hints (Apple). |
-| `withAppleExpiration` | Apple expiration / voided. |
+| `withAppleExpiration` | Apple expiration / voided. Also sets the Samsung card `state` (see below). |
 | `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window. |
 | `withGoogleReviewStatus` / `withGoogleObjectState` | Overrides context defaults for Google class/object lifecycle. |
 | `withAppLinkData` / `withGoogleLinksModuleData` | Links and app deep links (Google; Apple where mapped). |
@@ -518,11 +528,11 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `withGoogleClassTemplateInfo` | Google card/details/list layout (`ClassTemplateInfo`). |
 | `mutateApple(callable)` | Escape hatch to tweak the Apple `Pass` before `build()` returns. |
 | `mutateGoogle(callable)` | Escape hatch to tweak the Google class/object pair before `build()` returns. |
-| `mutateSamsung(callable)` | Escape hatch to tweak the Samsung `Card` before `build()` returns. |
+| `mutateSamsung(callable)` | Escape hatch to tweak the Samsung `Card` before the first `$built->samsung()` call returns it. |
 
 ### Required inputs
 
-Each platform rejects payloads with missing required fields, so `build()` throws a [`MissingRequiredFieldException`](../src/Exception/MissingRequiredFieldException.php) (naming the field and the setter to call) instead of returning one. The checks run **after** `mutateGoogle()` / `mutateSamsung()`, so a mutator can also supply a field.
+Each platform rejects payloads with missing required fields, so the builder throws a [`MissingRequiredFieldException`](../src/Exception/MissingRequiredFieldException.php) (naming the field and the setter to call) instead of returning one: `build()` for Apple and Google, `$built->samsung()` for Samsung. The checks run **after** `mutateGoogle()` / `mutateSamsung()`, so a mutator can also supply a field.
 
 | Platform | Vertical | Required input |
 |----------|----------|----------------|
@@ -531,10 +541,14 @@ Each platform rejects payloads with missing required fields, so `build()` throws
 | Google | Flight | `withLocalScheduledDepartureDateTime()` or a validity window start |
 | Samsung | all but generic | `appLinkLogo`, `appLinkName`, `appLinkData` on `withSamsung()`; a provider name |
 | Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end (expiry) |
-| Samsung | Event ticket | `withSamsungMainImage()`, `withSamsungLogo()`, `withTicketNumber()`, `withEventDateTime()` or validity start, a notice |
+| Samsung | Event ticket | `withSamsungMainImage()`, `withSamsungLogo()`, `withTicketNumber()`, `withEventDateTime()` or validity start, a notice, and `withSamsungSubType()` only takes the ticket sub-types (`InvalidPayloadException` otherwise) |
 | Samsung | Generic | `withSamsungMainImage()`, a notice |
-| Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`) |
+| Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`), a confirmation code, `withLocalScheduledDepartureDateTime()` or a validity window start, origin and destination names (airport name override or IATA code) |
 | Samsung | Transit | `withLogo()` or `withSamsungLogo()`, `withSeatNumber()`, `withTicketNumber()` |
+
+### Samsung card state
+
+The Samsung `data[].state` follows the pass lifecycle, first match wins: an explicit `withGoogleObjectState()` (`COMPLETED` → `REDEEMED`, `EXPIRED` → `EXPIRED`, `INACTIVE` → `CANCELED`, `ACTIVE` → no state), then `withAppleExpiration(voided: true)` → `CANCELED`, then an Apple expiration date in the past → `EXPIRED`. An active card sends no state. The Google context's `defaultObjectState` is not used. Set `CardData::$state` in `mutateSamsung()` for anything else.
 
 ### Google-specific options
 

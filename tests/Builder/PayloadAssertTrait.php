@@ -98,6 +98,10 @@ trait PayloadAssertTrait
                     continue;
                 }
                 $max = $keys[$key]['maxLength'] ?? null;
+                // Samsung documents "*.utcOffset" as String(8), but its own examples send "UTC+09:00" (9 characters).
+                if (str_ends_with($key, '.utcOffset')) {
+                    $max = 9;
+                }
                 if (null !== $max && mb_strlen($value) > $max) {
                     $errors[] = \sprintf('%s.%s: longer than %d characters', $cardType, $key, $max);
                 }

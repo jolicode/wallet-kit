@@ -18,8 +18,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
 final class TransitWalletBuilder extends AbstractWalletBuilder
@@ -35,6 +37,12 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     private ?string $destinationName = null;
 
     private ?string $seatNumber = null;
+
+    private ?\DateTimeImmutable $departure = null;
+
+    private ?\DateTimeImmutable $arrival = null;
+
+    private ?\DateTimeImmutable $boarding = null;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -89,6 +97,37 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
         return $this;
     }
 
+    /**
+     * Departure time (Samsung estimatedOrActualStartDate, Apple relevant date). Pass it in the departure point's
+     * time zone: Samsung takes its UTC offset from the date.
+     */
+    public function withDepartureDateTime(?\DateTimeInterface $departure): self
+    {
+        $this->departure = null !== $departure ? \DateTimeImmutable::createFromInterface($departure) : null;
+
+        return $this;
+    }
+
+    /**
+     * Arrival time (Samsung estimatedOrActualEndDate), in the arrival point's time zone.
+     */
+    public function withArrivalDateTime(?\DateTimeInterface $arrival): self
+    {
+        $this->arrival = null !== $arrival ? \DateTimeImmutable::createFromInterface($arrival) : null;
+
+        return $this;
+    }
+
+    /**
+     * Boarding time (Samsung boardingTime), in the departure point's time zone.
+     */
+    public function withBoardingDateTime(?\DateTimeInterface $boarding): self
+    {
+        $this->boarding = null !== $boarding ? \DateTimeImmutable::createFromInterface($boarding) : null;
+
+        return $this;
+    }
+
     public function build(): BuiltWalletPass
     {
         $primaryFields = [];
@@ -102,7 +141,11 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
         );
 
         $applePass = $this->context->hasApple()
-            ? $this->createApplePass(PassTypeEnum::BOARDING_PASS, $structure)
+            ? $this->createApplePass(
+                PassTypeEnum::BOARDING_PASS,
+                $structure,
+                derivedRelevantDates: null !== $this->departure ? [RelevantDate::at($this->departure->format(\DateTimeInterface::ATOM))] : [],
+            )
             : null;
 
         $googlePair = null;
@@ -137,32 +180,39 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::TRANSIT, $transitClass, $transitObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $samsungSubType = SamsungBoardingPassSubTypeMapper::fromTransitType($this->googleTransitType);
-            $providerName = $this->resolvedSamsungProviderName();
-            $description = $this->context->apple?->description;
-            $attributes = new BoardingPassAttributes(
-                title: $this->title ?? (null !== $description && '' !== $description ? $description : $providerName),
-                providerName: $providerName,
-                bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                providerLogo: $this->resolvedSamsungLogo($this->logoUri),
-                seatNumber: $this->seatNumber,
-                reservationNumber: $this->ticketNumber,
-                departName: $this->originName,
-                arriveName: $this->destinationName,
-                barcode: $this->primarySamsungBarcode(),
-                noticeDesc: $this->resolvedSamsungNotice(),
-                fontColor: $this->resolvedSamsungFontColor(),
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, $samsungSubType, $attributes);
-        }
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $samsungSubType = SamsungBoardingPassSubTypeMapper::fromTransitType($this->googleTransitType);
+        $providerName = $this->resolvedSamsungProviderName();
+        $description = $this->context->apple?->description;
+        $attributes = new BoardingPassAttributes(
+            title: $this->title ?? (null !== $description && '' !== $description ? $description : $providerName),
+            providerName: $providerName,
+            bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            providerLogo: $this->resolvedSamsungLogoOrPlaceholder($this->logoUri),
+            seatNumber: $this->seatNumber ?? '',
+            reservationNumber: $this->ticketNumber ?? '',
+            departName: $this->originName,
+            arriveName: $this->destinationName,
+            estimatedOrActualStartDate: self::epochMillis($this->departure),
+            estimatedOrActualEndDate: self::epochMillis($this->arrival),
+            boardingTime: self::epochMillis($this->boarding),
+            estimatedOrActualStartDateUtcOffset: self::samsungUtcOffset($this->departure),
+            estimatedOrActualEndDateUtcOffset: self::samsungUtcOffset($this->arrival),
+            boardingTimeUtcOffset: self::samsungUtcOffset($this->boarding),
+            barcode: $this->primarySamsungBarcode(),
+            noticeDesc: $this->resolvedSamsungNotice(),
+            fontColor: $this->resolvedSamsungFontColor(),
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, $samsungSubType, $attributes);
     }
 
     protected function validateGooglePair(GoogleWalletPair $pair): void

@@ -7,17 +7,12 @@ namespace Jolicode\WalletKit\Pass\Samsung\Model\PayAsYouGo;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
- * @phpstan-import-type SerialType from SerialTypeEnum
- * @phpstan-import-type PtFormat from PtFormatEnum
- * @phpstan-import-type PtSubFormat from PtSubFormatEnum
+ * Pay-As-You-Go card attributes. The Card Specifications define no barcode for this card type.
+ *
  * @phpstan-import-type FontColor from FontColorEnum
  *
  * @phpstan-type PayAsYouGoAttributesType array{
@@ -26,11 +21,6 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     'barcode.value'?: string,
- *     'barcode.serialType'?: SerialType,
- *     'barcode.ptFormat'?: PtFormat,
- *     'barcode.ptSubFormat'?: PtSubFormat,
- *     'barcode.errorCorrectionLevel'?: string,
  *     subtitle1?: string,
  *     logoImage?: string,
  *     'logoImage.darkUrl'?: string,
@@ -67,7 +57,6 @@ class PayAsYouGoAttributes
         public string $appLinkLogo,
         public string $appLinkName,
         public string $appLinkData,
-        public SamsungBarcode $barcode,
         public ?string $subtitle1 = null,
         public ?SamsungImage $logoImage = null,
         public ?string $providerName = null,

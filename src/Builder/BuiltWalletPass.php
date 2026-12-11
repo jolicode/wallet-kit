@@ -12,10 +12,14 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 
 final class BuiltWalletPass
 {
+    /**
+     * @param Card|(\Closure(): Card)|null $samsung a card, or a factory run (once) on the first {@see samsung()} call,
+     *                                              so Samsung-only errors don't block the Apple and Google payloads
+     */
     public function __construct(
         private readonly ?Pass $apple,
         private readonly ?GoogleWalletPair $google,
-        private readonly ?Card $samsung = null,
+        private Card|\Closure|null $samsung = null,
     ) {
     }
 
@@ -46,6 +50,9 @@ final class BuiltWalletPass
     {
         if (null === $this->samsung) {
             throw new SamsungCardNotAvailableException();
+        }
+        if ($this->samsung instanceof \Closure) {
+            $this->samsung = ($this->samsung)();
         }
 
         return $this->samsung;

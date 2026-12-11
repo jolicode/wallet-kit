@@ -13,13 +13,4 @@ declare(strict_types=1);
  * leftovers as stale allowlist entries).
  */
 
-const UTC_OFFSET = 'Not modeled yet: per-date UTC offset on boarding passes.';
-
-return [
-    'boardingPassAttributes' => [
-        'boardingTime.utcOffset' => UTC_OFFSET,
-        'estimatedOrActualEndDate.utcOffset' => UTC_OFFSET,
-        'estimatedOrActualStartDate.utcOffset' => UTC_OFFSET,
-        'gateClosingTime.utcOffset' => UTC_OFFSET,
-    ],
-];
+return [];
