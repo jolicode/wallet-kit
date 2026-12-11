@@ -17,7 +17,10 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Jolicode\WalletKit\Pass\Apple\Model\Location;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 
 final class CommonWalletState
@@ -49,6 +52,16 @@ final class CommonWalletState
     public ?string $appleExpirationDate = null;
 
     public ?bool $appleVoided = null;
+
+    /** @var list<RelevantDate> */
+    public array $appleRelevantDates = [];
+
+    /** @var list<Location> */
+    public array $appleLocations = [];
+
+    public ?float $appleMaxDistance = null;
+
+    public ?SemanticTags $appleSemantics = null;
 
     public ?TimeInterval $validTimeInterval = null;
 

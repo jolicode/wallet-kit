@@ -32,6 +32,10 @@ final class SamsungBarcodeMapper
             BarcodeFormatEnum::PDF417 => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::PDF_417],
             BarcodeFormatEnum::AZTEC => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::AZTEC],
             BarcodeFormatEnum::CODE_128 => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::CODE_128],
+            BarcodeFormatEnum::CODE_39 => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::CODE_39],
+            BarcodeFormatEnum::CODABAR => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::CODABAR],
+            BarcodeFormatEnum::EAN_13 => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::EAN_13],
+            BarcodeFormatEnum::I2OF5 => [SerialTypeEnum::BARCODE, PtFormatEnum::BARCODE, PtSubFormatEnum::ITF],
         };
 
         return new SamsungBarcode(

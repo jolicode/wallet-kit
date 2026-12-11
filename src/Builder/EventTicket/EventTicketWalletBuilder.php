@@ -14,9 +14,12 @@ use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventVenue;
+use Jolicode\WalletKit\Pass\Apple\Model\DateStyleEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\EventTicket\EventTicketAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -67,7 +70,8 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Event schedule. Dates keep their offset in the Google payload and are converted to epoch milliseconds for Samsung.
+     * Event schedule. Dates keep their offset in the Google and Apple payloads (Apple relevant dates and semantic tags)
+     * and are converted to epoch milliseconds for Samsung.
      */
     public function withEventDateTime(?\DateTimeInterface $start, ?\DateTimeInterface $end = null, ?\DateTimeInterface $doorsOpen = null): self
     {
@@ -88,15 +92,33 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
             $secondaryFields[] = new Field(key: 'ticket', value: $this->ticketNumber, label: 'Ticket');
         }
 
+        $auxiliaryFields = [];
+        if (null !== $this->venueName && '' !== $this->venueName) {
+            $auxiliaryFields[] = new Field(key: 'venue', value: $this->venueName, label: 'Venue');
+        }
+        if (null !== $this->eventStart) {
+            $auxiliaryFields[] = new Field(key: 'date', value: $this->eventStart->format(\DateTimeInterface::ATOM), label: 'Date', dateStyle: DateStyleEnum::MEDIUM, timeStyle: DateStyleEnum::SHORT);
+        }
+
+        $backFields = [];
+        if (null !== $this->doorsOpen) {
+            $backFields[] = new Field(key: 'doors', value: $this->doorsOpen->format(\DateTimeInterface::ATOM), label: 'Doors open', dateStyle: DateStyleEnum::MEDIUM, timeStyle: DateStyleEnum::SHORT);
+        }
+        if (null !== $this->venueAddress && '' !== $this->venueAddress) {
+            $backFields[] = new Field(key: 'venue-address', value: $this->venueAddress, label: 'Address');
+        }
+
         $structure = new PassStructure(
             primaryFields: [
                 new Field(key: 'event', value: $this->eventName, label: 'Event'),
             ],
             secondaryFields: $secondaryFields,
+            auxiliaryFields: $auxiliaryFields,
+            backFields: $backFields,
         );
 
         $applePass = $this->context->hasApple()
-            ? $this->createApplePass(PassTypeEnum::EVENT_TICKET, $structure)
+            ? $this->createApplePass(PassTypeEnum::EVENT_TICKET, $structure, $this->appleSemantics(), $this->appleRelevantDates())
             : null;
 
         $googlePair = null;
@@ -158,6 +180,36 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
         }
 
         return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    }
+
+    private function appleSemantics(): SemanticTags
+    {
+        return new SemanticTags(
+            eventName: $this->eventName,
+            eventStartDate: $this->eventStart?->format(\DateTimeInterface::ATOM),
+            eventEndDate: $this->eventEnd?->format(\DateTimeInterface::ATOM),
+            venueName: self::nonEmpty($this->venueName),
+            attendeeName: self::nonEmpty($this->ticketHolderName),
+            venueDoorsOpenDate: $this->doorsOpen?->format(\DateTimeInterface::ATOM),
+        );
+    }
+
+    /**
+     * From doors open (or the start) to the end of the event, or the start alone.
+     *
+     * @return list<RelevantDate>
+     */
+    private function appleRelevantDates(): array
+    {
+        $start = $this->doorsOpen ?? $this->eventStart;
+        if (null === $start) {
+            return [];
+        }
+        if (null !== $this->eventEnd && $this->eventEnd > $start) {
+            return [RelevantDate::between($start->format(\DateTimeInterface::ATOM), $this->eventEnd->format(\DateTimeInterface::ATOM))];
+        }
+
+        return [RelevantDate::at($start->format(\DateTimeInterface::ATOM))];
     }
 
     private function googleVenue(): ?EventVenue

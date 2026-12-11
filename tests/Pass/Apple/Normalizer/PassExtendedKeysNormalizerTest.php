@@ -279,6 +279,14 @@ final class PassExtendedKeysNormalizerTest extends TestCase
         ], $data);
     }
 
+    public function testWifiNetworkAlwaysWritesPassword(): void
+    {
+        self::assertSame(
+            ['ssid' => 'Venue', 'password' => 'secret'],
+            $this->normalize(new WifiNetwork('Venue', 'secret')),
+        );
+    }
+
     public function testRelevantDateSingleDateAndInterval(): void
     {
         self::assertSame(['date' => '2026-12-20T20:00:00+01:00'], $this->normalize(new RelevantDate(date: '2026-12-20T20:00:00+01:00')));

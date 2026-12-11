@@ -151,7 +151,10 @@ Other models:
 - [`Field`](../src/Pass/Apple/Model/Field.php): `dataDetectorTypes` (list of [`DataDetectorTypeEnum`](../src/Pass/Apple/Model/DataDetectorTypeEnum.php): phone number, link, address, calendar event) and `ignoresTimeZone`.
 - [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php): a single `date` or a `startDate` / `endDate` interval.
 - [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more.
-- Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL`.
+- Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL` (its `password` is required, as Apple requires it).
+- [`BarcodeFormatEnum`](../src/Pass/Apple/Model/BarcodeFormatEnum.php): QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 (`I2OF5`).
+
+The builders set `relevantDates`, `locations`, `maxDistance` and pass-level `semantics` without `mutateApple()`: see `addAppleRelevantDate()`, `addAppleLocation()`, `withAppleMaxDistance()` and `withAppleSemantics()` in [the builder examples](builder-examples.md#portable-options-all-builders).
 
 ```php
 use Jolicode\WalletKit\Common\Color;

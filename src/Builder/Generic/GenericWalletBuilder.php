@@ -135,12 +135,7 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
 
     private function organizationName(): string
     {
-        return $this->nonEmpty($this->context->apple?->organizationName) ?? $this->context->googleIssuerName();
-    }
-
-    private function nonEmpty(?string $value): ?string
-    {
-        return null !== $value && '' !== $value ? $value : null;
+        return self::nonEmpty($this->context->apple?->organizationName) ?? $this->context->googleIssuerName();
     }
 
     protected function validateSamsungAttributes(object $attributes): void

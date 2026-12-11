@@ -138,6 +138,10 @@ final class SamsungBuilderPayloadTest extends TestCase
             [BarcodeFormatEnum::PDF417, 'BARCODE', 'BARCODE', 'PDF_417'],
             [BarcodeFormatEnum::AZTEC, 'BARCODE', 'BARCODE', 'AZTEC'],
             [BarcodeFormatEnum::CODE_128, 'BARCODE', 'BARCODE', 'CODE_128'],
+            [BarcodeFormatEnum::CODE_39, 'BARCODE', 'BARCODE', 'CODE_39'],
+            [BarcodeFormatEnum::CODABAR, 'BARCODE', 'BARCODE', 'CODABAR'],
+            [BarcodeFormatEnum::EAN_13, 'BARCODE', 'BARCODE', 'EAN_13'],
+            [BarcodeFormatEnum::I2OF5, 'BARCODE', 'BARCODE', 'ITF'],
         ];
 
         foreach ($cases as [$format, $serialType, $ptFormat, $ptSubFormat]) {

@@ -20,7 +20,7 @@ class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param PassStructure        $object
      * @param array<string, mixed> $context
      *
-     * @return PassStructureType
+     * @return PassStructureType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -37,7 +37,8 @@ class PassStructureNormalizer implements NormalizerInterface, NormalizerAwareInt
         $this->normalizeFieldGroup($data, 'backFields', $object->backFields, $format, $context);
         $this->normalizeFieldGroup($data, 'additionalInfoFields', $object->additionalInfoFields, $format, $context);
 
-        return $data;
+        // Wallet expects a dictionary: an empty array would be JSON-encoded as [] instead of {}.
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

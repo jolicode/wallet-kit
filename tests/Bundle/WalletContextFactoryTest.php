@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Bundle;
 
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\FileLocator;
@@ -67,6 +68,21 @@ final class WalletContextFactoryTest extends TestCase
 
         self::assertNotNull($apple, 'the Apple context still exists');
         self::assertNull($apple->webServiceURL);
+    }
+
+    public function testPerPassTokenIsIgnoredWhenNoUrlCouldBeGenerated(): void
+    {
+        // A pass built from a worker: no HTTPS URL, but the app still sets the per-pass token as documented.
+        $factory = new WalletContextFactory(self::generator(new RequestContext()), self::appleCredentials());
+        $context = $factory->createContext()->withApple(teamIdentifier: 'TEAM123', passTypeIdentifier: 'pass.com.example.event', serialNumber: 'SN-1', organizationName: 'Example', description: 'Ticket');
+
+        $pass = WalletPass::generic($context)
+            ->withAppleAuthenticationToken('vxwxd7J8AlNNFPS8k0a0FfUFtq0ewzFdc')
+            ->build()
+            ->apple();
+
+        self::assertNull($pass->webServiceURL);
+        self::assertNull($pass->authenticationToken);
     }
 
     public function testMissingAppleRoutesDoNotBreakContextCreation(): void

@@ -36,6 +36,11 @@ final class BarcodeMapper
             BarcodeFormatEnum::PDF417 => BarcodeTypeEnum::PDF_417,
             BarcodeFormatEnum::AZTEC => BarcodeTypeEnum::AZTEC,
             BarcodeFormatEnum::CODE_128 => BarcodeTypeEnum::CODE_128,
+            BarcodeFormatEnum::CODE_39 => BarcodeTypeEnum::CODE_39,
+            BarcodeFormatEnum::CODABAR => BarcodeTypeEnum::CODABAR,
+            BarcodeFormatEnum::EAN_13 => BarcodeTypeEnum::EAN_13,
+            // Google only has ITF-14, the 14-digit flavour of Interleaved 2 of 5.
+            BarcodeFormatEnum::I2OF5 => BarcodeTypeEnum::ITF_14,
         };
 
         return new GoogleBarcode(
