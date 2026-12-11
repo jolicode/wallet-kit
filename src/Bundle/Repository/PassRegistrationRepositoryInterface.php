@@ -30,5 +30,13 @@ interface PassRegistrationRepositoryInterface
      */
     public function findSerialNumbers(string $deviceId, string $passTypeId): array;
 
-    public function unregisterByPushToken(string $pushToken): void;
+    /**
+     * Drops the registrations APNs reported inactive (HTTP 410): those of this
+     * push token for this pass type (the APNs topic) only, registered — or whose
+     * token was last updated — strictly before $inactiveSince. Registrations of
+     * other pass types, or made after APNs saw the token go inactive, are kept.
+     *
+     * @return int the number of registrations removed
+     */
+    public function unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int;
 }

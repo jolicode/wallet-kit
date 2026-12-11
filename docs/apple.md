@@ -239,8 +239,11 @@ $responses = $notifier->sendBatchUpdateNotifications($pushTokens, 'pass.com.exam
 
 foreach ($responses as $response) {
     if ($response->isDeviceTokenInactive()) {
-        // 410 Gone -- remove this token from your database
+        // 410 Gone -- remove this token's registrations for this pass type only
+        // (the APNs topic), and only those made before APNs saw it go inactive:
+        // the device may have registered again since.
         $tokenToRemove = $response->getPushToken();
+        $inactiveSince = $response->getUnregisteredAt() ?? new \DateTimeImmutable();
     }
 
     if ($response->isRateLimited()) {
@@ -268,6 +271,7 @@ See [`ApnsPushResponse`](../src/Api/Apple/ApnsPushResponse.php).
 | `getStatusCode()`          | `int`    | Raw HTTP status code                     |
 | `getErrorReason()`         | `?string`| APNs error reason (e.g. `BadDeviceToken`)|
 | `getApnsId()`              | `?string`| APNs notification UUID                   |
+| `getUnregisteredAt()`      | `?\DateTimeImmutable` | On a 410: when APNs confirmed the token was no longer valid for the topic (the body's `timestamp`); `null` otherwise |
 
 ---
 

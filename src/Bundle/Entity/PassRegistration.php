@@ -76,11 +76,15 @@ final class PassRegistration
     /**
      * iOS may re-register with a rotated push token; registrations are unique
      * per (device, pass type, serial) so the token is updatable in place.
+     *
+     * A new token also refreshes the registration date: it is compared with the
+     * APNs 410 timestamp, so a stale 410 never removes a freshly rotated token.
      */
     public function updatePushToken(string $pushToken): void
     {
         if ($pushToken !== $this->pushToken) {
             $this->pushToken = $pushToken;
+            $this->registeredAt = new \DateTimeImmutable();
         }
     }
 

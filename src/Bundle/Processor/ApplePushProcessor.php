@@ -26,10 +26,13 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
     {
         $result = new ProcessResult();
 
-        /** @var array<string, list<PendingOperation>> $tokenToOperations pushToken => operations (duplicates share the APNs outcome) */
-        $tokenToOperations = [];
-        /** @var array<string, list<string>> $grouped passTypeId => pushTokens */
-        $grouped = [];
+        /**
+         * passTypeId (APNs topic) => pushToken => operations. A token is pushed once
+         * per topic; duplicates within a topic share that push's outcome.
+         *
+         * @var array<string, array<string, list<PendingOperation>>> $operationsByTopic
+         */
+        $operationsByTopic = [];
 
         foreach ($operations as $operation) {
             $payload = $operation->payload;
@@ -40,20 +43,13 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                 continue;
             }
 
-            $pushToken = (string) $payload['pushToken'];
-
-            if (\array_key_exists($pushToken, $tokenToOperations)) {
-                // Duplicate token in the batch: pushed once, the outcome is shared.
-                $tokenToOperations[$pushToken][] = $operation;
-
-                continue;
-            }
-
-            $tokenToOperations[$pushToken] = [$operation];
-            $grouped[(string) $payload['passTypeId']][] = $pushToken;
+            $operationsByTopic[(string) $payload['passTypeId']][(string) $payload['pushToken']][] = $operation;
         }
 
-        foreach ($grouped as $passTypeId => $pushTokens) {
+        foreach ($operationsByTopic as $passTypeId => $tokenToOperations) {
+            $passTypeId = (string) $passTypeId;
+            $pushTokens = array_map(strval(...), array_keys($tokenToOperations));
+
             try {
                 $responses = $this->pushNotifier->sendBatchUpdateNotifications($pushTokens, $passTypeId);
             } catch (\Throwable $e) {
@@ -90,7 +86,12 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                 }
 
                 if ($response->isDeviceTokenInactive()) {
-                    $this->registrationRepository->unregisterByPushToken($pushToken);
+                    // A device that re-registered after the 410 timestamp keeps its registration.
+                    $this->registrationRepository->unregisterInactivePushToken(
+                        $pushToken,
+                        $passTypeId,
+                        $response->getUnregisteredAt() ?? new \DateTimeImmutable(),
+                    );
                 }
             }
 
@@ -103,7 +104,7 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
     }
 
     /**
-     * @param array<string, list<PendingOperation>> $tokenToOperations
+     * @param array<string, list<PendingOperation>> $tokenToOperations pushToken => operations of one pass type
      * @param list<string>                          $pushTokens
      */
     private static function failTokens(ProcessResult $result, array $tokenToOperations, array $pushTokens, string $error): void

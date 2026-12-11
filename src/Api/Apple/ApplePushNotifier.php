@@ -147,16 +147,41 @@ final class ApplePushNotifier
 
         $apnsId = $headers['apns-id'][0] ?? null;
         $errorReason = null;
+        $unregisteredAt = null;
 
         if (200 !== $statusCode && '' !== $content) {
             // Error bodies are documented JSON, but proxies may answer HTML etc.
             $decoded = json_decode($content, true);
 
-            if (\is_array($decoded) && \array_key_exists('reason', $decoded) && \is_string($decoded['reason'])) {
-                $errorReason = $decoded['reason'];
+            if (\is_array($decoded)) {
+                if (\array_key_exists('reason', $decoded) && \is_string($decoded['reason'])) {
+                    $errorReason = $decoded['reason'];
+                }
+
+                if (410 === $statusCode && \array_key_exists('timestamp', $decoded)) {
+                    $unregisteredAt = self::parseTimestamp($decoded['timestamp']);
+                }
             }
         }
 
-        return new ApnsPushResponse($pushToken, $statusCode, $errorReason, $apnsId);
+        return new ApnsPushResponse($pushToken, $statusCode, $errorReason, $apnsId, $unregisteredAt);
+    }
+
+    /**
+     * APNs timestamps are milliseconds since the Unix epoch.
+     */
+    private static function parseTimestamp(mixed $timestamp): ?\DateTimeImmutable
+    {
+        if (\is_string($timestamp) && ctype_digit($timestamp)) {
+            $timestamp = (int) $timestamp;
+        }
+
+        if (!\is_int($timestamp) || $timestamp < 0) {
+            return null;
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($timestamp, 1000), $timestamp % 1000));
+
+        return false === $date ? null : $date;
     }
 }

@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Api\Apple;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -139,6 +140,36 @@ final class ApplePushNotifierTest extends TestCase
 
         self::assertTrue($response->isDeviceTokenInactive());
         self::assertSame('Unregistered', $response->getErrorReason());
+        self::assertNull($response->getUnregisteredAt(), 'no timestamp in the body');
+    }
+
+    #[DataProvider('provide410Timestamps')]
+    public function testSendUpdateNotification410ParsesTheTimestamp(string $body, ?string $expected): void
+    {
+        $httpClient = new MockHttpClient(new MockResponse($body, ['http_code' => 410]));
+
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('expired-token', 'pass.com.example');
+
+        self::assertSame($expected, $response->getUnregisteredAt()?->format('U.v'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provide410Timestamps(): iterable
+    {
+        yield 'milliseconds' => ['{"reason":"Unregistered","timestamp":1765400000123}', '1765400000.123'];
+        yield 'numeric string' => ['{"reason":"Unregistered","timestamp":"1765400000007"}', '1765400000.007'];
+        yield 'not numeric' => ['{"reason":"Unregistered","timestamp":"yesterday"}', null];
+    }
+
+    public function testTimestampIsIgnoredOutsideA410(): void
+    {
+        $httpClient = new MockHttpClient(new MockResponse('{"reason":"BadDeviceToken","timestamp":1765400000000}', ['http_code' => 400]));
+
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('token', 'pass.com.example');
+
+        self::assertNull($response->getUnregisteredAt());
     }
 
     public function testSendUpdateNotification429RateLimited(): void

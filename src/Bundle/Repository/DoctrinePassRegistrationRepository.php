@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Repository;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 
@@ -32,37 +33,71 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
             return $this->updateExistingRegistration($existing, $pushToken);
         }
 
-        $this->entityManager->persist(new PassRegistration($deviceId, $passTypeId, $serialNumber, $pushToken));
-
-        try {
-            $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
-            // Concurrent duplicate: treat as already-registered and still refresh the token.
-            $this->entityManager->clear();
-
-            $existing = $repository->findOneBy([
-                'deviceId' => $deviceId,
-                'passTypeId' => $passTypeId,
-                'serialNumber' => $serialNumber,
-            ]);
-
-            if (null !== $existing) {
-                return $this->updateExistingRegistration($existing, $pushToken);
-            }
-
-            // The other transaction deleted its row between our failed insert and re-read.
-            $this->entityManager->persist(new PassRegistration($deviceId, $passTypeId, $serialNumber, $pushToken));
-
-            try {
-                $this->entityManager->flush();
-            } catch (UniqueConstraintViolationException) {
-                return RegistrationResult::unchanged();
-            }
-
+        if ($this->insertRow($deviceId, $passTypeId, $serialNumber, $pushToken)) {
             return RegistrationResult::created();
         }
 
-        return RegistrationResult::created();
+        // Concurrent duplicate: treat as already-registered and still refresh the token.
+        $existing = $repository->findOneBy([
+            'deviceId' => $deviceId,
+            'passTypeId' => $passTypeId,
+            'serialNumber' => $serialNumber,
+        ]);
+
+        if (null !== $existing) {
+            return $this->updateExistingRegistration($existing, $pushToken);
+        }
+
+        // The other transaction deleted its row between our failed insert and re-read.
+        return $this->insertRow($deviceId, $passTypeId, $serialNumber, $pushToken)
+            ? RegistrationResult::created()
+            : RegistrationResult::unchanged();
+    }
+
+    /**
+     * Inserts through DBAL rather than persist() + flush(): a unique constraint
+     * violation during an ORM flush closes the EntityManager, and the race
+     * fallback (and the caller) still need it. The insert runs in its own
+     * (nested, savepoint-backed) transaction so a caller's transaction survives
+     * the violation.
+     *
+     * @return bool false when a concurrent request already inserted the row
+     *
+     * @phpstan-impure
+     */
+    private function insertRow(string $deviceId, string $passTypeId, string $serialNumber, string $pushToken): bool
+    {
+        $metadata = $this->entityManager->getClassMetadata(PassRegistration::class);
+        $connection = $this->entityManager->getConnection();
+
+        $connection->beginTransaction();
+
+        try {
+            $connection->insert($metadata->getTableName(), [
+                $metadata->getColumnName('deviceId') => $deviceId,
+                $metadata->getColumnName('passTypeId') => $passTypeId,
+                $metadata->getColumnName('serialNumber') => $serialNumber,
+                $metadata->getColumnName('pushToken') => $pushToken,
+                $metadata->getColumnName('registeredAt') => new \DateTimeImmutable(),
+            ], [
+                Types::STRING,
+                Types::STRING,
+                Types::STRING,
+                Types::STRING,
+                Types::DATETIME_IMMUTABLE,
+            ]);
+            $connection->commit();
+        } catch (UniqueConstraintViolationException) {
+            $connection->rollBack();
+
+            return false;
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+
+            throw $e;
+        }
+
+        return true;
     }
 
     private function updateExistingRegistration(PassRegistration $registration, string $pushToken): RegistrationResult
@@ -133,13 +168,17 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
         return array_values($results);
     }
 
-    public function unregisterByPushToken(string $pushToken): void
+    public function unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int
     {
         $qb = $this->entityManager->createQueryBuilder();
         $qb->delete(PassRegistration::class, 'r')
             ->where('r.pushToken = :pushToken')
-            ->setParameter('pushToken', $pushToken);
+            ->andWhere('r.passTypeId = :passTypeId')
+            ->andWhere('r.registeredAt < :inactiveSince')
+            ->setParameter('pushToken', $pushToken)
+            ->setParameter('passTypeId', $passTypeId)
+            ->setParameter('inactiveSince', $inactiveSince, Types::DATETIME_IMMUTABLE);
 
-        $qb->getQuery()->execute();
+        return (int) $qb->getQuery()->execute();
     }
 }

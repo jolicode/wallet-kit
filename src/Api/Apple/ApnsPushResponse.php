@@ -11,6 +11,7 @@ final class ApnsPushResponse
         private readonly int $statusCode,
         private readonly ?string $errorReason = null,
         private readonly ?string $apnsId = null,
+        private readonly ?\DateTimeImmutable $unregisteredAt = null,
     ) {
     }
 
@@ -64,5 +65,15 @@ final class ApnsPushResponse
     public function getApnsId(): ?string
     {
         return $this->apnsId;
+    }
+
+    /**
+     * When APNs last confirmed the token was no longer valid for the topic: the
+     * `timestamp` of a 410 answer, null otherwise. Only registrations made before
+     * this moment are stale; a device may have re-registered since.
+     */
+    public function getUnregisteredAt(): ?\DateTimeImmutable
+    {
+        return $this->unregisteredAt;
     }
 }

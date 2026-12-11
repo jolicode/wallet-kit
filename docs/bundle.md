@@ -936,9 +936,11 @@ final class RedisPassRegistrationRepository implements PassRegistrationRepositor
         // ...
     }
 
-    public function unregisterByPushToken(string $pushToken): void
+    public function unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int
     {
-        // ...
+        // Called on an APNs 410. Remove only the registrations of this token for
+        // this pass type (the APNs topic) registered — or whose token was last
+        // rotated — before $inactiveSince, and return how many were removed.
     }
 }
 ```

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Bundle\Repository;
 
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\Decorator\EntityManagerDecorator;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
@@ -97,5 +99,65 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
 
         $this->repository->unregister('device-2', 'pass.com.example', 'SERIAL-001');
         self::assertSame(['pt-1'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'), 'removing device-2 keeps device-1');
+    }
+
+    public function testUnregisterInactivePushTokenOnlyRemovesThatPassType(): void
+    {
+        $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt');
+        $this->repository->register('device-1', 'pass.b', 'SERIAL-001', 'pt');
+
+        self::assertSame(1, $this->repository->unregisterInactivePushToken('pt', 'pass.a', new \DateTimeImmutable('+1 hour')));
+
+        self::assertSame([], $this->repository->findPushTokens('pass.a', 'SERIAL-001'));
+        self::assertSame(['pt'], $this->repository->findPushTokens('pass.b', 'SERIAL-001'), 'the other APNs topic keeps its registration');
+    }
+
+    public function testUnregisterInactivePushTokenKeepsRegistrationsMadeAfterTheTimestamp(): void
+    {
+        $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt');
+
+        self::assertSame(0, $this->repository->unregisterInactivePushToken('pt', 'pass.a', new \DateTimeImmutable('-1 hour')));
+        self::assertSame(['pt'], $this->repository->findPushTokens('pass.a', 'SERIAL-001'), 'the device registered again after APNs saw the token go inactive');
+    }
+
+    public function testTokenRotationRefreshesTheRegistrationDate(): void
+    {
+        $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt-1');
+        $this->entityManager->getConnection()->executeStatement("UPDATE wallet_kit_pass_registration SET registered_at = '2020-01-01 00:00:00'");
+        $this->entityManager->clear();
+
+        $this->repository->register('device-1', 'pass.a', 'SERIAL-001', 'pt-2');
+
+        self::assertSame(0, $this->repository->unregisterInactivePushToken('pt-2', 'pass.a', new \DateTimeImmutable('-1 hour')), 'a stale 410 does not remove the rotated token');
+    }
+
+    public function testConcurrentRegistrationRotatesTheTokenWithoutClosingTheEntityManager(): void
+    {
+        // The row a concurrent request inserted between our lookup and our insert.
+        $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-1');
+        $this->entityManager->clear();
+
+        // The first lookup misses the row, as it would in the race window.
+        $entityManager = new class($this->entityManager) extends EntityManagerDecorator {
+            public function getRepository(string $className): EntityRepository
+            {
+                return new class($this->wrapped, $this->wrapped->getClassMetadata($className)) extends EntityRepository {
+                    private int $lookups = 0;
+
+                    public function findOneBy(array $criteria, ?array $orderBy = null): ?object
+                    {
+                        return 1 === ++$this->lookups ? null : parent::findOneBy($criteria, $orderBy);
+                    }
+                };
+            }
+        };
+        $repository = new DoctrinePassRegistrationRepository($entityManager);
+
+        $result = $repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-2');
+
+        self::assertSame(PassRegistrationOutcome::TokenUpdated, $result->outcome);
+        self::assertSame('pt-1', $result->previousPushToken);
+        self::assertTrue($this->entityManager->isOpen());
+        self::assertSame(['pt-2'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'));
     }
 }
