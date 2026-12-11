@@ -155,7 +155,9 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
 
         // A refused call must not be recorded as a success.
         if ($response instanceof SamsungApiResponse && !$response->isSuccessful()) {
-            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Samsung Wallet API rejected the "%s" operation (HTTP %d).', $operationType, $response->getStatusCode()));
+            $resultCode = $response->getResultCode();
+
+            throw new ApiResponseException($response->getStatusCode(), $response->getRawBody(), \sprintf('Samsung Wallet API rejected the "%s" operation (HTTP %d%s).', $operationType, $response->getStatusCode(), null !== $resultCode ? \sprintf(', resultCode %s', $resultCode) : ''));
         }
     }
 

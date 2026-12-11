@@ -77,13 +77,14 @@ Samsung-only card types (idcard, payasyougo, digitalkey, reservation, transitcar
 | `Pass\Apple\Normalizer\` | Symfony Serializer normalizers for Apple |
 | `Pass\Android\Model\` | Google Wallet class/object models by vertical |
 | `Pass\Android\Normalizer\` | Google normalizers |
-| `Pass\Samsung\Model\` | Samsung Card envelope + 8 card type attributes |
+| `Pass\Samsung\Model\` | Samsung Card envelope + 8 card type attributes, CardTemplate |
+| `Pass\Samsung\Model\Template\` | Card template layout (header/primary/auxiliary presets), CardTemplateStateEnum |
 | `Pass\Samsung\Normalizer\` | Samsung normalizers |
 | `Api\Credentials\` | Credential value objects (AppleCredentials, GoogleCredentials, SamsungCredentials) |
 | `Api\Auth\` | TokenInterface, CachedToken, OAuth2/JWT authenticators (Google, Samsung, Apple APNS), ApnsAuthenticatorInterface + Apple APNs JWT / certificate (mTLS) authenticators |
 | `Api\Apple\` | ApplePassPackager (.pkpass signing+ZIP), ApplePassBundler (.pkpasses), ApplePassImages / ApplePassImageEnum, ApplePushNotifier (APNs HTTP/2), ApnsPushOptions, ApnsPushResponse |
 | `Api\Google\` | GoogleWalletClient (REST CRUD), GoogleSaveLinkGenerator (offline save links), GoogleApiResponse |
-| `Api\Samsung\` | SamsungWalletClient (Partner API CRUD+push), SamsungApiResponse, SamsungWebButton + SamsungButtonTracking (Add to Wallet button settings) |
+| `Api\Samsung\` | SamsungWalletClient (Partner API CRUD+push), SamsungApiResponse, SamsungAccount (+ SamsungAccountTypeEnum), SamsungWebButton + SamsungButtonTracking (Add to Wallet button settings) |
 | `Api\` | IssuanceHelper (Add to Wallet URLs for all 3 platforms, Samsung Data Transmit / Fetch / Action links) |
 | `Bundle\` | WalletKitBundle, WalletContextFactory, DI configuration |
 | `Bundle\Controller\` | Apple Web Service, Google/Samsung callback controllers |

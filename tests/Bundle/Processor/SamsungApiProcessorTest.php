@@ -50,13 +50,13 @@ final class SamsungApiProcessorTest extends TestCase
     /**
      * @param int|list<int> $statusCodes one status for every call, or one per call (200 once exhausted)
      */
-    private function createProcessor(int|array $statusCodes = 200): SamsungApiProcessor
+    private function createProcessor(int|array $statusCodes = 200, string $responseBody = '{}'): SamsungApiProcessor
     {
-        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$statusCodes): MockResponse {
+        $httpClient = new MockHttpClient(function (string $method, string $url, array $options) use (&$statusCodes, $responseBody): MockResponse {
             $this->requests[] = ['method' => $method, 'url' => $url, 'body' => json_decode($options['body'] ?? 'null', true)];
             $statusCode = \is_array($statusCodes) ? (array_shift($statusCodes) ?? 200) : $statusCodes;
 
-            return new MockResponse('{}', ['http_code' => $statusCode, 'response_headers' => 429 === $statusCode ? ['Retry-After' => '45'] : []]);
+            return new MockResponse($responseBody, ['http_code' => $statusCode, 'response_headers' => 429 === $statusCode ? ['Retry-After' => '45'] : []]);
         });
 
         $credentials = new SamsungCredentials('partner-123', $this->privateKeyPath, 'cert-0001', $this->samsungPublicKeyPath, SamsungRegionEnum::EU);
@@ -133,7 +133,7 @@ final class SamsungApiProcessorTest extends TestCase
 
     public function testCreateAndUpdateOperationsSendCardTemplates(): void
     {
-        $template = ['cardTemplate' => ['templateRefId' => '1', 'title' => 'T', 'countryCode' => 'FR', 'cardType' => 'coupon', 'subType' => 'others']];
+        $template = ['cardTemplate' => ['title' => 'T', 'countryCode' => 'FR', 'cardType' => 'coupon', 'subType' => 'others']];
         $create = self::operation(['operationType' => 'create', 'cardTemplate' => $template]);
         $update = self::operation(['operationType' => 'update', 'cardId' => 'card-1', 'cardTemplate' => $template]);
 
@@ -152,6 +152,15 @@ final class SamsungApiProcessorTest extends TestCase
         self::assertSame([], $result->getSuccesses());
         self::assertCount(1, $result->getFailures());
         self::assertStringContainsString('HTTP 404', $result->getFailures()[0]['error']);
+    }
+
+    public function testNonZeroResultCodeOnHttp200IsRecordedAsFailure(): void
+    {
+        $result = $this->createProcessor(200, '{"resultCode":"4001","resultMessage":"INVALID"}')->process([self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'cc2' => 'fr'])]);
+
+        self::assertSame([], $result->getSuccesses());
+        self::assertCount(1, $result->getFailures());
+        self::assertStringContainsString('HTTP 200, resultCode 4001', $result->getFailures()[0]['error']);
     }
 
     public function testUnknownOperationTypeIsRecordedAsFailure(): void

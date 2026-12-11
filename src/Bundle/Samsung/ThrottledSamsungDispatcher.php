@@ -80,7 +80,10 @@ final class ThrottledSamsungDispatcher
     /**
      * Server-initiated "Add to Samsung Wallet" for many users (see SamsungWalletClient::addCardForUser()).
      *
-     * @param list<array{cardId: string, cardData: array<string, mixed>, account?: array<string, mixed>|null}> $additions
+     * "cardData" is the normalized {"card": …} envelope or the bare "card" object; "account" is
+     * {type, value} with a SamsungAccountTypeEnum value as type.
+     *
+     * @param list<array{cardId: string, cardData: array<string, mixed>, account?: array{type: string, value: string}|null}> $additions
      */
     public function dispatchBulkAddCardForUser(array $additions): string
     {

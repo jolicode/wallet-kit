@@ -7,12 +7,15 @@ namespace Jolicode\WalletKit\Tests\Api\Samsung;
 use Jolicode\WalletKit\Api\Auth\Jwt;
 use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
+use Jolicode\WalletKit\Api\Samsung\SamsungAccount;
+use Jolicode\WalletKit\Api\Samsung\SamsungAccountTypeEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungServerEndpoint;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -53,7 +56,7 @@ final class SamsungWalletClientTest extends TestCase
         @unlink($this->samsungPublicKeyPath);
     }
 
-    private function createClient(MockHttpClient $httpClient, ?NormalizerInterface $normalizer = null): SamsungWalletClient
+    private function createClient(MockHttpClient $httpClient, ?NormalizerInterface $normalizer = null, SamsungRegionEnum $region = SamsungRegionEnum::EU): SamsungWalletClient
     {
         $normalizer ??= WalletSerializerFactory::create();
         $credentials = new SamsungCredentials(
@@ -61,7 +64,7 @@ final class SamsungWalletClientTest extends TestCase
             $this->privateKeyPath,
             'cert-0001',
             publicKeyPath: $this->samsungPublicKeyPath,
-            region: SamsungRegionEnum::EU,
+            region: $region,
         );
         $authenticator = new SamsungRequestAuthenticator($credentials);
 
@@ -71,7 +74,6 @@ final class SamsungWalletClientTest extends TestCase
     private function createTemplate(): CardTemplate
     {
         return new CardTemplate(
-            templateRefId: '1234567890123456789',
             title: 'Coupon',
             countryCode: 'FR',
             cardType: CardTypeEnum::COUPON,
@@ -133,8 +135,6 @@ final class SamsungWalletClientTest extends TestCase
         self::assertSame(['ctemplate'], array_keys($capture['body']));
         self::assertSame([
             'cardTemplate' => [
-                'prtnrId' => 'partner-123',
-                'templateRefId' => '1234567890123456789',
                 'title' => 'Coupon',
                 'countryCode' => 'FR',
                 'cardType' => 'coupon',
@@ -144,38 +144,103 @@ final class SamsungWalletClientTest extends TestCase
         self::assertTrue($response->isSuccessful());
     }
 
-    public function testUpdateCardTemplatePostsToPathWithCardIdAndInjectsCardId(): void
+    public function testCreateCardTemplateRequiresTitle(): void
+    {
+        $template = $this->createTemplate();
+        $template->title = null;
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('"title"');
+        $this->createClient(new MockHttpClient())->createCardTemplate($template);
+    }
+
+    public function testUpdateCardTemplatePostsToPathWithCardIdOnly(): void
     {
         $capture = null;
-        $template = $this->createTemplate();
-        $template->saveInServerYn = true;
+        $template = new CardTemplate(saveInServerYn: true, testingModeOff: true);
         $this->createClient(self::captureInto($capture))->updateCardTemplate($template, 'card-123');
 
         self::assertSame(self::HOST . '/partner/v1/card/template/card-123', $capture['url']);
-
-        $payload = $this->openCardToken($capture['body']['ctemplate']);
-        self::assertArrayNotHasKey('card', $payload);
-        self::assertSame('partner-123', $payload['cardTemplate']['prtnrId']);
-        self::assertSame('card-123', $payload['cardTemplate']['cardId']);
-        self::assertSame('Y', $payload['cardTemplate']['saveInServerYn']);
+        self::assertSame(['method' => 'POST', 'path' => '/partner/v1/card/template/card-123'], self::authBinding($capture['headers']));
+        self::assertSame(
+            ['cardTemplate' => ['saveInServerYn' => 'Y', 'testingModeOff' => 'Y']],
+            $this->openCardToken($capture['body']['ctemplate']),
+        );
     }
 
-    public function testCardIdIsEncodedInPaths(): void
+    public function testAddCardForUserDoesNotDoubleWrapACard(): void
     {
-        $urls = [];
-        $client = $this->createClient(new MockHttpClient(static function ($method, $url) use (&$urls) {
-            $urls[] = $url;
+        $capture = null;
+        $card = new Card(CardTypeEnum::COUPON, CardSubTypeEnum::OTHERS, []);
+        $client = $this->createClient(self::captureInto($capture, ''));
 
-            return new MockResponse('{}', ['http_code' => 200]);
-        }));
+        $response = $client->addCardForUser('card-1', $card, new SamsungAccount(SamsungAccountTypeEnum::EMAIL, 'user@example.com'));
 
-        $client->updateCardTemplate($this->createTemplate(), 'card/../x');
-        $client->addCardForUser('card/../x', []);
-
+        self::assertTrue($response->isSuccessful());
+        self::assertSame(self::HOST . '/atw/v1/cards/card-1', $capture['url']);
+        self::assertSame(['method' => 'POST', 'path' => '/atw/v1/cards/card-1'], self::authBinding($capture['headers']));
         self::assertSame([
-            self::HOST . '/partner/v1/card/template/card%2F..%2Fx',
-            self::HOST . '/atw/v1/cards/card%2F..%2Fx',
-        ], $urls);
+            'card' => ['type' => 'coupon', 'subType' => 'others', 'data' => []],
+            'account' => ['type' => 'email', 'value' => 'user@example.com'],
+        ], $this->openCardToken($capture['body']['cdata']));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideCardArrays(): iterable
+    {
+        yield 'normalized envelope' => [['card' => ['type' => 'ticket', 'data' => []]]];
+        yield 'bare card object' => [['type' => 'ticket', 'data' => []]];
+    }
+
+    /**
+     * @param array<string, mixed> $card
+     */
+    #[DataProvider('provideCardArrays')]
+    public function testCardArraysAreWrappedOnce(array $card): void
+    {
+        $capture = null;
+        $client = $this->createClient(self::captureInto($capture));
+
+        $client->addCardForUser('card-1', $card, ['type' => 'phoneNumber', 'value' => '+33600000000']);
+        self::assertSame([
+            'card' => ['type' => 'ticket', 'data' => []],
+            'account' => ['type' => 'phoneNumber', 'value' => '+33600000000'],
+        ], $this->openCardToken($capture['body']['cdata']));
+
+        $client->updateCardForUser('card-1', $card);
+        self::assertSame(['card' => ['type' => 'ticket', 'data' => []]], $this->openCardToken($capture['body']['cdata']));
+    }
+
+    public function testAddCardForUserRejectsUnknownAccountType(): void
+    {
+        $this->expectException(\ValueError::class);
+        $this->createClient(new MockHttpClient())->addCardForUser('card-1', [], ['type' => 'twitter', 'value' => 'x']);
+    }
+
+    public function testSamsungAccountRejectsTooLongValue(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new SamsungAccount(SamsungAccountTypeEnum::CI, str_repeat('a', 65));
+    }
+
+    public function testKoreanRegionPrefixesProvisioningPaths(): void
+    {
+        $capture = null;
+        $client = $this->createClient(self::captureInto($capture), region: SamsungRegionEnum::KR);
+
+        $client->addCardForUser('card-1', []);
+        self::assertSame(self::HOST . '/KR/atw/v1/cards/card-1', $capture['url']);
+        self::assertSame(['method' => 'POST', 'path' => '/KR/atw/v1/cards/card-1'], self::authBinding($capture['headers']));
+
+        $client->updateCardForUser('card-1', []);
+        self::assertSame(self::HOST . '/KR/atw/v1/cards/card-1/updates', $capture['url']);
+        self::assertSame(['method' => 'POST', 'path' => '/KR/atw/v1/cards/card-1/updates'], self::authBinding($capture['headers']));
+
+        // Template APIs are not region-prefixed.
+        $client->getCardTemplate('card-1');
+        self::assertSame(self::HOST . '/partner/v1/card/template/card-1', $capture['url']);
     }
 
     public function testRateLimitExceptionOn429CarriesRetryAfter(): void

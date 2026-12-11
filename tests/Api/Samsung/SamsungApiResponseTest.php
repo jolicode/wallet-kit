@@ -19,6 +19,28 @@ final class SamsungApiResponseTest extends TestCase
     {
         self::assertFalse((new SamsungApiResponse(400, []))->isSuccessful());
         self::assertFalse((new SamsungApiResponse(500, []))->isSuccessful());
+        self::assertFalse((new SamsungApiResponse(400, ['resultCode' => '0']))->isSuccessful());
+    }
+
+    public function testResultCodeDecidesSuccessOf2xx(): void
+    {
+        self::assertTrue((new SamsungApiResponse(200, ['resultCode' => '0', 'resultMessage' => 'SUCCESS']))->isSuccessful());
+        self::assertTrue((new SamsungApiResponse(200, ['resultCode' => 0]))->isSuccessful());
+        self::assertFalse((new SamsungApiResponse(200, ['resultCode' => '4001']))->isSuccessful());
+    }
+
+    public function testAccessors(): void
+    {
+        $response = new SamsungApiResponse(200, ['cardId' => '3hdpejr6qi380', 'resultCode' => '0', 'resultMessage' => 'SUCCESS']);
+
+        self::assertSame('3hdpejr6qi380', $response->getCardId());
+        self::assertSame('0', $response->getResultCode());
+        self::assertSame('SUCCESS', $response->getResultMessage());
+
+        $response = new SamsungApiResponse(200, []);
+        self::assertNull($response->getCardId());
+        self::assertNull($response->getResultCode());
+        self::assertNull($response->getResultMessage());
     }
 
     public function testGetStatusCode(): void

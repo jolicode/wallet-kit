@@ -1,5 +1,17 @@
 # Upgrade guide
 
+## Samsung API client and card templates (unreleased)
+
+| Before | After |
+|--------|-------|
+| `new CardTemplate(templateRefId: '…', title: '…', …)` | Drop `templateRefId`: Samsung no longer documents it. `title` is the first argument, optional on update, required by `createCardTemplate()`. |
+| `CardTemplateNormalizer::PARTNER_ID` / `CARD_ID` context keys | Removed: the partner ID is sent in the `x-smcs-partner-id` header and the template `cardId` in the update path. |
+| `SamsungApiResponse::isSuccessful()` true on any 2xx | Also requires `resultCode` `"0"` when the body has one. Check `getResultCode()` / `getResultMessage()` on failure. |
+| `addCardForUser($cardId, $serializer->normalize($card))` sent `{card: {card: …}}` | Sent once-wrapped. Pass the `Card` object directly. |
+| `addCardForUser(…, ['type' => 'anything', …])` | The account type must be a `SamsungAccountTypeEnum` value (`\ValueError` otherwise) and the value 1 to 64 characters. |
+| `SamsungRegionEnum::KR` had no effect | `addCardForUser()` / `updateCardForUser()` call `/KR/atw/v1/cards/…`. |
+| `samsungAddToWalletUrl()` with a `cdata` token over 2048 characters | Throws `SamsungCdataTooLongException`. Use `samsungDataFetchUrl()` or `addCardForUser()`. |
+
 ## Samsung payload and builder mapping fixes (unreleased)
 
 ### Builders

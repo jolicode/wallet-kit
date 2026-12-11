@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\MissingServiceException;
+use Jolicode\WalletKit\Exception\Api\SamsungCdataTooLongException;
 
 final class IssuanceHelper
 {
@@ -21,6 +22,11 @@ final class IssuanceHelper
     private const SAMSUNG_CARD_ID_MAX_LENGTH = 32;
     private const SAMSUNG_REF_ID_MAX_LENGTH = 128;
     private const SAMSUNG_ADATA_MAX_LENGTH = 16;
+
+    /**
+     * Maximum length of the "cdata" token of a Data Transmit Link.
+     */
+    public const SAMSUNG_CDATA_MAX_LENGTH = 2048;
 
     public function __construct(
         private readonly ?GoogleSaveLinkGenerator $googleSaveLinkGen = null,
@@ -64,9 +70,11 @@ final class IssuanceHelper
      * an email or a QR code. For links that must stay valid, use samsungDataFetchUrl().
      *
      * @param string $cardId     card template ID from the Samsung Wallet Partners portal (max 32 chars)
-     * @param string $cdataToken JWS-wrapped JWE card payload, produced by SamsungCardTokenizer
+     * @param string $cdataToken JWS-wrapped JWE card payload, produced by SamsungCardTokenizer (max 2048 chars)
      *
      * @return string https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}
+     *
+     * @throws SamsungCdataTooLongException when the token is longer than 2048 characters
      */
     public function samsungAddToWalletUrl(string $cardId, string $cdataToken): string
     {
@@ -74,6 +82,10 @@ final class IssuanceHelper
 
         if ('' === $cdataToken) {
             throw new \ValueError('The Samsung "cdata" token must not be empty.');
+        }
+
+        if (\strlen($cdataToken) > self::SAMSUNG_CDATA_MAX_LENGTH) {
+            throw new SamsungCdataTooLongException(\strlen($cdataToken), self::SAMSUNG_CDATA_MAX_LENGTH);
         }
 
         return \sprintf('%s/%s#Clip?cdata=%s', self::SAMSUNG_ATW_BASE, rawurlencode($cardId), rawurlencode($cdataToken));

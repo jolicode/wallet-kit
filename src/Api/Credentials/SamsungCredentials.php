@@ -18,7 +18,8 @@ final readonly class SamsungCredentials
      *                                          encrypt card data tokens ("cdata" / "ctemplate" JWE) and
      *                                          used to verify inbound notification signatures; when null,
      *                                          bundle callbacks accept requests while logging a warning.
-     * @param SamsungRegionEnum $region         partner region (every region uses the public service domain)
+     * @param SamsungRegionEnum $region         partner region: every region uses the public service domain,
+     *                                          KR prefixes the "/atw" provisioning paths with "/KR"
      */
     public function __construct(
         public string $partnerId,
