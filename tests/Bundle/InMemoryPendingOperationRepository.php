@@ -13,8 +13,13 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     /** @var list<PendingOperation> */
     public array $enqueued = [];
 
+    /** @var list<int> size of each enqueue() call */
+    public array $enqueueCallSizes = [];
+
     public function enqueue(array $operations): void
     {
+        $this->enqueueCallSizes[] = \count($operations);
+
         foreach ($operations as $operation) {
             $this->enqueued[] = $operation;
         }

@@ -7,6 +7,7 @@ use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return static function (ContainerConfigurator $container): void {
@@ -17,6 +18,7 @@ return static function (ContainerConfigurator $container): void {
             service('messenger.default_bus'),
             service(PendingOperationRepositoryInterface::class),
             service(PassRegistrationRepositoryInterface::class),
+            param('wallet_kit.apple.push_batch_size'),
         ])
     ;
     $services->alias(ThrottledPushDispatcher::class, 'wallet_kit.push.throttled_dispatcher');

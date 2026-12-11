@@ -45,13 +45,16 @@ return static function (WalletKitConfig $config): void {
         ->certificatePath('%kernel.project_dir%/var/credentials/pass.p12')
         ->certificatePassword('%env(APPLE_CERTIFICATE_PASSWORD)%')
         ->wwdrCertificatePath(null) // uses bundled WWDR CA by default
-        ->apnsKeyPath('%kernel.project_dir%/var/credentials/AuthKey.p8')
+        ->apnsAuth(null)          // jwt | certificate; null: jwt when the three apnsKey* settings are set, certificate otherwise
+        ->apnsKeyPath('%kernel.project_dir%/var/credentials/AuthKey.p8') // optional: token-based APNs push
         ->apnsKeyId('%env(APPLE_APNS_KEY_ID)%')
         ->apnsTeamId('%env(APPLE_TEAM_ID)%')
+        ->apnsCertificatePath(null)     // optional: P12 for certificate-based push (default: certificatePath)
+        ->apnsCertificatePassword(null)
         ->teamIdentifier('%env(APPLE_TEAM_ID)%')
         ->passTypeIdentifier('pass.com.example.mypass')
-        ->apnsSandbox(false)
         ->webServiceUrl(null)     // optional https:// base URL of the Apple Web Service, see WalletContextFactory
+        ->strictImageValidation(false) // reject unknown image names, non-PNG files and oversized images
         ->pushBatchSize(500)      // max push notifications per batch
         ->pushBatchInterval(300)  // seconds between batches
     ;
@@ -103,8 +106,10 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | Node | Key | Default |
 |---|---|---|
 | root | `route_prefix` | `/wallet-kit` |
-| `apple` | `wwdrCertificatePath`, `apnsKeyPath`, `apnsKeyId`, `apnsTeamId`, `teamIdentifier`, `passTypeIdentifier` | `null` |
-| `apple` | `apnsSandbox` | `false` |
+| `apple` | `wwdrCertificatePath`, `apnsKeyPath`, `apnsKeyId`, `apnsTeamId`, `apnsCertificatePath`, `apnsCertificatePassword`, `teamIdentifier`, `passTypeIdentifier` | `null` |
+| `apple` | `apnsAuth` | `null` (`jwt` when `apnsKeyPath`, `apnsKeyId` and `apnsTeamId` are all set, `certificate` otherwise) |
+| `apple` | `strictImageValidation` | `false` |
+| `apple` | `apnsSandbox` | `false`. **Deprecated**: pass update pushes only work in production. `true` still selects the sandbox host until 2.0 |
 | `google` | `issuerId` | `null` (callbacks are rejected) |
 | `google` | `callbackKeysUrl` | `https://pay.google.com/gp/m/issuer/keys` |
 | `google` | `secretToken` | `null` (no `?token=` check) |
@@ -125,6 +130,15 @@ Source: [`Configuration`](../src/Bundle/DependencyInjection/Configuration.php)
 ### Several Apple pass type identifiers
 
 The top-level Apple certificate signs `passTypeIdentifier` — or any pass type identifier when `passTypeIdentifier` is null. Each entry of `passTypes` (pass type identifier => `certificatePath` / `certificatePassword`) registers an extra pass type identifier signed with its own certificate; the other Apple settings (WWDR, APNs, team identifier) are shared. All packagers are collected in `wallet_kit.apple.packager_registry` ([`ApplePassPackagerRegistry`](../src/Api/Apple/ApplePassPackagerRegistry.php)), which the Apple Web Service uses to sign each pass with the right certificate.
+
+### APNs authentication
+
+Apple Wallet pass update pushes authenticate with either:
+
+- `certificate`: the pass type certificate, over mutual TLS. This is what Apple documents for passes, and needs nothing beyond the signing P12. Each pass type identifier is pushed with its own certificate: the top-level one for `passTypeIdentifier` (or `apnsCertificatePath` when set), and each `passTypes` entry's certificate for that pass type.
+- `jwt`: a P8 key (`apnsKeyPath`, `apnsKeyId`, `apnsTeamId`). One key serves every pass type of the team.
+
+`apnsAuth` picks one explicitly. Without it, the bundle uses `jwt` when the three P8 settings are set and `certificate` otherwise. `apnsAuth: jwt` without the P8 settings is a configuration error.
 
 ---
 
@@ -150,6 +164,10 @@ Every bundle service that serializes wallet payloads (packagers, API clients, pr
 |---|---|
 | `wallet_kit.credentials.apple` | `AppleCredentials` |
 | `wallet_kit.auth.apple_apns_jwt` | `AppleApnsJwtProvider` |
+| `wallet_kit.auth.apple_apns_jwt_authenticator` | `AppleApnsJwtAuthenticator` |
+| `wallet_kit.auth.apple_apns_certificate` | `AppleApnsCertificateAuthenticator` (one TLS identity per pass type) |
+| `wallet_kit.apple.apns_authenticator` | alias of one of the two above, per `apnsAuth` (also aliased as `ApnsAuthenticatorInterface`) |
+| `wallet_kit.apple.bundler` | `ApplePassBundler` (`.pkpasses` bundles) |
 | `wallet_kit.apple.packager` | `ApplePassPackager` |
 | `wallet_kit.apple.packager_registry` | `ApplePassPackagerRegistry` |
 | `wallet_kit.credentials.apple.<passTypeIdentifier>` | `AppleCredentials` (one per `passTypes` entry, no class alias) |
@@ -338,9 +356,9 @@ final class MyApplePassProvider implements ApplePassProviderInterface
     }
 
     /**
-     * @return array<string, string> filename => local path or URL
+     * @return array<string, string>|ApplePassImages filename => local path
      */
-    public function getPassImages(string $passTypeIdentifier, string $serialNumber): array
+    public function getPassImages(string $passTypeIdentifier, string $serialNumber): array|ApplePassImages
     {
         return [
             'icon.png' => '/path/to/icon.png',
@@ -495,7 +513,20 @@ The hook is best-effort: every callback runs inside a try/catch — an exception
 
 ### Localized passes
 
-Implement [`ApplePassLocalizationProviderInterface`](../src/Bundle/Apple/ApplePassLocalizationProviderInterface.php) **on the same service** as your `ApplePassProviderInterface` to ship `{locale}.lproj/pass.strings` files in the served passes. Localized images are returned by `getPassImages()` under `{locale}.lproj/{image}.png` keys.
+Implement [`ApplePassLocalizationProviderInterface`](../src/Bundle/Apple/ApplePassLocalizationProviderInterface.php) **on the same service** as your `ApplePassProviderInterface` to ship `{locale}.lproj/pass.strings` files in the served passes. Strings with non-ASCII characters are written as UTF-16, as Apple asks. Localized images are returned by `getPassImages()`, either under `{locale}.lproj/{image}.png` keys or through [`ApplePassImages`](../src/Api/Apple/ApplePassImages.php):
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApplePassImageEnum;
+use Jolicode\WalletKit\Api\Apple\ApplePassImages;
+
+public function getPassImages(string $passTypeIdentifier, string $serialNumber): ApplePassImages
+{
+    return (new ApplePassImages())
+        ->add(ApplePassImageEnum::ICON, '/path/to/icon.png')
+        ->add(ApplePassImageEnum::LOGO, '/path/to/logo@2x.png', scale: 2)
+        ->add(ApplePassImageEnum::LOGO, '/path/to/logo-fr@2x.png', scale: 2, locale: 'fr');
+}
+```
 
 ```php
 use Jolicode\WalletKit\Bundle\Apple\ApplePassLocalizationProviderInterface;
@@ -760,8 +791,29 @@ final class PassUpdateController
         // Enqueues push notifications for all registered devices
         $count = $this->pushDispatcher->dispatchUpdateNotifications($passTypeId, $serialNumber);
     }
+
+    /**
+     * @param list<string> $serialNumbers
+     */
+    public function notifyUpdates(string $passTypeId, array $serialNumbers): void
+    {
+        // Every device registered for any of these passes, each pushed once
+        $count = $this->pushDispatcher->dispatchUpdateNotificationsForSerialNumbers($passTypeId, $serialNumbers);
+    }
+
+    public function notifyAll(string $passTypeId): void
+    {
+        // Every device registered for a pass of this type, each pushed once
+        $count = $this->pushDispatcher->dispatchUpdateNotificationsForPassType($passTypeId);
+    }
 }
 ```
+
+A push only tells a device that something changed for a pass type. The device then asks the web service for every serial number updated since its last sync (`GET /v1/devices/{deviceId}/registrations/{passTypeId}?passesUpdatedSince=…`). So a device is pushed once per dispatch, however many of its passes changed, and `getUpdatedSerialNumbers()` must return every changed serial.
+
+Push tokens are read and queued in chunks of `pushBatchSize`, so pushing a whole pass type never loads every registration at once. All chunks of one dispatch share one batch group, which the handler sends at `pushBatchSize` pushes every `pushBatchInterval` seconds. For a push that covers several passes, the queued payload has no `serialNumber`.
+
+`dispatchUpdateNotificationsForSerialNumbers()` and `dispatchUpdateNotificationsForPassType()` use the bulk lookups of [`PushTokenLookupRepositoryInterface`](../src/Bundle/Repository/PushTokenLookupRepositoryInterface.php), which `DoctrinePassRegistrationRepository` implements. With a custom registration repository that does not implement it, the multi-serial dispatch falls back to one `findPushTokens()` call per serial, and the pass-type dispatch throws a `\LogicException`.
 
 Source: [`ThrottledPushDispatcher`](../src/Bundle/Push/ThrottledPushDispatcher.php)
 
@@ -1040,6 +1092,8 @@ Register it as the interface:
 $services->set(PassRegistrationRepositoryInterface::class, RedisPassRegistrationRepository::class)
     ->args([/* ... */]);
 ```
+
+To push several serial numbers in one query, or a whole pass type, also implement [`PushTokenLookupRepositoryInterface`](../src/Bundle/Repository/PushTokenLookupRepositoryInterface.php) on the same class. It has two methods: `findPushTokensForSerialNumbers()` returns the distinct tokens, and `iteratePushTokensForPassType()` yields the distinct tokens in chunks. See [Dispatchers](#dispatchers).
 
 The same applies to [`PendingOperationRepositoryInterface`](../src/Bundle/Repository/PendingOperationRepositoryInterface.php) if you want to replace the default [`DoctrinePendingOperationRepository`](../src/Bundle/Repository/DoctrinePendingOperationRepository.php). Besides the queue methods (`enqueue`, `dequeue`, `markSuccess`, `markFailed`, `release`, `resetStaleProcessing`, `countPending`, `findPendingBatchGroups`), it needs:
 

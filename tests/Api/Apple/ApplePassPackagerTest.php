@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Api\Apple;
 
+use Jolicode\WalletKit\Api\Apple\ApplePassImageEnum;
+use Jolicode\WalletKit\Api\Apple\ApplePassImages;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
@@ -73,7 +75,7 @@ final class ApplePassPackagerTest extends TestCase
         );
     }
 
-    private function createPackager(?string $wwdrPath = null): ApplePassPackager
+    private function createPackager(?string $wwdrPath = null, bool $strictImageValidation = false): ApplePassPackager
     {
         $serializer = BuilderTestSerializerFactory::create();
         $credentials = new AppleCredentials(
@@ -82,7 +84,7 @@ final class ApplePassPackagerTest extends TestCase
             wwdrCertificatePath: $wwdrPath ?? $this->wwdrPath,
         );
 
-        return new ApplePassPackager($serializer, $credentials);
+        return new ApplePassPackager($serializer, $credentials, $strictImageValidation);
     }
 
     public function testPackageProducesValidZip(): void
@@ -648,5 +650,245 @@ final class ApplePassPackagerTest extends TestCase
         self::assertTrue(ApplePassPackager::isValidPersonalizationToken(rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=')));
         self::assertTrue(ApplePassPackager::isValidPersonalizationToken(bin2hex(random_bytes(32))));
         self::assertTrue(ApplePassPackager::isValidPersonalizationToken(str_repeat('a', 1024)));
+    }
+
+    public function testNonAsciiPassStringsAreUtf16WithByteOrderMark(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $files = self::unzip($this->createPackager()->package($this->createPass(), ['icon.png' => $iconPath], [
+                'fr' => ['greeting' => 'Café crème'],
+                'en' => ['greeting' => 'Coffee'],
+            ]));
+        } finally {
+            @unlink($iconPath);
+        }
+
+        $fr = $files['fr.lproj/pass.strings'];
+        self::assertStringStartsWith("\xFF\xFE", $fr, 'UTF-16LE byte order mark');
+        self::assertSame("\"greeting\" = \"Café crème\";\n", mb_convert_encoding(substr($fr, 2), 'UTF-8', 'UTF-16LE'));
+
+        // ASCII-only files stay as they are.
+        self::assertSame("\"greeting\" = \"Coffee\";\n", $files['en.lproj/pass.strings']);
+    }
+
+    public function testPassStringsRejectInvalidUtf8(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+
+        $this->expectException(PackagingException::class);
+        $this->expectExceptionMessage('valid UTF-8');
+
+        try {
+            $this->createPackager()->package($this->createPass(), ['icon.png' => $iconPath], ['fr' => ['k' => "\xC3\x28"]]);
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testLocaleWithSlashIsRejected(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+
+        $this->expectException(PackagingException::class);
+        $this->expectExceptionMessage('Invalid localization locale');
+
+        try {
+            $this->createPackager()->package($this->createPass(), ['icon.png' => $iconPath], ['en/US' => ['k' => 'v']]);
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testPackageAcceptsApplePassImages(): void
+    {
+        $iconPath = $this->createTempImage('icon');
+        $logoPath = $this->createTempImage('logo-zh');
+
+        try {
+            $images = (new ApplePassImages())
+                ->add(ApplePassImageEnum::ICON, $iconPath)
+                ->add(ApplePassImageEnum::LOGO, $logoPath, scale: 2, locale: 'zh-Hans');
+
+            $files = self::unzip($this->createPackager()->package($this->createPass(), $images));
+        } finally {
+            @unlink($iconPath);
+            @unlink($logoPath);
+        }
+
+        self::assertSame('icon', $files['icon.png']);
+        self::assertSame('logo-zh', $files['zh-Hans.lproj/logo@2x.png']);
+    }
+
+    public function testStrictValidationAcceptsWellFormedImages(): void
+    {
+        $paths = [
+            'icon.png' => $this->createTempImage(self::png(38, 38)),
+            'icon@2x.png' => $this->createTempImage(self::png(76, 76)),
+            'zh-Hans.lproj/logo@3x.png' => $this->createTempImage(self::png(480, 150)),
+            'strip@2x.png' => $this->createTempImage(self::png(750, 196)),
+        ];
+
+        try {
+            $files = self::unzip($this->createPackager(strictImageValidation: true)->package($this->createPass(), $paths, ['zh-Hans' => ['k' => 'v']]));
+        } finally {
+            array_map(unlink(...), $paths);
+        }
+
+        self::assertArrayHasKey('zh-Hans.lproj/logo@3x.png', $files);
+        self::assertArrayHasKey('zh-Hans.lproj/pass.strings', $files);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideInvalidStrictImages(): iterable
+    {
+        yield 'unknown image name' => ['banner.png', 'png:10x10', 'Unexpected image file name'];
+        yield 'unsupported scale' => ['icon@4x.png', 'png:10x10', 'Unexpected image file name'];
+        yield 'not a png file name' => ['icon.jpg', 'png:10x10', 'Unexpected image file name'];
+        yield 'malformed locale' => ['english!.lproj/logo.png', 'png:10x10', 'Unexpected image file name'];
+        yield 'not png content' => ['logo.png', 'GIF89a not really', 'is not a PNG file'];
+        yield 'too wide at @1x' => ['logo.png', 'png:161x50', 'larger than the 160x50 maximum'];
+        yield 'too tall at @2x' => ['footer@2x.png', 'png:572x31', 'larger than the 572x30 maximum'];
+    }
+
+    #[DataProvider('provideInvalidStrictImages')]
+    public function testStrictValidationRejectsInvalidImages(string $filename, string $content, string $message): void
+    {
+        if (str_starts_with($content, 'png:')) {
+            [$width, $height] = array_map(intval(...), explode('x', substr($content, 4)));
+            $content = self::png($width, $height);
+        }
+
+        $iconPath = $this->createTempImage(self::png(38, 38));
+        $imagePath = $this->createTempImage($content);
+
+        $this->expectException(PackagingException::class);
+        $this->expectExceptionMessage($message);
+
+        try {
+            $this->createPackager(strictImageValidation: true)->package($this->createPass(), ['icon.png' => $iconPath, $filename => $imagePath]);
+        } finally {
+            @unlink($iconPath);
+            @unlink($imagePath);
+        }
+    }
+
+    public function testStrictValidationRejectsMalformedLocalizationLocale(): void
+    {
+        $iconPath = $this->createTempImage(self::png(38, 38));
+
+        $this->expectException(PackagingException::class);
+        $this->expectExceptionMessage('Invalid .lproj locale');
+
+        try {
+            $this->createPackager(strictImageValidation: true)->package($this->createPass(), ['icon.png' => $iconPath], ['english!' => ['k' => 'v']]);
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    public function testLenientModeKeepsArbitraryImages(): void
+    {
+        $iconPath = $this->createTempImage('not a png');
+        $extraPath = $this->createTempImage('extra');
+
+        try {
+            $files = self::unzip($this->createPackager()->package($this->createPass(), ['icon.png' => $iconPath, 'banner.png' => $extraPath]));
+        } finally {
+            @unlink($iconPath);
+            @unlink($extraPath);
+        }
+
+        self::assertSame('extra', $files['banner.png']);
+    }
+
+    public function testPemCertificateGivenInsteadOfP12IsExplained(): void
+    {
+        $pemPath = $this->createTempImage("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n");
+
+        try {
+            $this->assertSigningFailsWith($pemPath, 'test', 'is PEM-encoded, a PKCS#12 (.p12) file is expected');
+        } finally {
+            @unlink($pemPath);
+        }
+    }
+
+    public function testCorruptP12IsExplained(): void
+    {
+        $corruptPath = $this->createTempImage(random_bytes(256));
+
+        try {
+            $this->assertSigningFailsWith($corruptPath, 'test', 'invalid or corrupt PKCS#12 file');
+        } finally {
+            @unlink($corruptPath);
+        }
+    }
+
+    public function testWrongP12PasswordIsExplained(): void
+    {
+        $this->assertSigningFailsWith($this->p12Path, 'not-the-password', 'wrong password');
+    }
+
+    private function assertSigningFailsWith(string $p12Path, string $password, string $message): void
+    {
+        $packager = new ApplePassPackager(BuilderTestSerializerFactory::create(), new AppleCredentials(
+            certificatePath: $p12Path,
+            certificatePassword: $password,
+            wwdrCertificatePath: $this->wwdrPath,
+        ));
+
+        $iconPath = $this->createTempImage('icon');
+
+        try {
+            $packager->package($this->createPass(), ['icon.png' => $iconPath]);
+            self::fail('Expected a PackagingException.');
+        } catch (PackagingException $e) {
+            self::assertStringContainsString($message, $e->getMessage());
+        } finally {
+            @unlink($iconPath);
+        }
+    }
+
+    /**
+     * @return array<string, string> file name => content
+     */
+    private static function unzip(string $zipContent): array
+    {
+        $tmpZip = tempnam(sys_get_temp_dir(), 'wallet_kit_test_zip_');
+        self::assertNotFalse($tmpZip);
+        file_put_contents($tmpZip, $zipContent);
+
+        try {
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open($tmpZip));
+
+            $files = [];
+            for ($i = 0; $i < $zip->numFiles; ++$i) {
+                $name = (string) $zip->getNameIndex($i);
+                $files[$name] = (string) $zip->getFromIndex($i);
+            }
+            $zip->close();
+
+            return $files;
+        } finally {
+            @unlink($tmpZip);
+        }
+    }
+
+    /**
+     * A valid, blank RGBA PNG without the GD extension.
+     */
+    private static function png(int $width, int $height): string
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', \strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $rows = str_repeat("\x00" . str_repeat("\x00", $width * 4), $height);
+
+        return "\x89PNG\r\n\x1a\n"
+            . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0))
+            . $chunk('IDAT', (string) gzcompress($rows))
+            . $chunk('IEND', '');
     }
 }

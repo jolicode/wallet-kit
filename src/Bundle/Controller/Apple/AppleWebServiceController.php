@@ -212,7 +212,7 @@ final class AppleWebServiceController
 
         $pkpassContent = $packager->package($builtPass->apple(), $images, $localizations, $personalization);
 
-        $headers = ['Content-Type' => 'application/vnd.apple.pkpass'];
+        $headers = ['Content-Type' => ApplePassPackager::MIME_TYPE_PKPASS];
         if (null !== $lastModified) {
             $headers['Last-Modified'] = $lastModified->setTimezone(new \DateTimeZone('UTC'))->format(self::HTTP_DATE_FORMAT);
         }

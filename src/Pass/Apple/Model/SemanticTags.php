@@ -130,20 +130,20 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
 class SemanticTags
 {
     /**
-     * @param Seat[]|null        $seats
-     * @param string[]|null      $performerNames
-     * @param string[]|null      $artistIDs
-     * @param string[]|null      $departureLocationSecurityPrograms
-     * @param string[]|null      $destinationLocationSecurityPrograms
-     * @param string[]|null      $passengerEligibleSecurityPrograms
-     * @param string[]|null      $passengerAirlineSSRs
-     * @param string[]|null      $passengerCapabilities
-     * @param string[]|null      $passengerInformationSSRs
-     * @param string[]|null      $passengerServiceSSRs
-     * @param string[]|null      $loungePlaceIDs
-     * @param WifiNetwork[]|null $wifiAccess
-     * @param string[]|null      $albumIDs
-     * @param string[]|null      $playlistIDs
+     * @param Seat[]|null                                  $seats
+     * @param string[]|null                                $performerNames
+     * @param string[]|null                                $artistIDs
+     * @param list<TransitSecurityProgramEnum|string>|null $departureLocationSecurityPrograms   strings are deprecated, use TransitSecurityProgramEnum
+     * @param list<TransitSecurityProgramEnum|string>|null $destinationLocationSecurityPrograms strings are deprecated, use TransitSecurityProgramEnum
+     * @param list<TransitSecurityProgramEnum|string>|null $passengerEligibleSecurityPrograms   strings are deprecated, use TransitSecurityProgramEnum
+     * @param string[]|null                                $passengerAirlineSSRs
+     * @param list<PassengerCapabilityEnum|string>|null    $passengerCapabilities               strings are deprecated, use PassengerCapabilityEnum
+     * @param string[]|null                                $passengerInformationSSRs
+     * @param string[]|null                                $passengerServiceSSRs
+     * @param string[]|null                                $loungePlaceIDs
+     * @param WifiNetwork[]|null                           $wifiAccess
+     * @param string[]|null                                $albumIDs
+     * @param string[]|null                                $playlistIDs
      */
     public function __construct(
         // -- General / Event --

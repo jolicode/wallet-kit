@@ -27,10 +27,12 @@ $credentials = new AppleCredentials(
     passTypeIdentifier: $passTypeId,
 );
 
+// Pass update pushes only work in the production APNs environment.
+// Without a .p8 key, push with the pass type certificate instead:
+// new AppleApnsCertificateAuthenticator(new AppleCredentials('/path/to/pass.p12', 'password'))
 $notifier = new ApplePushNotifier(
     httpClient: HttpClient::create(),
-    jwtProvider: new AppleApnsJwtProvider($credentials),
-    sandbox: false,
+    authenticator: new AppleApnsJwtProvider($credentials),
 );
 
 echo '→ Sending APNS update notification to token ' . substr($pushToken, 0, 12) . "...\n";

@@ -14,6 +14,9 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 final class ApplePassPackager
 {
+    public const MIME_TYPE_PKPASS = 'application/vnd.apple.pkpass';
+    public const MIME_TYPE_PKPASSES = 'application/vnd.apple.pkpasses';
+
     private const RESERVED_FILENAMES = ['pass.json', 'manifest.json', 'signature', 'personalization.json'];
 
     /**
@@ -27,9 +30,15 @@ final class ApplePassPackager
     /** @var list<string> Temporary files created for signing/WLDR conversion */
     private array $tempFiles = [];
 
+    /**
+     * @param bool $strictImageValidation reject image files Wallet would ignore or refuse: names other than
+     *                                    "[{locale}.lproj/]{image}[@2x|@3x].png" (see ApplePassImageEnum),
+     *                                    non-PNG content and images larger than Apple's maximum size
+     */
     public function __construct(
         private readonly SerializerInterface $serializer,
         private readonly AppleCredentials $credentials,
+        private readonly bool $strictImageValidation = false,
     ) {
         if (!\extension_loaded('openssl')) {
             throw new MissingExtensionException('The "openssl" PHP extension is required for Apple .pkpass signing.');
@@ -82,18 +91,24 @@ final class ApplePassPackager
     }
 
     /**
-     * @param Pass                                 $pass            The Apple pass model
-     * @param array<string, string>                $images          Filename => local file path.
-     *                                                              Remote URLs are intentionally NOT supported (SSRF safety).
-     * @param array<string, array<string, string>> $localizations   Locale => [key => value] for .lproj/pass.strings.
-     *                                                              Localized images go in $images as "{locale}.lproj/{image}.png".
-     * @param Personalization|null                 $personalization Writes personalization.json (reward enrollment). Requires
-     *                                                              an NFC payload on the pass and a "personalizationLogo.png" image.
+     * @param Pass                                  $pass            The Apple pass model
+     * @param array<string, string>|ApplePassImages $images          Filename => local file path, or an ApplePassImages
+     *                                                               builder. Remote URLs are intentionally NOT supported
+     *                                                               (SSRF safety).
+     * @param array<string, array<string, string>>  $localizations   Locale => [key => value] for .lproj/pass.strings.
+     *                                                               Localized images go in $images as
+     *                                                               "{locale}.lproj/{image}.png" (see ApplePassImages).
+     * @param Personalization|null                  $personalization Writes personalization.json (reward enrollment). Requires
+     *                                                               an NFC payload on the pass and a "personalizationLogo.png" image.
      *
      * @return string Raw .pkpass binary (ZIP)
      */
-    public function package(Pass $pass, array $images, array $localizations = [], ?Personalization $personalization = null): string
+    public function package(Pass $pass, array|ApplePassImages $images, array $localizations = [], ?Personalization $personalization = null): string
     {
+        if ($images instanceof ApplePassImages) {
+            $images = $images->toArray();
+        }
+
         if (!\array_key_exists('icon.png', $images)) {
             throw new PackagingException('Apple requires at least "icon.png" in the pass bundle.');
         }
@@ -116,11 +131,12 @@ final class ApplePassPackager
 
         // 3. Generate .lproj/pass.strings for each locale
         foreach ($localizations as $locale => $strings) {
-            $stringsContent = $this->buildPassStrings($strings);
+            $locale = (string) $locale;
+            $this->assertLocale($locale);
 
             $localizationFilename = \sprintf('%s.lproj/pass.strings', $locale);
             $this->assertImageFilename($localizationFilename);
-            $files[$localizationFilename] = $stringsContent;
+            $files[$localizationFilename] = $this->buildPassStrings($strings);
         }
 
         if (null !== $personalization) {
@@ -140,7 +156,7 @@ final class ApplePassPackager
         $files['signature'] = $signature;
 
         // 6. Create ZIP archive
-        return $this->createZip($files);
+        return ZipArchiveWriter::create($files);
     }
 
     /**
@@ -170,6 +186,32 @@ final class ApplePassPackager
         }
     }
 
+    private function assertLocale(string $locale): void
+    {
+        if ('' === $locale || str_contains($locale, '/') || str_contains($locale, '\\')) {
+            throw new PackagingException(\sprintf('Invalid localization locale "%s".', $locale));
+        }
+
+        if ($this->strictImageValidation && !ApplePassImages::isValidLocale($locale)) {
+            throw new PackagingException(\sprintf('Invalid .lproj locale "%s" (expected e.g. "fr", "en-GB" or "zh-Hans").', $locale));
+        }
+    }
+
+    /**
+     * @return array{0: ApplePassImageEnum, 1: int} the image and its scale
+     */
+    private static function parseImageFilename(string $filename): array
+    {
+        $names = implode('|', array_map(static fn (ApplePassImageEnum $case): string => $case->value, ApplePassImageEnum::cases()));
+        $pattern = \sprintf('/^(?:([^\/]+)\.lproj\/)?(%s)(?:@([23])x)?\.png$/D', $names);
+
+        if (1 !== preg_match($pattern, $filename, $matches) || ('' !== $matches[1] && !ApplePassImages::isValidLocale($matches[1]))) {
+            throw new PackagingException(\sprintf('Unexpected image file name "%s" in pass bundle: expected "[{locale}.lproj/]{image}[@2x|@3x].png" with image one of: %s.', $filename, str_replace('|', ', ', $names)));
+        }
+
+        return [ApplePassImageEnum::from($matches[2]), '' === ($matches[3] ?? '') ? 1 : (int) $matches[3]];
+    }
+
     private function readLocalImage(string $filename, string $path): string
     {
         $content = @file_get_contents($path);
@@ -178,17 +220,64 @@ final class ApplePassPackager
             throw new PackagingException(\sprintf('Unable to read image "%s" from local path "%s".', $filename, $path));
         }
 
+        if ($this->strictImageValidation) {
+            self::assertImageContent($filename, $content);
+        }
+
         return $content;
     }
 
+    private static function assertImageContent(string $filename, string $content): void
+    {
+        [$image, $scale] = self::parseImageFilename($filename);
+
+        $size = @getimagesizefromstring($content);
+
+        if (false === $size || \IMAGETYPE_PNG !== $size[2]) {
+            throw new PackagingException(\sprintf('Image "%s" is not a PNG file.', $filename));
+        }
+
+        $maxWidth = $image->maxWidth() * $scale;
+        $maxHeight = $image->maxHeight() * $scale;
+
+        if ($size[0] > $maxWidth || $size[1] > $maxHeight) {
+            throw new PackagingException(\sprintf('Image "%s" is %dx%d pixels, larger than the %dx%d maximum for "%s" at @%dx.', $filename, $size[0], $size[1], $maxWidth, $maxHeight, $image->value, $scale));
+        }
+    }
+
+    /**
+     * Apple asks for UTF-16 when the strings contain non-ASCII characters: such files
+     * are written as UTF-16LE with a byte order mark. ASCII-only files are left as is
+     * (ASCII reads the same as UTF-8).
+     *
+     * @param array<string, string> $strings
+     */
     private function buildPassStrings(array $strings): string
     {
         $lines = [];
         foreach ($strings as $key => $value) {
-            $lines[] = \sprintf('"%s" = "%s";', self::escapeStringValue($key), self::escapeStringValue($value));
+            $lines[] = \sprintf('"%s" = "%s";', self::escapeStringValue((string) $key), self::escapeStringValue($value));
         }
 
-        return implode("\n", $lines) . "\n";
+        $content = implode("\n", $lines) . "\n";
+
+        if (1 !== preg_match('//u', $content)) {
+            throw new PackagingException('Localized strings must be valid UTF-8.');
+        }
+
+        if (1 !== preg_match('/[^\x00-\x7F]/', $content)) {
+            return $content;
+        }
+
+        $utf16 = \function_exists('mb_convert_encoding')
+            ? mb_convert_encoding($content, 'UTF-16LE', 'UTF-8')
+            : iconv('UTF-8', 'UTF-16LE', $content);
+
+        if (false === $utf16) {
+            throw new PackagingException('Unable to encode the localized strings as UTF-16.');
+        }
+
+        return "\xFF\xFE" . $utf16;
     }
 
     private static function escapeStringValue(string $value): string
@@ -235,16 +324,11 @@ final class ApplePassPackager
     private function signDetached(string $data): string
     {
         // Load P12 certificate
-        $p12Content = @file_get_contents($this->credentials->certificatePath);
-
-        if (false === $p12Content) {
-            throw new PackagingException(\sprintf('Unable to read P12 certificate at "%s".', $this->credentials->certificatePath));
-        }
-
-        $certs = [];
-        if (!openssl_pkcs12_read($p12Content, $certs, $this->credentials->certificatePassword)) {
-            throw new PackagingException(\sprintf('Unable to parse P12 certificate at "%s". Check the password.', $this->credentials->certificatePath));
-        }
+        $certs = Pkcs12Reader::read(
+            $this->credentials->certificatePath,
+            $this->credentials->certificatePassword,
+            static fn (string $message): PackagingException => new PackagingException($message),
+        );
 
         $certResource = openssl_x509_read($certs['cert']);
 
@@ -351,44 +435,5 @@ final class ApplePassPackager
         }
 
         return $der;
-    }
-
-    /**
-     * @param array<string, string> $files filename => content
-     */
-    private function createZip(array $files): string
-    {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'wallet_kit_pkpass_');
-
-        if (false === $tmpFile) {
-            throw new PackagingException('Unable to create temporary file for ZIP archive.');
-        }
-
-        try {
-            $zip = new \ZipArchive();
-            $result = $zip->open($tmpFile, \ZipArchive::OVERWRITE);
-
-            if (true !== $result) {
-                throw new PackagingException(\sprintf('Unable to create ZIP archive (error code: %d).', $result));
-            }
-
-            foreach ($files as $filename => $content) {
-                if (false === $zip->addFromString($filename, $content)) {
-                    throw new PackagingException(\sprintf('Failed writing "%s" into the pass archive (disk full?).', $filename));
-                }
-            }
-
-            $zip->close();
-
-            $zipContent = file_get_contents($tmpFile);
-
-            if (false === $zipContent) {
-                throw new PackagingException('Unable to read the generated ZIP archive.');
-            }
-
-            return $zipContent;
-        } finally {
-            @unlink($tmpFile);
-        }
     }
 }

@@ -160,4 +160,43 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
         self::assertTrue($this->entityManager->isOpen());
         self::assertSame(['pt-2'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'));
     }
+
+    public function testFindPushTokensForSerialNumbersReturnsDistinctTokensOfThatPassType(): void
+    {
+        $this->repository->register('device-1', 'pass.com.example', 'S1', 'pt-1');
+        $this->repository->register('device-1', 'pass.com.example', 'S2', 'pt-1');
+        $this->repository->register('device-2', 'pass.com.example', 'S2', 'pt-2');
+        $this->repository->register('device-3', 'pass.com.example', 'S3', 'pt-3');
+        $this->repository->register('device-4', 'pass.com.other', 'S1', 'pt-4');
+
+        $tokens = $this->repository->findPushTokensForSerialNumbers('pass.com.example', ['S1', 'S2', 'S2', 'unknown']);
+        sort($tokens);
+
+        self::assertSame(['pt-1', 'pt-2'], $tokens);
+        self::assertSame([], $this->repository->findPushTokensForSerialNumbers('pass.com.example', []));
+    }
+
+    public function testIteratePushTokensForPassTypeYieldsEveryDistinctTokenOnceInChunks(): void
+    {
+        foreach (range(1, 7) as $i) {
+            $this->repository->register('device-' . $i, 'pass.com.example', 'S' . $i, \sprintf('pt-%02d', $i));
+        }
+        // Same device token on a second pass, and another pass type.
+        $this->repository->register('device-1', 'pass.com.example', 'S-extra', 'pt-01');
+        $this->repository->register('device-9', 'pass.com.other', 'S1', 'pt-99');
+
+        $chunks = iterator_to_array($this->repository->iteratePushTokensForPassType('pass.com.example', 3), false);
+
+        self::assertSame([['pt-01', 'pt-02', 'pt-03'], ['pt-04', 'pt-05', 'pt-06'], ['pt-07']], $chunks);
+        self::assertSame([], iterator_to_array($this->repository->iteratePushTokensForPassType('pass.com.none'), false));
+    }
+
+    public function testIteratePushTokensForPassTypeStopsOnAnExactlyFullLastChunk(): void
+    {
+        foreach (range(1, 4) as $i) {
+            $this->repository->register('device-' . $i, 'pass.com.example', 'S' . $i, 'pt-' . $i);
+        }
+
+        self::assertSame([['pt-1', 'pt-2'], ['pt-3', 'pt-4']], iterator_to_array($this->repository->iteratePushTokensForPassType('pass.com.example', 2), false));
+    }
 }
