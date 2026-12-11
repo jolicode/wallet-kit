@@ -523,7 +523,9 @@ The bundle ([`GoogleCallbackVerifier`](../src/Bundle/Google/GoogleCallbackVerifi
 
 1. checks the intermediate signing key is signed by one of Google's root keys, fetched
    from `callbackKeysUrl` (default `https://pay.google.com/gp/m/issuer/keys`) and cached
-   in `cache.app` for the duration of the response's `max-age`;
+   in `cache.app` for the duration of the response's `max-age` (never past the expiration
+   of the last key). Workers keep them in memory for at most an hour, and fetch them again
+   (at most once a minute) when none of the known keys is still valid;
 2. rejects an expired intermediate key;
 3. checks the message signature, with sender id `GooglePayPasses` and recipient id
    = your `issuerId`;
@@ -533,10 +535,13 @@ Invalid callbacks get `401`, bodies that are not JSON objects get `400`. Google 
 deliver the same callback more than once: the message `nonce` is remembered in
 `cache.app` until it expires, and duplicates are acknowledged with `200` without
 calling your handler again (without a `cache.app` pool, deduplication is skipped).
+If your handler throws, the nonce is released and the exception surfaces (`500`), so
+Google's retry is dispatched to your handler again.
 
 Valid `save`/`del` events are dispatched to your
 [`GoogleCallbackHandlerInterface`](../src/Bundle/Google/GoogleCallbackHandlerInterface.php)
-implementation. If no handler is registered, the endpoint returns `200 OK` silently.
+implementation, with the callback's `nonce` (`''` when Google omits it) and
+`expTimeMillis`. If no handler is registered, the endpoint returns `200 OK` silently.
 
 **`secretToken`** is an optional, additional guard. Google sends no custom header, so
 the secret travels in the URL: when set, requests must carry `?token=<secret>` — put
@@ -547,12 +552,13 @@ use Jolicode\WalletKit\Bundle\Google\GoogleCallbackHandlerInterface;
 
 final class MyGoogleCallbackHandler implements GoogleCallbackHandlerInterface
 {
-    public function onPassSaved(string $classId, string $objectId): void
+    public function onPassSaved(string $classId, string $objectId, string $nonce, int $expTimeMillis): void
     {
-        // A user saved the pass to their Google Wallet
+        // A user saved the pass to their Google Wallet.
+        // Throwing makes Google retry; keep this idempotent (e.g. keyed on $nonce).
     }
 
-    public function onPassDeleted(string $classId, string $objectId): void
+    public function onPassDeleted(string $classId, string $objectId, string $nonce, int $expTimeMillis): void
     {
         // A user deleted the pass from their Google Wallet
     }

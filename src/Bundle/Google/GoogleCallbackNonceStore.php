@@ -34,7 +34,7 @@ final class GoogleCallbackNonceStore
             return true;
         }
 
-        $item = $this->cache->getItem('wallet_kit.google_nonce.' . hash('sha256', $nonce));
+        $item = $this->cache->getItem(self::cacheKey($nonce));
 
         if ($item->isHit()) {
             return false;
@@ -45,5 +45,23 @@ final class GoogleCallbackNonceStore
         $this->cache->save($item);
 
         return true;
+    }
+
+    /**
+     * Forgets a nonce claimed by markSeen(), so that Google's retry of a callback
+     * whose handling failed is dispatched again instead of being treated as a duplicate.
+     */
+    public function release(string $nonce): void
+    {
+        if (null === $this->cache) {
+            return;
+        }
+
+        $this->cache->deleteItem(self::cacheKey($nonce));
+    }
+
+    private static function cacheKey(string $nonce): string
+    {
+        return 'wallet_kit.google_nonce.' . hash('sha256', $nonce);
     }
 }

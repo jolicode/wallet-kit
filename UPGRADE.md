@@ -86,3 +86,21 @@ Required-field validation runs after `mutateGoogle()` / `mutateSamsung()`, so a 
 - **Bundle serializer** — the bundle no longer uses your `serializer` service. If you decorated it to customize wallet payloads, decorate `wallet_kit.serializer` instead.
 - **Apple web service URL** — when the generated URL isn't HTTPS (for example `http://localhost` from a command), passes are now built without `webServiceURL` instead of with an unusable one. Set `apple.webServiceUrl` to issue updatable passes from the CLI or workers.
 - **Recovery** — schedule `bin/console wallet-kit:pending-operations:recover` (see [docs/bundle.md](docs/bundle.md#recovery)).
+
+## Google Wallet callback fixes (unreleased)
+
+`GoogleCallbackHandlerInterface` methods take two more arguments: the callback's `nonce` (`''` when Google omits it) and `expTimeMillis`. Update your handler:
+
+```php
+// Before
+public function onPassSaved(string $classId, string $objectId): void;
+public function onPassDeleted(string $classId, string $objectId): void;
+
+// After
+public function onPassSaved(string $classId, string $objectId, string $nonce, int $expTimeMillis): void;
+public function onPassDeleted(string $classId, string $objectId, string $nonce, int $expTimeMillis): void;
+```
+
+A handler that throws now gets the same callback again when Google retries it (the nonce is released instead of marking the retry as a duplicate). Make handlers idempotent, for example by keying on `$nonce`.
+
+Root keys cached by earlier versions may outlive the keys themselves; they are now detected and fetched again, so no action is needed. Clearing `cache.app` on deploy is harmless.
