@@ -77,14 +77,14 @@ Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — e
 | `Pass\Samsung\Model\` | Samsung Card envelope + 8 card type attributes |
 | `Pass\Samsung\Normalizer\` | Samsung normalizers |
 | `Api\Credentials\` | Credential value objects (AppleCredentials, GoogleCredentials, SamsungCredentials) |
-| `Api\Auth\` | TokenInterface, CachedToken, OAuth2/JWT authenticators (Google, Samsung, Apple APNS) |
-| `Api\Apple\` | ApplePassPackager (.pkpass signing+ZIP), ApplePushNotifier (APNs HTTP/2), ApnsPushResponse |
+| `Api\Auth\` | TokenInterface, CachedToken, OAuth2/JWT authenticators (Google, Samsung, Apple APNS), ApnsAuthenticatorInterface + Apple APNs JWT / certificate (mTLS) authenticators |
+| `Api\Apple\` | ApplePassPackager (.pkpass signing+ZIP), ApplePassBundler (.pkpasses), ApplePassImages / ApplePassImageEnum, ApplePushNotifier (APNs HTTP/2), ApnsPushOptions, ApnsPushResponse |
 | `Api\Google\` | GoogleWalletClient (REST CRUD), GoogleSaveLinkGenerator (offline save links), GoogleApiResponse |
 | `Api\Samsung\` | SamsungWalletClient (Partner API CRUD+push), SamsungApiResponse |
 | `Api\` | IssuanceHelper (Add to Wallet URLs for all 3 platforms) |
 | `Bundle\` | WalletKitBundle, WalletContextFactory, DI configuration |
 | `Bundle\Controller\` | Apple Web Service, Google/Samsung callback controllers |
-| `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces + Doctrine implementations |
+| `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces (+ optional PushTokenLookupRepositoryInterface) + Doctrine implementations |
 | `Bundle\Entity\` | PassRegistration, PendingOperation Doctrine entities |
 | `Bundle\Messenger\` | ProcessPendingOperationsMessage + Handler (Symfony Messenger) |
 | `Bundle\Processor\` | PendingOperationProcessorInterface + Apple/Google/Samsung processors (looked up lazily by the `platform` tag attribute) |

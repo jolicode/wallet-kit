@@ -227,7 +227,10 @@ If it fails, see the [Debugging](#debugging) section below.
 
 ## Step 9 — (Optional) Push update via APNs
 
-Apple Wallet pull-to-refresh only fires *after* APNs notifies the device that an update is available. To send that notification, you need an **APNs auth key**.
+Apple Wallet pull-to-refresh only fires *after* APNs notifies the device that an update is available. Pass update pushes only work in the production APNs environment. To send that notification, authenticate with either:
+
+- the **pass type certificate** you already exported (`.p12`, Apple's documented way for passes): nothing to generate, use `AppleApnsCertificateAuthenticator` (see [Push notifications](../apple.md#push-notifications));
+- an **APNs auth key** (`.p8`), generated below and used by `test-push.php`.
 
 ### Generate the .p8 key
 

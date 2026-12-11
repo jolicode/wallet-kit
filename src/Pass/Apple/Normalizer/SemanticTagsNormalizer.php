@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
+use Jolicode\WalletKit\Pass\Apple\Model\PassengerCapabilityEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
+use Jolicode\WalletKit\Pass\Apple\Model\TransitSecurityProgramEnum;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -112,11 +114,11 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
         $this->setIfNotNull($data, 'ticketFareClass', $object->ticketFareClass);
 
         // -- Boarding pass: security / SSR --
-        $this->setIfNotNull($data, 'departureLocationSecurityPrograms', $object->departureLocationSecurityPrograms);
-        $this->setIfNotNull($data, 'destinationLocationSecurityPrograms', $object->destinationLocationSecurityPrograms);
-        $this->setIfNotNull($data, 'passengerEligibleSecurityPrograms', $object->passengerEligibleSecurityPrograms);
+        $this->setIfNotNull($data, 'departureLocationSecurityPrograms', self::enumValues($object->departureLocationSecurityPrograms, TransitSecurityProgramEnum::class));
+        $this->setIfNotNull($data, 'destinationLocationSecurityPrograms', self::enumValues($object->destinationLocationSecurityPrograms, TransitSecurityProgramEnum::class));
+        $this->setIfNotNull($data, 'passengerEligibleSecurityPrograms', self::enumValues($object->passengerEligibleSecurityPrograms, TransitSecurityProgramEnum::class));
         $this->setIfNotNull($data, 'passengerAirlineSSRs', $object->passengerAirlineSSRs);
-        $this->setIfNotNull($data, 'passengerCapabilities', $object->passengerCapabilities);
+        $this->setIfNotNull($data, 'passengerCapabilities', self::enumValues($object->passengerCapabilities, PassengerCapabilityEnum::class));
         $this->setIfNotNull($data, 'passengerInformationSSRs', $object->passengerInformationSSRs);
         $this->setIfNotNull($data, 'passengerServiceSSRs', $object->passengerServiceSSRs);
         $this->setIfNotNull($data, 'internationalDocumentsAreVerified', $object->internationalDocumentsAreVerified);
@@ -185,8 +187,33 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param list<\BackedEnum|string>|null $values
+     * @param class-string<\BackedEnum>     $enumClass
+     *
+     * @return list<string>|null
      */
+    private static function enumValues(?array $values, string $enumClass): ?array
+    {
+        if (null === $values) {
+            return null;
+        }
+
+        $normalized = [];
+        foreach ($values as $value) {
+            if ($value instanceof \BackedEnum) {
+                $normalized[] = (string) $value->value;
+
+                continue;
+            }
+
+            trigger_deprecation('jolicode/wallet-kit', '1.1', 'Passing the string "%s" to a semantic tag typed with "%s" is deprecated, use one of its cases instead.', $value, $enumClass);
+
+            $normalized[] = (string) $value;
+        }
+
+        return $normalized;
+    }
+
     private function setIfNotNull(array &$data, string $key, mixed $value): void
     {
         if (null !== $value) {

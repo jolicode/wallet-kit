@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use Jolicode\WalletKit\Api\Apple\ApplePassBundler;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Apple\ApplePassPackagerRegistry;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
+use Jolicode\WalletKit\Api\Auth\ApnsAuthenticatorInterface;
+use Jolicode\WalletKit\Api\Auth\AppleApnsCertificateAuthenticator;
+use Jolicode\WalletKit\Api\Auth\AppleApnsJwtAuthenticator;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Bundle\Apple\ApplePassProviderInterface;
@@ -31,6 +35,8 @@ return static function (ContainerConfigurator $container): void {
             param('wallet_kit.apple.apns_team_id'),
             param('wallet_kit.apple.team_identifier'),
             param('wallet_kit.apple.pass_type_identifier'),
+            param('wallet_kit.apple.apns_certificate_path'),
+            param('wallet_kit.apple.apns_certificate_password'),
         ])
     ;
     $services->alias(AppleCredentials::class, 'wallet_kit.credentials.apple');
@@ -42,13 +48,33 @@ return static function (ContainerConfigurator $container): void {
     ;
     $services->alias(AppleApnsJwtProvider::class, 'wallet_kit.auth.apple_apns_jwt');
 
+    $services->set('wallet_kit.auth.apple_apns_jwt_authenticator', AppleApnsJwtAuthenticator::class)
+        ->args([
+            service('wallet_kit.auth.apple_apns_jwt'),
+        ])
+    ;
+
+    // Extra pass type identifiers (wallet_kit.apple.passTypes) are added by the extension.
+    $services->set('wallet_kit.auth.apple_apns_certificate', AppleApnsCertificateAuthenticator::class)
+        ->args([
+            service('wallet_kit.credentials.apple'),
+            [],
+        ])
+    ;
+    // "wallet_kit.apple.apns_authenticator" is aliased by the extension (apnsAuth).
+    $services->alias(ApnsAuthenticatorInterface::class, 'wallet_kit.apple.apns_authenticator');
+
     $services->set('wallet_kit.apple.packager', ApplePassPackager::class)
         ->args([
             service('wallet_kit.serializer'),
             service('wallet_kit.credentials.apple'),
+            param('wallet_kit.apple.strict_image_validation'),
         ])
     ;
     $services->alias(ApplePassPackager::class, 'wallet_kit.apple.packager');
+
+    $services->set('wallet_kit.apple.bundler', ApplePassBundler::class);
+    $services->alias(ApplePassBundler::class, 'wallet_kit.apple.bundler');
 
     // Extra pass type identifiers (wallet_kit.apple.passTypes) are added by the extension.
     $services->set('wallet_kit.apple.packager_registry', ApplePassPackagerRegistry::class)
@@ -63,7 +89,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('wallet_kit.apple.push_notifier', ApplePushNotifier::class)
         ->args([
             service('http_client'),
-            service('wallet_kit.auth.apple_apns_jwt'),
+            service('wallet_kit.apple.apns_authenticator'),
             param('wallet_kit.apple.apns_sandbox'),
         ])
     ;

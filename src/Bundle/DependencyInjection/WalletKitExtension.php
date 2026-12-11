@@ -46,12 +46,18 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.apple.apns_team_id', $appleConfig['apnsTeamId']);
             $container->setParameter('wallet_kit.apple.team_identifier', $appleConfig['teamIdentifier']);
             $container->setParameter('wallet_kit.apple.pass_type_identifier', $appleConfig['passTypeIdentifier']);
-            $container->setParameter('wallet_kit.apple.apns_sandbox', $appleConfig['apnsSandbox']);
+            $container->setParameter('wallet_kit.apple.apns_certificate_path', $appleConfig['apnsCertificatePath']);
+            $container->setParameter('wallet_kit.apple.apns_certificate_password', $appleConfig['apnsCertificatePassword']);
+            // Only a sandbox opt-in reaches the (deprecated) notifier argument.
+            $container->setParameter('wallet_kit.apple.apns_sandbox', true === $appleConfig['apnsSandbox'] ? true : null);
             $container->setParameter('wallet_kit.apple.web_service_url', $appleConfig['webServiceUrl']);
+            $container->setParameter('wallet_kit.apple.push_batch_size', $appleConfig['pushBatchSize']);
+            $container->setParameter('wallet_kit.apple.strict_image_validation', $appleConfig['strictImageValidation']);
 
             $loader->load('apple.php');
 
             $this->registerApplePassTypes($container, $appleConfig['passTypes'] ?? []);
+            $this->selectApnsAuthenticator($container, $appleConfig);
 
             $batchConfig['apple'] = [
                 'pushBatchSize' => $appleConfig['pushBatchSize'],
@@ -172,14 +178,34 @@ final class WalletKitExtension extends Extension
     }
 
     /**
+     * @param array{apnsAuth: ?string, apnsKeyPath: ?string, apnsKeyId: ?string, apnsTeamId: ?string} $appleConfig
+     */
+    private function selectApnsAuthenticator(ContainerBuilder $container, array $appleConfig): void
+    {
+        $hasJwtKey = null !== $appleConfig['apnsKeyPath'] && null !== $appleConfig['apnsKeyId'] && null !== $appleConfig['apnsTeamId'];
+        $mode = $appleConfig['apnsAuth'] ?? ($hasJwtKey ? 'jwt' : 'certificate');
+
+        if ('jwt' === $mode && !$hasJwtKey) {
+            throw new InvalidConfigurationException('The Apple "apnsAuth" "jwt" requires "apnsKeyPath", "apnsKeyId" and "apnsTeamId". Set them, or use "certificate" to push with the pass type certificate.');
+        }
+
+        $container->setAlias(
+            'wallet_kit.apple.apns_authenticator',
+            'jwt' === $mode ? 'wallet_kit.auth.apple_apns_jwt_authenticator' : 'wallet_kit.auth.apple_apns_certificate',
+        );
+    }
+
+    /**
      * One credentials + packager pair per extra pass type identifier, collected
-     * in the packager registry used by the Apple Web Service controller.
+     * in the packager registry used by the Apple Web Service controller, and in
+     * the certificate APNs authenticator (one TLS identity per APNs topic).
      *
      * @param array<string, array{certificatePath: string, certificatePassword: string}> $passTypes
      */
     private function registerApplePassTypes(ContainerBuilder $container, array $passTypes): void
     {
         $packagers = [];
+        $credentials = [];
 
         foreach ($passTypes as $passTypeIdentifier => $passType) {
             $suffix = '.' . $passTypeIdentifier;
@@ -198,11 +224,14 @@ final class WalletKitExtension extends Extension
             $container->setDefinition('wallet_kit.apple.packager' . $suffix, new Definition(ApplePassPackager::class, [
                 new Reference('wallet_kit.serializer'),
                 new Reference('wallet_kit.credentials.apple' . $suffix),
+                '%wallet_kit.apple.strict_image_validation%',
             ]));
 
             $packagers[$passTypeIdentifier] = new Reference('wallet_kit.apple.packager' . $suffix);
+            $credentials[$passTypeIdentifier] = new Reference('wallet_kit.credentials.apple' . $suffix);
         }
 
         $container->getDefinition('wallet_kit.apple.packager_registry')->replaceArgument(0, $packagers);
+        $container->getDefinition('wallet_kit.auth.apple_apns_certificate')->replaceArgument(1, $credentials);
     }
 }

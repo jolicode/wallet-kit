@@ -1,5 +1,20 @@
 # Upgrade guide
 
+## Apple Wallet feature gaps (unreleased)
+
+| Before | After |
+|--------|-------|
+| `new ApplePushNotifier($httpClient, $jwtProvider, sandbox: false)` | Drop `sandbox`: the argument is deprecated (pass update pushes are production only). `true` still uses the sandbox host until 2.0. |
+| `new ApplePushNotifier(jwtProvider: $provider)` (named argument) | The second argument is now `authenticator`: an `AppleApnsJwtProvider` or any `ApnsAuthenticatorInterface`. Positional calls are unchanged. |
+| Bundle `apple.apnsSandbox` | Deprecated, remove it. |
+| Bundle without `apnsKeyPath` / `apnsKeyId` / `apnsTeamId`: pushes failed with an `AuthenticationException` | Pushes use the pass type certificate (`apnsAuth: certificate`). Set `apnsAuth: jwt` to require the p8 key. |
+| `SemanticTags(passengerCapabilities: ['PKPassengerCapabilityPreboarding'])` | `[PassengerCapabilityEnum::PREBOARDING]`; same for the `*SecurityPrograms` tags with `TransitSecurityProgramEnum`. Strings still work but trigger a deprecation. |
+| Non-ASCII `pass.strings` written as UTF-8 | Written as UTF-16LE with a BOM. Code that reads the generated files back must decode UTF-16. |
+| `ApplePassPackager` "Unable to parse P12 certificate … Check the password." | The message names the cause (PEM file, wrong password, legacy algorithm, corrupt file). Update any code matching the old text. |
+| `ThrottledPushDispatcher::dispatchForTokens($tokens, $passTypeId, $serialNumber)` | `$serialNumber` is optional; operations without it have no `serialNumber` payload key. |
+
+Custom `PassRegistrationRepositoryInterface` implementations keep working. Implement the new optional `PushTokenLookupRepositoryInterface` to use `dispatchUpdateNotificationsForPassType()` (it throws a `\LogicException` without it) and to look up several serial numbers in one query.
+
 ## Apple payload and builder mapping fixes (unreleased)
 
 | Before | After |

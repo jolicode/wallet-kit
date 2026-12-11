@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\Apple;
 
+use Jolicode\WalletKit\Api\Apple\ApplePassImages;
 use Jolicode\WalletKit\Builder\BuiltWalletPass;
 
 interface ApplePassProviderInterface
@@ -11,9 +12,11 @@ interface ApplePassProviderInterface
     public function getPass(string $passTypeIdentifier, string $serialNumber): BuiltWalletPass;
 
     /**
-     * @return array<string, string> filename => local path or URL
+     * Localized images use "{locale}.lproj/{image}.png" keys; ApplePassImages builds them.
+     *
+     * @return array<string, string>|ApplePassImages filename => local path
      */
-    public function getPassImages(string $passTypeIdentifier, string $serialNumber): array;
+    public function getPassImages(string $passTypeIdentifier, string $serialNumber): array|ApplePassImages;
 
     /**
      * Serial numbers of passes updated since $since.

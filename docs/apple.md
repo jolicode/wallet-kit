@@ -8,7 +8,9 @@ This page covers Apple-specific APIs: `.pkpass` packaging, APNS push notificatio
 
 - [`.pkpass` packaging](#pkpass-packaging)
   - [Personalizable passes](#personalizable-passes)
+  - [Image validation](#image-validation)
   - [Several pass type identifiers](#several-pass-type-identifiers)
+  - [Bundles of passes (`.pkpasses`)](#bundles-of-passes-pkpasses)
 - [Pass model coverage](#pass-model-coverage)
 - [Push notifications](#push-notifications)
 - [Credentials reference](#credentials-reference)
@@ -51,9 +53,28 @@ $pkpass = $packager->package($pass, [
 
 The `$images` array maps filenames inside the `.pkpass` to local file paths. Remote URLs are intentionally not supported (SSRF safety): download remote assets yourself first. `icon.png` is mandatory.
 
+[`ApplePassImages`](../src/Api/Apple/ApplePassImages.php) builds the same array from an image name ([`ApplePassImageEnum`](../src/Api/Apple/ApplePassImageEnum.php)), a scale and an optional locale, so you never spell `fr.lproj/logo@2x.png` by hand. `package()` accepts either form:
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApplePassImageEnum;
+use Jolicode\WalletKit\Api\Apple\ApplePassImages;
+
+$images = (new ApplePassImages())
+    ->add(ApplePassImageEnum::ICON, '/path/to/icon.png')
+    ->add(ApplePassImageEnum::ICON, '/path/to/icon@2x.png', scale: 2)
+    ->add(ApplePassImageEnum::LOGO, '/path/to/logo@2x.png', scale: 2)
+    ->add(ApplePassImageEnum::LOGO, '/path/to/logo-fr@2x.png', scale: 2, locale: 'fr'); // fr.lproj/logo@2x.png
+
+$pkpass = $packager->package($pass, $images);
+```
+
+`add()` throws `\InvalidArgumentException` on an unknown image name, a scale other than 1, 2 or 3, or a malformed locale.
+
 ### Localized resources
 
-The third argument accepts an `array<string, array<string, string>>` of locale to key-value pairs. The packager generates `{locale}.lproj/pass.strings` files automatically.
+The third argument accepts an `array<string, array<string, string>>` of locale to key-value pairs. The packager generates `{locale}.lproj/pass.strings` files automatically. Locales follow Apple's `.lproj` naming: `[language]-[region or script]`, such as `fr`, `en-GB` or `zh-Hans`.
+
+Apple asks for UTF-16 when the strings contain non-ASCII characters. Such files are written as UTF-16LE with a byte order mark, and ASCII-only files stay as they are. Values must be valid UTF-8, otherwise a `PackagingException` is thrown.
 
 ```php
 $pkpass = $packager->package($pass, $images, [
@@ -68,7 +89,7 @@ $pkpass = $packager->package($pass, $images, [
 ]);
 ```
 
-For localized images (e.g. `fr.lproj/logo.png`), include the `.lproj/` prefix in the images array key:
+For localized images (e.g. `fr.lproj/logo.png`), pass a `locale` to `ApplePassImages::add()`, or include the `.lproj/` prefix in the images array key:
 
 ```php
 $images = [
@@ -77,6 +98,30 @@ $images = [
     'fr.lproj/logo.png'   => '/path/to/logo-fr.png',
 ];
 ```
+
+### Image validation
+
+By default the packager accepts any image file name except reserved names (`pass.json`, `manifest.json`, `signature`, `personalization.json`) and path traversal. With strict validation (third constructor argument, or the bundle's `apple.strictImageValidation`), it also rejects images that Wallet would ignore or refuse:
+
+- a name other than `[{locale}.lproj/]{image}[@2x|@3x].png`, with `{image}` one of the names below;
+- content that is not PNG;
+- an image larger than the maximum below, multiplied by the `@2x` or `@3x` scale.
+
+```php
+$packager = new ApplePassPackager($serializer, $credentials, strictImageValidation: true);
+```
+
+| Image | Maximum size (points) |
+|-------|-----------------------|
+| `icon` | 38 × 38 |
+| `logo` | 160 × 50 |
+| `thumbnail` | 90 × 90 |
+| `strip` | 375 × 144 (the height Wallet shows depends on the pass style) |
+| `background` | 180 × 220 |
+| `footer` | 286 × 15 |
+| `personalizationLogo` | 150 × 40 |
+
+The sizes come from Apple's Human Interface Guidelines for Wallet. Strict validation is off by default, so existing passes keep packaging as before. Poster event tickets (iOS 18+) use the same image names.
 
 ### Personalizable passes
 
@@ -133,6 +178,38 @@ $pkpass = $registry->get($pass->passTypeIdentifier)->package($pass, $images);
 
 `get()` throws [`UnknownPassTypeIdentifierException`](../src/Exception/Api/UnknownPassTypeIdentifierException.php) when no packager matches.
 
+### Bundles of passes (`.pkpasses`)
+
+To add several passes in one step (for example every ticket of an order), [`ApplePassBundler`](../src/Api/Apple/ApplePassBundler.php) zips signed `.pkpass` files into a `.pkpasses` bundle. The bundle itself is not signed, and each pass keeps its own signature. Apple allows at most 10 passes and 150 MB per bundle.
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApplePassBundler;
+use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
+
+$bundle = (new ApplePassBundler())->bundle([
+    'ticket-A1.pkpass' => $packager->package($ticketA1, $images),
+    'ticket-A2.pkpass' => $packager->package($ticketA2, $images),
+]); // a plain list is named pass-1.pkpass, pass-2.pkpass…
+
+return new Response($bundle, 200, [
+    'Content-Type' => ApplePassPackager::MIME_TYPE_PKPASSES, // application/vnd.apple.pkpasses
+    'Content-Disposition' => 'attachment; filename="tickets.pkpasses"',
+]);
+```
+
+`bundle()` throws a `PackagingException` when there are no passes or more than 10, when the total size is over 150 MB, when an entry is not a ZIP archive, or when a name is not a plain `*.pkpass` file name or is a duplicate.
+
+### Certificate errors
+
+When the P12 cannot be read, the `PackagingException` message gives the cause:
+
+| Cause | Message |
+|-------|---------|
+| PEM file given instead of a P12 | "… is PEM-encoded, a PKCS#12 (.p12) file is expected" |
+| Wrong password | "… wrong password" |
+| Legacy RC2-40/3DES P12 that OpenSSL 3 refuses | "… uses a legacy algorithm …", with a hint to re-export it (AES-256) or enable the OpenSSL legacy provider |
+| Anything else | "… invalid or corrupt PKCS#12 file, or wrong password", followed by the OpenSSL errors |
+
 ---
 
 ## Pass model coverage
@@ -150,7 +227,7 @@ Other models:
 
 - [`Field`](../src/Pass/Apple/Model/Field.php): `dataDetectorTypes` (list of [`DataDetectorTypeEnum`](../src/Pass/Apple/Model/DataDetectorTypeEnum.php): phone number, link, address, calendar event) and `ignoresTimeZone`.
 - [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php): a single `date` or a `startDate` / `endDate` interval.
-- [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more.
+- [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more. The three `*SecurityPrograms` tags take [`TransitSecurityProgramEnum`](../src/Pass/Apple/Model/TransitSecurityProgramEnum.php) cases (TSA PreCheck, Touchless ID, OSS, ITI, ITD, Global Entry, CLEAR), and `passengerCapabilities` takes [`PassengerCapabilityEnum`](../src/Pass/Apple/Model/PassengerCapabilityEnum.php) cases. Raw strings still work but are deprecated.
 - Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL` (its `password` is required, as Apple requires it).
 - [`BarcodeFormatEnum`](../src/Pass/Apple/Model/BarcodeFormatEnum.php): QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 (`I2OF5`).
 
@@ -190,16 +267,47 @@ $contact = new Field(
 
 [`ApplePushNotifier`](../src/Api/Apple/ApplePushNotifier.php) sends empty background pushes via APNs HTTP/2 to tell Apple Wallet to re-fetch the pass from your web service.
 
+Pass update pushes only work in the **production** APNs environment, so the notifier always talks to `api.push.apple.com`. The former `sandbox` constructor argument is deprecated: it still selects the sandbox host for now, and will be removed in 2.0.
+
 ### Prerequisites
 
-- A **P8 key** (Apple Developer > Keys > Apple Push Notifications service) with its key ID and your team ID
 - An `HttpClientInterface` implementation (Symfony HttpClient)
+- One of the two ways to authenticate to APNs:
+  - **Certificate** (Apple's documented way for passes): the pass type P12 that signs your passes, sent as a TLS client certificate. Nothing else to create.
+  - **Token**: a **P8 key** (Apple Developer > Keys > Apple Push Notifications service) with its key ID and your team ID. One key serves every pass type of the team.
 
-### Setup
+### Setup: pass type certificate
 
 ```php
-use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
+use Jolicode\WalletKit\Api\Auth\AppleApnsCertificateAuthenticator;
+use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+
+$credentials = new AppleCredentials(
+    certificatePath: '/path/to/pass-certificate.p12',
+    certificatePassword: 'p12-password',
+    passTypeIdentifier: 'pass.com.example.app',
+);
+
+// $httpClient is a Symfony HttpClientInterface
+$notifier = new ApplePushNotifier($httpClient, new AppleApnsCertificateAuthenticator($credentials));
+```
+
+Each pass type identifier (the APNs topic) needs its own certificate. Pass the other pass types' credentials as the second argument:
+
+```php
+$authenticator = new AppleApnsCertificateAuthenticator($credentials, [
+    'pass.com.example.events' => new AppleCredentials('/path/to/events.p12', 'secret'),
+]);
+```
+
+To push with a different P12 than the signing one, set `apnsCertificatePath` and `apnsCertificatePassword` on `AppleCredentials`. The HTTP client loads the identity from files. The authenticator writes the certificate and the private key to temporary files readable only by the current user, encrypts the key with a random passphrase, and deletes the files when it is destroyed. APNs never answers `ExpiredProviderToken` in this mode, so there is no retry.
+
+### Setup: P8 key (token)
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
+use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 
 $credentials = new AppleCredentials(
@@ -210,13 +318,27 @@ $credentials = new AppleCredentials(
     apnsTeamId: 'YOUR_TEAM_ID',
 );
 
-$jwtProvider = new AppleApnsJwtProvider($credentials);
-
-// $httpClient is a Symfony HttpClientInterface
-$notifier = new ApplePushNotifier($httpClient, $jwtProvider, sandbox: false);
+$notifier = new ApplePushNotifier($httpClient, new AppleApnsJwtProvider($credentials));
 ```
 
-The JWT provider caches tokens for ~50 minutes (Apple tokens expire after 1 hour).
+The JWT provider caches tokens for ~50 minutes (Apple tokens expire after 1 hour). If APNs answers `ExpiredProviderToken`, the notifier mints a new JWT and retries once. Both authenticators implement [`ApnsAuthenticatorInterface`](../src/Api/Auth/ApnsAuthenticatorInterface.php), so you can plug your own.
+
+### Delivery options
+
+The push methods take an optional [`ApnsPushOptions`](../src/Api/Apple/ApnsPushOptions.php):
+
+```php
+use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
+
+// Keep retrying delivery for a day, and coalesce pushes for the same change
+$notifier->sendUpdateNotification($pushToken, 'pass.com.example.app', new ApnsPushOptions(
+    expiration: new \DateTimeImmutable('+1 day'), // apns-expiration
+    collapseId: 'balance-update',                 // apns-collapse-id, at most 64 bytes
+));
+
+// Try once, do not store the push if the device is offline (apns-expiration: 0)
+$notifier->sendBatchUpdateNotifications($pushTokens, 'pass.com.example.app', ApnsPushOptions::deliverOnce());
+```
 
 ### Single push
 
@@ -290,7 +412,7 @@ $credentials = new AppleCredentials(
     // Optional -- WWDR intermediate CA (null uses bundled AppleWWDRCAG4.cer)
     wwdrCertificatePath: null,
 
-    // Optional -- P8 key for APNS push notifications
+    // Optional -- P8 key for token-based APNs push (hasApnsJwtKey() tells whether all three are set)
     apnsKeyPath: '/path/to/AuthKey_XXXXXXXXXX.p8',
     apnsKeyId: 'XXXXXXXXXX',
     apnsTeamId: 'YOUR_TEAM_ID',
@@ -298,6 +420,10 @@ $credentials = new AppleCredentials(
     // Optional -- used by the builder context, not directly by packager/notifier
     teamIdentifier: 'YOUR_TEAM_ID',
     passTypeIdentifier: 'pass.com.example.app',
+
+    // Optional -- P12 for certificate-based APNs push (null uses the signing certificate above)
+    apnsCertificatePath: null,
+    apnsCertificatePassword: null,
 );
 ```
 
@@ -314,26 +440,26 @@ declare(strict_types=1);
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
-use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
+use Jolicode\WalletKit\Api\Auth\AppleApnsCertificateAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
+
+$teamIdentifier = 'YOUR_TEAM_ID';
+$passTypeIdentifier = 'pass.com.example.app';
 
 // 1. Credentials
 $credentials = new AppleCredentials(
     certificatePath: '/path/to/pass-certificate.p12',
     certificatePassword: 'p12-password',
-    apnsKeyPath: '/path/to/AuthKey_XXXXXXXXXX.p8',
-    apnsKeyId: 'XXXXXXXXXX',
-    apnsTeamId: 'YOUR_TEAM_ID',
-    teamIdentifier: 'YOUR_TEAM_ID',
-    passTypeIdentifier: 'pass.com.example.app',
+    teamIdentifier: $teamIdentifier,
+    passTypeIdentifier: $passTypeIdentifier,
 );
 
 // 2. Build the pass model
 $context = (new WalletPlatformContext())->withApple(
-    teamIdentifier: $credentials->teamIdentifier,
-    passTypeIdentifier: $credentials->passTypeIdentifier,
+    teamIdentifier: $teamIdentifier,
+    passTypeIdentifier: $passTypeIdentifier,
     serialNumber: 'LYL-001',
     organizationName: 'Example Coffee',
     description: 'Loyalty card',
@@ -341,8 +467,10 @@ $context = (new WalletPlatformContext())->withApple(
 
 $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
     ->withAccount(accountName: 'Jane Doe', accountId: 'GOLD-42')
+    // The web service *base* URL: Wallet appends "v1/devices/…" and "v1/passes/…" itself.
+    // With the bundle, it is https://<host>{route_prefix}/apple/ (e.g. https://example.com/wallet-kit/apple/).
     ->withAppleWebService(
-        url: 'https://api.example.com/v1/passes/',
+        url: 'https://api.example.com/',
         authenticationToken: 'shared-secret-token',
     )
     ->build();
@@ -359,13 +487,12 @@ $pkpassData = $packager->package($pass, [
 
 // 4. Serve as HTTP response (Symfony)
 return new \Symfony\Component\HttpFoundation\Response($pkpassData, 200, [
-    'Content-Type' => 'application/vnd.apple.pkpass',
+    'Content-Type' => ApplePassPackager::MIME_TYPE_PKPASS,
     'Content-Disposition' => 'attachment; filename="loyalty.pkpass"',
 ]);
 
-// 5. Later, push a refresh to registered devices
-$jwtProvider = new AppleApnsJwtProvider($credentials);
-$notifier = new ApplePushNotifier($httpClient, $jwtProvider);
+// 5. Later, push a refresh to registered devices (with the pass type certificate)
+$notifier = new ApplePushNotifier($httpClient, new AppleApnsCertificateAuthenticator($credentials));
 
 $responses = $notifier->sendBatchUpdateNotifications(
     $pushTokens,    // tokens from your web service registration endpoint

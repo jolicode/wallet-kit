@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Api\Apple;
 
+use Jolicode\WalletKit\Api\Auth\ApnsAuthenticatorInterface;
+use Jolicode\WalletKit\Api\Auth\AppleApnsJwtAuthenticator;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -15,11 +17,32 @@ final class ApplePushNotifier
     private const PRODUCTION_HOST = 'https://api.push.apple.com';
     private const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
 
+    private readonly ApnsAuthenticatorInterface $authenticator;
+
+    private readonly bool $sandbox;
+
+    /**
+     * @param AppleApnsJwtProvider|ApnsAuthenticatorInterface $authenticator token-based (p8 JWT) or certificate-based
+     *                                                                       (pass type certificate, mutual TLS) APNs
+     *                                                                       authentication; a JWT provider is wrapped
+     *                                                                       in AppleApnsJwtAuthenticator
+     * @param bool|null                                       $sandbox       deprecated: pass update pushes only work
+     *                                                                       in the production environment
+     */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
-        private readonly AppleApnsJwtProvider $jwtProvider,
-        private readonly bool $sandbox = false,
+        AppleApnsJwtProvider|ApnsAuthenticatorInterface $authenticator,
+        ?bool $sandbox = null,
     ) {
+        $this->authenticator = $authenticator instanceof AppleApnsJwtProvider
+            ? new AppleApnsJwtAuthenticator($authenticator)
+            : $authenticator;
+
+        if (null !== $sandbox) {
+            trigger_deprecation('jolicode/wallet-kit', '1.1', 'The "$sandbox" argument of "%s" is deprecated and will be removed in 2.0: Apple Wallet pass update pushes only work in the production APNs environment.', self::class);
+        }
+
+        $this->sandbox = true === $sandbox;
     }
 
     /**
@@ -27,9 +50,9 @@ final class ApplePushNotifier
      * ApnsPushResponse with status 0 (see ApnsPushResponse::transportFailure()),
      * never thrown.
      */
-    public function sendUpdateNotification(string $pushToken, string $passTypeId): ApnsPushResponse
+    public function sendUpdateNotification(string $pushToken, string $passTypeId, ?ApnsPushOptions $options = null): ApnsPushResponse
     {
-        return $this->readResponse($pushToken, $passTypeId, $this->trySendRequest($pushToken, $passTypeId));
+        return $this->readResponse($pushToken, $passTypeId, $options, $this->trySendRequest($pushToken, $passTypeId, $options));
     }
 
     /**
@@ -37,7 +60,7 @@ final class ApplePushNotifier
      *
      * @return ApnsPushResponse[] one response per input token, input order preserved
      */
-    public function sendBatchUpdateNotifications(array $pushTokens, string $passTypeId): array
+    public function sendBatchUpdateNotifications(array $pushTokens, string $passTypeId, ?ApnsPushOptions $options = null): array
     {
         if ([] === $pushTokens) {
             return [];
@@ -49,12 +72,12 @@ final class ApplePushNotifier
         /** @var list<ResponseInterface|ApnsPushResponse> $responses */
         $responses = [];
         foreach ($pushTokens as $pushToken) {
-            $responses[] = $this->trySendRequest($pushToken, $passTypeId);
+            $responses[] = $this->trySendRequest($pushToken, $passTypeId, $options);
         }
 
         $results = [];
         foreach (array_values($pushTokens) as $i => $pushToken) {
-            $results[] = $this->readResponse($pushToken, $passTypeId, $responses[$i]);
+            $results[] = $this->readResponse($pushToken, $passTypeId, $options, $responses[$i]);
         }
 
         return $results;
@@ -62,17 +85,15 @@ final class ApplePushNotifier
 
     /**
      * Reads the response and transparently handles the one recoverable APNs
-     * failure: an expired provider token — the JWT is re-minted, then the
-     * push is retried once.
+     * failure: an expired provider token — when the authenticator can refresh
+     * its credentials (the JWT is re-minted), the push is retried once.
      */
-    private function readResponse(string $pushToken, string $passTypeId, ResponseInterface|ApnsPushResponse $response): ApnsPushResponse
+    private function readResponse(string $pushToken, string $passTypeId, ?ApnsPushOptions $options, ResponseInterface|ApnsPushResponse $response): ApnsPushResponse
     {
         $result = $this->tryBuildResponse($pushToken, $response);
 
-        if (403 === $result->getStatusCode() && 'ExpiredProviderToken' === $result->getErrorReason()) {
-            $this->jwtProvider->invalidate();
-
-            $retry = $this->tryBuildResponse($pushToken, $this->trySendRequest($pushToken, $passTypeId));
+        if (403 === $result->getStatusCode() && 'ExpiredProviderToken' === $result->getErrorReason() && $this->authenticator->onExpiredProviderToken()) {
+            $retry = $this->tryBuildResponse($pushToken, $this->trySendRequest($pushToken, $passTypeId, $options));
 
             if (!($retry->isFailed() && 'ExpiredProviderToken' === $retry->getErrorReason())) {
                 return $retry;
@@ -82,10 +103,10 @@ final class ApplePushNotifier
         return $result;
     }
 
-    private function trySendRequest(string $pushToken, string $passTypeId): ResponseInterface|ApnsPushResponse
+    private function trySendRequest(string $pushToken, string $passTypeId, ?ApnsPushOptions $options): ResponseInterface|ApnsPushResponse
     {
         try {
-            return $this->sendRequest($pushToken, $passTypeId);
+            return $this->sendRequest($pushToken, $passTypeId, $options);
         } catch (HttpRequestException $e) {
             return ApnsPushResponse::transportFailure($pushToken, $e->getMessage());
         }
@@ -104,14 +125,19 @@ final class ApplePushNotifier
         }
     }
 
-    private function sendRequest(string $pushToken, string $passTypeId): ResponseInterface
+    private function sendRequest(string $pushToken, string $passTypeId, ?ApnsPushOptions $options): ResponseInterface
     {
         $host = $this->sandbox ? self::SANDBOX_HOST : self::PRODUCTION_HOST;
         $url = $host . '/3/device/' . $pushToken;
 
+        $requestOptions = $this->authenticator->getRequestOptions($passTypeId);
+        $authHeaders = $requestOptions['headers'] ?? [];
+        unset($requestOptions['headers']);
+
         try {
             return $this->httpClient->request('POST', $url, [
-                'headers' => $this->buildHeaders($passTypeId),
+                ...$requestOptions,
+                'headers' => [...(\is_array($authHeaders) ? $authHeaders : []), ...$this->buildHeaders($passTypeId, $options)],
                 'body' => '{}',
             ]);
         } catch (TransportExceptionInterface $e) {
@@ -122,16 +148,14 @@ final class ApplePushNotifier
     /**
      * @return array<string, string>
      */
-    private function buildHeaders(string $passTypeId): array
+    private function buildHeaders(string $passTypeId, ?ApnsPushOptions $options): array
     {
-        $jwt = $this->jwtProvider->getToken()->getAccessToken();
-
         return [
-            'authorization' => 'bearer ' . $jwt,
             'apns-topic' => $passTypeId,
             'apns-push-type' => 'background',
             // Apple rejects background pushes sent with the default priority 10.
             'apns-priority' => '5',
+            ...($options?->toHeaders() ?? []),
         ];
     }
 

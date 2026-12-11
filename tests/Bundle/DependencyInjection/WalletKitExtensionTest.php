@@ -19,6 +19,7 @@ use Jolicode\WalletKit\Bundle\DependencyInjection\Compiler\PendingOperationProce
 use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsHandler;
 use Jolicode\WalletKit\Bundle\WalletKitBundle;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
@@ -80,7 +81,12 @@ final class WalletKitExtensionTest extends TestCase
         self::assertNull($container->getParameter('wallet_kit.apple.apns_team_id'));
         self::assertNull($container->getParameter('wallet_kit.apple.team_identifier'));
         self::assertNull($container->getParameter('wallet_kit.apple.pass_type_identifier'));
-        self::assertFalse($container->getParameter('wallet_kit.apple.apns_sandbox'));
+        self::assertNull($container->getParameter('wallet_kit.apple.apns_sandbox'));
+        self::assertNull($container->getParameter('wallet_kit.apple.apns_certificate_path'));
+        self::assertFalse($container->getParameter('wallet_kit.apple.strict_image_validation'));
+        // No p8 key: pushes use the pass type certificate.
+        self::assertSame('wallet_kit.auth.apple_apns_certificate', (string) $container->getAlias('wallet_kit.apple.apns_authenticator'));
+        self::assertSame('wallet_kit.apple.apns_authenticator', (string) $container->getDefinition('wallet_kit.apple.push_notifier')->getArgument(1));
 
         self::assertTrue($container->hasDefinition('wallet_kit.credentials.apple'));
         self::assertTrue($container->hasDefinition('wallet_kit.auth.apple_apns_jwt'));
@@ -384,6 +390,84 @@ final class WalletKitExtensionTest extends TestCase
         self::assertSame('wallet_kit.apple.packager', (string) $registry->getArgument(1));
 
         self::assertSame('wallet_kit.apple.packager_registry', (string) $container->getDefinition('wallet_kit.controller.apple_web_service')->getArgument(2));
+
+        // Certificate APNs pushes use the certificate of each pass type (one TLS identity per topic).
+        $apnsCredentials = $container->getDefinition('wallet_kit.auth.apple_apns_certificate')->getArgument(1);
+        self::assertSame(['pass.com.example.loyalty-card'], array_keys($apnsCredentials));
+        self::assertSame('wallet_kit.credentials.apple.pass.com.example.loyalty-card', (string) $apnsCredentials['pass.com.example.loyalty-card']);
+        self::assertSame('wallet_kit.credentials.apple', (string) $container->getDefinition('wallet_kit.auth.apple_apns_certificate')->getArgument(0));
+    }
+
+    public function testApnsAuthIsJwtWhenTheP8KeyIsConfigured(): void
+    {
+        $container = $this->createProcessedContainer(['apple' => [
+            'certificatePath' => '/c.p12',
+            'certificatePassword' => '',
+            'apnsKeyPath' => '/k.p8',
+            'apnsKeyId' => 'KEY',
+            'apnsTeamId' => 'TEAM',
+        ]]);
+
+        self::assertSame('wallet_kit.auth.apple_apns_jwt_authenticator', (string) $container->getAlias('wallet_kit.apple.apns_authenticator'));
+    }
+
+    public function testApnsAuthCanForceTheCertificate(): void
+    {
+        $container = $this->createProcessedContainer(['apple' => [
+            'certificatePath' => '/c.p12',
+            'certificatePassword' => '',
+            'apnsKeyPath' => '/k.p8',
+            'apnsKeyId' => 'KEY',
+            'apnsTeamId' => 'TEAM',
+            'apnsAuth' => 'certificate',
+            'apnsCertificatePath' => '/push.p12',
+            'apnsCertificatePassword' => 'push',
+        ]]);
+
+        self::assertSame('wallet_kit.auth.apple_apns_certificate', (string) $container->getAlias('wallet_kit.apple.apns_authenticator'));
+        self::assertSame('/push.p12', $container->getParameter('wallet_kit.apple.apns_certificate_path'));
+        self::assertSame('push', $container->getParameter('wallet_kit.apple.apns_certificate_password'));
+    }
+
+    public function testApnsAuthJwtRequiresTheP8Key(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('"apnsAuth" "jwt" requires');
+
+        $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsKeyPath' => '/k.p8', 'apnsAuth' => 'jwt']]);
+    }
+
+    #[IgnoreDeprecations]
+    public function testApnsSandboxIsDeprecated(): void
+    {
+        $this->expectUserDeprecationMessageMatches('/"apnsSandbox" option at path "wallet_kit\.apple" is deprecated/');
+
+        $container = $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsSandbox' => true]]);
+
+        self::assertTrue($container->getParameter('wallet_kit.apple.apns_sandbox'));
+    }
+
+    public function testStrictImageValidationReachesEveryPackager(): void
+    {
+        $container = $this->createProcessedContainer(['apple' => [
+            'certificatePath' => '/c.p12',
+            'certificatePassword' => '',
+            'strictImageValidation' => true,
+            'passTypes' => ['pass.com.example.other' => ['certificatePath' => '/o.p12', 'certificatePassword' => '']],
+        ]]);
+
+        self::assertTrue($container->getParameter('wallet_kit.apple.strict_image_validation'));
+        self::assertSame('%wallet_kit.apple.strict_image_validation%', (string) $container->getDefinition('wallet_kit.apple.packager')->getArgument(2));
+        self::assertSame('%wallet_kit.apple.strict_image_validation%', $container->getDefinition('wallet_kit.apple.packager.pass.com.example.other')->getArgument(2));
+    }
+
+    public function testApplePushDispatcherChunksByPushBatchSize(): void
+    {
+        $container = $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'pushBatchSize' => 42]]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), false);
+
+        self::assertSame(42, $container->getParameter('wallet_kit.apple.push_batch_size'));
+        self::assertSame('%wallet_kit.apple.push_batch_size%', (string) $container->getDefinition('wallet_kit.push.throttled_dispatcher')->getArgument(3));
     }
 
     public function testEveryServiceUsesTheWalletSerializerNotTheApplicationOne(): void
