@@ -291,6 +291,8 @@ $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
     ->build();
 ```
 
+On Apple, the account ID is a secondary `account` field and the `membershipProgramName` / `membershipProgramNumber` semantic tags are filled.
+
 ---
 
 ## 4. Event ticket
@@ -307,8 +309,8 @@ use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
 
 $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
-    ->withVenue('Main Hall', '1 Music Street, Paris')                    // Google EventVenue
-    ->withEventDateTime(                                                  // Google EventDateTime, Samsung start/end
+    ->withVenue('Main Hall', '1 Music Street, Paris')                    // Google EventVenue, Apple venue fields + semantics
+    ->withEventDateTime(                                                  // Google EventDateTime, Samsung start/end, Apple date field, relevantDates + semantics
         new \DateTimeImmutable('2026-07-20T20:00:00+02:00'),
         new \DateTimeImmutable('2026-07-20T23:30:00+02:00'),
         doorsOpen: new \DateTimeImmutable('2026-07-20T19:00:00+02:00'),
@@ -323,6 +325,8 @@ $built = WalletPass::eventTicket($context, eventName: 'Indie Fest 2026')
     ))
     ->build();
 ```
+
+On Apple, the venue and start date are auxiliary fields, doors open and the venue address are back fields, the pass is relevant from doors open (or the start) to the end, and the `eventName`, `eventStartDate`, `eventEndDate`, `venueName`, `venueDoorsOpenDate` and `attendeeName` semantic tags are filled.
 
 ---
 
@@ -357,7 +361,9 @@ $built = WalletPass::flight(
     origin: new AirportInfo(airportIataCode: 'CDG', gate: 'K42'),
     destination: new AirportInfo(airportIataCode: 'JFK', terminal: '4'),
 )
-    ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:30:00')) // required by Google, local airport time
+    // Required by Google (sent as local airport time, without offset). Apple keeps the offset, so give the
+    // origin airport's time zone: it feeds the departure field, relevantDates and semantic tags.
+    ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-08-15T10:30:00', new \DateTimeZone('Europe/Paris')))
     ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(
         boardingGroup: '2',
         seatNumber: '14A',          // required by Samsung boarding passes
@@ -367,6 +373,8 @@ $built = WalletPass::flight(
     ->withForegroundColor(Color::fromHex('#ffffff'))
     ->build();
 ```
+
+On Apple, origin and destination show the IATA code (or the airport name; the field is left out when neither is known), the header shows the flight number and departure time, the auxiliary fields show gate, boarding group, seat and class, the pass is relevant at departure, and flight semantic tags are filled (`airlineCode`, `flightNumber` when numeric, `flightCode`, `departure*` / `destination*` airport, gate and terminal, `departureLocationTimeZone` for a named time zone, `originalDepartureDate`, `boardingGroup`, `boardingSequenceNumber`, `confirmationNumber`, `seats`).
 
 ---
 
@@ -430,14 +438,17 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 
 | Method | Role |
 |--------|------|
-| `addAppleBarcode` | Adds a barcode on the Apple pass; the **first** one is mirrored on Google unless you override. |
+| `addAppleBarcode` | Adds a barcode on the Apple pass; the **first** one is mirrored on Google and Samsung unless you override. Formats: QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13, Interleaved 2 of 5 (Google only has ITF-14, so an I2of5 message should be 14 digits). |
 | `withGoogleBarcodeOverride` | Forces the Google object barcode. |
 | `withBackgroundColor` | Single color: `Color::fromRgbString('rgb(40, 80, 120)')` renders Apple RGB, Google class hex and Samsung `bgColor`. |
 | `withForegroundColor` | Apple `foregroundColor`; also picks the Samsung `fontColor` (`light` for a light foreground, `dark` otherwise). |
 | `withLabelColor` | Apple-only styling. |
 | `withGrouping` | Apple `groupingIdentifier` + Google `GroupingInfo`. |
 | `withAppleWebService` | Apple pass update web service URL and token (overrides the context's `webServiceURL` / `authenticationToken`). |
-| `withAppleAuthenticationToken` | Per-pass token completing a Web Service URL set on the context (e.g. by the Symfony bundle). Apple requires URL and token together, the URL over HTTPS and the token at least 16 characters. |
+| `withAppleAuthenticationToken` | Per-pass token completing a Web Service URL set on the context (e.g. by the Symfony bundle). Apple requires URL and token together, the URL over HTTPS and the token at least 16 characters. A URL without a token throws; a token without a URL (e.g. the bundle could not generate one from the CLI) is ignored and the pass has no Web Service. |
+| `addAppleRelevantDate` | Adds a [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php) (`RelevantDate::at()` / `::between()`, iOS 18+). Replaces the dates the event ticket and flight builders derive. |
+| `addAppleLocation` / `withAppleMaxDistance` | Apple relevant [`Location`](../src/Pass/Apple/Model/Location.php)s (at most 10, more throws `InvalidPayloadException`) and `maxDistance` in meters. |
+| `withAppleSemantics` | Pass-level [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php). Each non-null tag overrides the one the vertical derives (event, flight, loyalty); the other derived tags stay. |
 | `withAppleAppLaunchUrl` / `withAppleAssociatedStoreIdentifiers` | Associated app hints (Apple). |
 | `withAppleExpiration` | Apple expiration / voided. |
 | `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window. |

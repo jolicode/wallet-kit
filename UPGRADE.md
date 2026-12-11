@@ -1,5 +1,15 @@
 # Upgrade guide
 
+## Apple payload and builder mapping fixes (unreleased)
+
+| Before | After |
+|--------|-------|
+| `new WifiNetwork('ssid')` (no password) | `password` is required: `new WifiNetwork('ssid', 'password')`. Apple rejects Wi-Fi tags without it. |
+| `withAppleAuthenticationToken()` / `withAppleWebService(null, $token)` without any URL threw `InvalidAppleWebServiceException` | The token is ignored and the pass has no Web Service. A URL without a token still throws. |
+| `createApplePass(PassTypeEnum, PassStructure)` in custom builders | Takes optional `?SemanticTags $derivedSemantics` and `list<RelevantDate> $derivedRelevantDates`. |
+
+Event ticket, flight and loyalty Apple passes now carry more fields, `relevantDates` and `semantics`. If `mutateApple()` set them, it still runs last and wins; the new `addAppleRelevantDate()`, `addAppleLocation()`, `withAppleMaxDistance()` and `withAppleSemantics()` cover the usual cases.
+
 ## Payload conformance fixes (unreleased)
 
 These changes make the generated payloads match what Apple, Google and Samsung actually accept. Most of them change public model constructors or enum values. Payloads built with the old shapes were already rejected by the platforms, so code that "worked" was producing invalid passes.

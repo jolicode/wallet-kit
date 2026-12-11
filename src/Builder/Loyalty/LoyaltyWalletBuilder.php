@@ -15,6 +15,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\Loyalty\LoyaltyAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -62,9 +63,20 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
             $primaryFields[] = new Field(key: 'name', value: $this->accountName, label: 'Member');
         }
 
-        $structure = new PassStructure(primaryFields: $primaryFields);
+        $programName = self::nonEmpty($this->programName);
+        $accountId = self::nonEmpty($this->accountId);
+
+        $secondaryFields = [];
+        if (null !== $accountId) {
+            $secondaryFields[] = new Field(key: 'account', value: $accountId, label: 'Account');
+        }
+
+        $structure = new PassStructure(primaryFields: $primaryFields, secondaryFields: $secondaryFields);
+        $semantics = null !== $programName || null !== $accountId
+            ? new SemanticTags(membershipProgramName: $programName, membershipProgramNumber: $accountId)
+            : null;
         $applePass = $this->context->hasApple()
-            ? $this->createApplePass(PassTypeEnum::STORE_CARD, $structure)
+            ? $this->createApplePass(PassTypeEnum::STORE_CARD, $structure, $semantics)
             : null;
 
         $googlePair = null;

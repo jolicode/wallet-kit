@@ -20,6 +20,9 @@
 - **Google save link `origins` claim** — new `origins` constructor argument (bundle: `google.saveLinkOrigins`); the claim is always sent.
 - **Google save link length check** — links above 1800 characters throw `SaveLinkTooLongException`.
 
+- **Apple builder relevance and semantics** — `addAppleRelevantDate()`, `addAppleLocation()` (at most 10), `withAppleMaxDistance()` and `withAppleSemantics()` on every builder, no `mutateApple()` needed. Explicit semantic tags override the derived ones key by key.
+- **Apple barcode formats** — `BarcodeFormatEnum::CODE_39`, `CODABAR`, `EAN_13` and `I2OF5`, mapped to Google (`CODE_39`, `CODABAR`, `EAN_13`, `ITF_14`) and Samsung (`CODE_39`, `CODABAR`, `EAN_13`, `ITF`).
+
 ### Security
 
 - **Apple `personalize` endpoint no longer signs arbitrary content (behaviour change)** — the unauthenticated `POST …/personalize` route signed any token for any serial number with the pass type certificate, which also signs `manifest.json`: sending a manifest as the "token" returned a valid signature, enough to forge a `.pkpass`. The endpoint now answers `404` unless the pass exists and still awaits personalization (`getAuthenticationToken()` and `getPassPersonalization()` both non-null), `400` for anything but an opaque token, and calls `ApplePersonalizationHandlerInterface::onPassPersonalized()` only after signing. `ApplePassPackager::signPersonalizationToken()` itself rejects non-opaque tokens with `InvalidPersonalizationTokenException` (new `isValidPersonalizationToken()` helper). Applications whose pass provider does not implement `ApplePassPersonalizationProviderInterface` now get `404` on this route.
@@ -70,6 +73,15 @@ Builder and normalizer output is now checked against each platform's reference: 
 - `SamsungCredentials::$publicKeyPath` (Samsung's certificate) is required to build `cdata` / `ctemplate` / `ntemplate` / `ndata` tokens.
 - `GoogleWalletClient::patchClass()` / `patchObject()` now take a required `array $fields` and only send `id` plus those fields. Bundle `patch_class` / `patch_object` operations need a `fields` list (`ThrottledGoogleDispatcher::dispatchBulkOperation(…, fields: […])`).
 - Bundle: Samsung pending-operation payloads are now `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}` and `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an Update Notification). `ThrottledSamsungDispatcher` takes `CardTemplate` objects. Operations already queued with the old payloads will fail.
+
+### Fixed — Apple payloads and builder mapping
+
+- **Empty pass structure** — a pass without fields encoded `"generic":[]`; it is now `"generic":{}`, as Wallet expects a dictionary.
+- **Event ticket** — venue, event dates and doors open now reach the Apple pass: venue and date fields, back fields, `relevantDates` and semantic tags (`eventName`, `eventStartDate`, `eventEndDate`, `venueName`, `venueDoorsOpenDate`, `attendeeName`).
+- **Flight** — seating (gate, group, seat, class) and departure time reach the Apple pass, with `relevantDates` and flight semantic tags. Origin and destination fall back to the airport name and are left out when unknown, instead of being written with an empty value.
+- **Loyalty** — the account ID reaches the Apple pass (`account` field, `membershipProgramNumber` semantic tag).
+- **Bundle Web Service without URL** — when no Web Service URL could be generated (CLI, worker), a per-pass token set with `withAppleAuthenticationToken()` made `build()` throw. A token without a URL is now ignored and the pass has no Web Service, as the configuration promises. A URL without a token still throws.
+- **`WifiNetwork::$password` is required (BC break)** — Apple requires it; it is always written.
 
 ### Fixed — Symfony bundle queue and DI wiring
 

@@ -22,11 +22,8 @@ class WifiNetworkNormalizer implements NormalizerInterface
     {
         $data = [
             'ssid' => $object->ssid,
+            'password' => $object->password,
         ];
-
-        if (null !== $object->password) {
-            $data['password'] = $object->password;
-        }
 
         if (null !== $object->captiveToken) {
             $data['captiveToken'] = $object->captiveToken;

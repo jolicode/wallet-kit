@@ -21,6 +21,6 @@ final class InvalidAppleWebServiceException extends \InvalidArgumentException im
 
     public static function incompletePair(): self
     {
-        return new self('Apple requires webServiceURL and authenticationToken to be provided together. Set both on the context, or complete a context URL with withAppleAuthenticationToken().');
+        return new self('Apple requires webServiceURL and authenticationToken to be provided together, but the pass has a Web Service URL and no authentication token. Complete the URL with withAppleAuthenticationToken(), or set both with withAppleWebService(). (A token without a URL is ignored.)');
     }
 }

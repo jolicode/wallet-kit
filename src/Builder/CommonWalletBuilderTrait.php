@@ -11,6 +11,7 @@ use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Exception\ApplePlatformContextRequiredException;
 use Jolicode\WalletKit\Exception\GooglePlatformContextRequiredException;
 use Jolicode\WalletKit\Exception\InvalidAppleWebServiceException;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
@@ -28,7 +29,12 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode as AppleBarcode;
+use Jolicode\WalletKit\Pass\Apple\Model\Location;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
+use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -45,6 +51,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
  */
 trait CommonWalletBuilderTrait
 {
+    /** Apple Wallet uses at most 10 locations per pass. */
+    private const int APPLE_MAX_LOCATIONS = 10;
+
     public function addAppleBarcode(AppleBarcode $barcode): static
     {
         $this->common->appleBarcodes[] = $barcode;
@@ -93,7 +102,8 @@ trait CommonWalletBuilderTrait
 
     /**
      * Per-pass Web Service settings. Overrides {@see AppleWalletContext::$webServiceURL} / {@see AppleWalletContext::$authenticationToken}.
-     * A random token is generated when the URL is set without one.
+     * A random token is generated when the URL is set without one. A token without any URL (here or on the
+     * context) is ignored: the pass is built without a Web Service and can't be updated.
      */
     public function withAppleWebService(?string $url, ?string $authenticationToken = null): static
     {
@@ -118,6 +128,8 @@ trait CommonWalletBuilderTrait
 
     /**
      * Per-pass authentication token, completing a Web Service URL configured on the context (e.g. by the Symfony bundle).
+     * When the context has no URL (e.g. the bundle could not generate one from the CLI), the token is ignored and the
+     * pass is built without a Web Service.
      */
     public function withAppleAuthenticationToken(?string $authenticationToken): static
     {
@@ -151,6 +163,52 @@ trait CommonWalletBuilderTrait
     {
         $this->common->appleExpirationDate = $w3cDate;
         $this->common->appleVoided = $voided;
+
+        return $this;
+    }
+
+    /**
+     * Adds a date (or date interval) when the pass is relevant (Apple relevantDates, iOS 18+).
+     * When none is added, verticals may derive them (event schedule, flight departure).
+     */
+    public function addAppleRelevantDate(RelevantDate $date): static
+    {
+        $this->common->appleRelevantDates[] = $date;
+
+        return $this;
+    }
+
+    /**
+     * Adds a location where the pass is relevant. Apple uses at most 10 locations.
+     */
+    public function addAppleLocation(Location $location): static
+    {
+        if (\count($this->common->appleLocations) >= self::APPLE_MAX_LOCATIONS) {
+            throw new InvalidPayloadException(\sprintf('Apple Wallet passes take at most %d locations.', self::APPLE_MAX_LOCATIONS));
+        }
+
+        $this->common->appleLocations[] = $location;
+
+        return $this;
+    }
+
+    /**
+     * Maximum distance in meters from a location at which the pass is relevant.
+     */
+    public function withAppleMaxDistance(?float $meters): static
+    {
+        $this->common->appleMaxDistance = $meters;
+
+        return $this;
+    }
+
+    /**
+     * Pass-level Apple semantic tags. Non-null properties override, one by one, the tags the vertical
+     * derives from builder data (event, flight, loyalty program); the other derived tags are kept.
+     */
+    public function withAppleSemantics(?SemanticTags $semantics): static
+    {
+        $this->common->appleSemantics = $semantics;
 
         return $this;
     }
@@ -433,6 +491,11 @@ trait CommonWalletBuilderTrait
         }
     }
 
+    protected static function nonEmpty(?string $value): ?string
+    {
+        return null !== $value && '' !== $value ? $value : null;
+    }
+
     protected static function googleImage(?string $uri): ?Image
     {
         return null !== $uri ? new Image(new ImageUri($uri)) : null;
@@ -462,8 +525,10 @@ trait CommonWalletBuilderTrait
 
     /**
      * Builds the Apple {@see Pass} shell shared by all verticals (structure and type are supplied by the caller).
+     *
+     * @param list<RelevantDate> $derivedRelevantDates used when no date was added with {@see addAppleRelevantDate()}
      */
-    protected function createApplePass(\Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum $passType, \Jolicode\WalletKit\Pass\Apple\Model\PassStructure $structure): Pass
+    protected function createApplePass(PassTypeEnum $passType, PassStructure $structure, ?SemanticTags $derivedSemantics = null, array $derivedRelevantDates = []): Pass
     {
         $apple = $this->context->apple;
         if (null === $apple) {
@@ -494,11 +559,37 @@ trait CommonWalletBuilderTrait
             voided: $this->common->appleVoided,
         );
 
+        $relevantDates = [] !== $this->common->appleRelevantDates ? $this->common->appleRelevantDates : $derivedRelevantDates;
+        $pass->relevantDates = [] !== $relevantDates ? $relevantDates : null;
+        $pass->locations = [] !== $this->common->appleLocations ? $this->common->appleLocations : null;
+        $pass->maxDistance = $this->common->appleMaxDistance;
+        $pass->semantics = self::mergeAppleSemantics($derivedSemantics, $this->common->appleSemantics);
+
         return $this->finishApplePass($pass);
     }
 
     /**
-     * Builder values win over context defaults, field by field. Apple requires both or neither.
+     * Copies the non-null tags of $explicit over $derived (built fresh by the vertical, so it can be modified).
+     */
+    private static function mergeAppleSemantics(?SemanticTags $derived, ?SemanticTags $explicit): ?SemanticTags
+    {
+        if (null === $explicit) {
+            return $derived;
+        }
+
+        $merged = $derived ?? new SemanticTags();
+        foreach (get_object_vars($explicit) as $property => $value) {
+            if (null !== $value) {
+                $merged->{$property} = $value;
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Builder values win over context defaults, field by field. Apple requires both or neither: a URL without a
+     * token throws, a token without a URL is ignored (no URL could be generated, e.g. from the CLI with the bundle).
      *
      * @return array{?string, ?string}
      */
@@ -507,10 +598,10 @@ trait CommonWalletBuilderTrait
         $url = $this->common->webServiceURL ?? $apple->webServiceURL;
         $token = $this->common->authenticationToken ?? $apple->authenticationToken;
 
-        if (null === $url && null === $token) {
+        if (null === $url) {
             return [null, null];
         }
-        if (null === $url || null === $token) {
+        if (null === $token) {
             throw InvalidAppleWebServiceException::incompletePair();
         }
 

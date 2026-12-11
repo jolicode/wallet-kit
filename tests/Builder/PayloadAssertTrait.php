@@ -173,8 +173,14 @@ trait PayloadAssertTrait
             $keys['PassStructure'] = array_merge($keys['PassStructure'], $keys['PassFields']);
         }
 
-        if (!\is_array($data) || ([] !== $data && array_is_list($data))) {
-            $errors[] = \sprintf('%s: expected dictionary (%s), got %s', $path, $dictionary, get_debug_type($data));
+        // An empty \ArrayObject is how normalizers produce an empty dictionary ({} in JSON);
+        // an empty array would be encoded as a list ([]).
+        if ($data instanceof \ArrayObject && 0 === \count($data)) {
+            return;
+        }
+
+        if (!\is_array($data) || array_is_list($data)) {
+            $errors[] = \sprintf('%s: expected dictionary (%s), got %s', $path, $dictionary, [] === $data ? 'empty array (encodes as [])' : get_debug_type($data));
 
             return;
         }

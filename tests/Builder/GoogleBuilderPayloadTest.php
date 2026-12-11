@@ -21,6 +21,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
@@ -133,6 +134,33 @@ final class GoogleBuilderPayloadTest extends TestCase
         [$class, $object] = $this->assertPairConforms($built->google(), 'Offer');
         self::assertSame('#112233', $class['hexBackgroundColor']);
         self::assertArrayNotHasKey('hexBackgroundColor', $object);
+    }
+
+    /**
+     * @return iterable<string, array{BarcodeFormatEnum, string}>
+     */
+    public static function appleBarcodeFormats(): iterable
+    {
+        yield 'QR' => [BarcodeFormatEnum::QR, 'QR_CODE'];
+        yield 'PDF417' => [BarcodeFormatEnum::PDF417, 'PDF_417'];
+        yield 'Aztec' => [BarcodeFormatEnum::AZTEC, 'AZTEC'];
+        yield 'Code128' => [BarcodeFormatEnum::CODE_128, 'CODE_128'];
+        yield 'Code39' => [BarcodeFormatEnum::CODE_39, 'CODE_39'];
+        yield 'Codabar' => [BarcodeFormatEnum::CODABAR, 'CODABAR'];
+        yield 'EAN13' => [BarcodeFormatEnum::EAN_13, 'EAN_13'];
+        yield 'I2of5' => [BarcodeFormatEnum::I2OF5, 'ITF_14'];
+    }
+
+    #[DataProvider('appleBarcodeFormats')]
+    public function testAppleBarcodeFormatMapsToGoogleType(BarcodeFormatEnum $format, string $googleType): void
+    {
+        $built = WalletPass::giftCard($this->googleOnly(), '4111')
+            ->addAppleBarcode(new Barcode(null, $format, '12345678901231', 'iso-8859-1'))
+            ->build();
+
+        [, $object] = $this->assertPairConforms($built->google(), 'GiftCard');
+        self::assertSame($googleType, $object['barcode']['type']);
+        self::assertSame('12345678901231', $object['barcode']['value']);
     }
 
     public function testGiftCardConforms(): void
