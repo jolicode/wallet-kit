@@ -120,6 +120,7 @@ use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardTemplateNormalizer as Samsung
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Coupon\CouponAttributesNormalizer as SamsungCouponAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\DigitalId\DigitalIdAttributesNormalizer as SamsungDigitalIdAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\EventTicket\EventTicketAttributesNormalizer as SamsungEventTicketAttributesNormalizer;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\EventTicket\SamsungRelatedCouponNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Generic\GenericAttributesNormalizer as SamsungGenericAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\GiftCard\GiftCardAttributesNormalizer as SamsungGiftCardAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\LocalizationNormalizer as SamsungLocalizationNormalizer;
@@ -127,7 +128,10 @@ use Jolicode\WalletKit\Pass\Samsung\Normalizer\Loyalty\LoyaltyAttributesNormaliz
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\PayAsYouGo\PayAsYouGoAttributesNormalizer as SamsungPayAsYouGoAttributesNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\LocationNormalizer as SamsungLocationNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungBarcodeNormalizer;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungDateDetailsNormalizer;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFileNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungImageNormalizer;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungProvisionNormalizer;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Serializer;
 
@@ -247,6 +251,10 @@ final class WalletSerializerFactory
             new SamsungImageNormalizer(),
             new SamsungBarcodeNormalizer(),
             new SamsungLocationNormalizer(),
+            new SamsungProvisionNormalizer(),
+            new SamsungFileNormalizer(),
+            new SamsungDateDetailsNormalizer(),
+            new SamsungRelatedCouponNormalizer(),
             new SamsungBoardingPassAttributesNormalizer(),
             new SamsungEventTicketAttributesNormalizer(),
             new SamsungCouponAttributesNormalizer(),

@@ -225,7 +225,21 @@ Samsung cards have a lifecycle driven by card data. Use `updateCardTemplate()` f
 | Transit card | `transitcard` | [`TransitCardAttributes`](../src/Pass/Samsung/Model/TransitCard/TransitCardAttributes.php) |
 | Clip | `clip` | [`ClipAttributes`](../src/Pass/Samsung/Model/Clip/ClipAttributes.php) |
 
-[`CardSubTypeEnum`](../src/Pass/Samsung/Model/Shared/CardSubTypeEnum.php) adds `doors`, `hotels`, `cars`, `rentalcars`, `restaurants`, `accommodations`, `etickets`, `taxis`, `activities`, `businesstrips` and `trips` (valid combinations per type are listed in the [Samsung card specifications](https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html)). The new types are not exposed by `WalletPass`: build the `Card` directly.
+[`CardSubTypeEnum`](../src/Pass/Samsung/Model/Shared/CardSubTypeEnum.php) adds `doors`, `hotels`, `cars`, `rentalcars`, `restaurants`, `accommodations`, `etickets`, `taxis`, `activities`, `businesstrips` and `trips` (valid combinations per type are listed in the [Samsung card specifications](https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html)). The Samsung-only types (`idcard`, `payasyougo`, `digitalkey`, `reservation`, `transitcard`, `clip`) have builders, `WalletPass::samsungIdCard()` and so on (see [Samsung-only card types](builder-examples.md#samsung-only-card-types)), or you can build the `Card` directly.
+
+Nested attributes use shared value objects, flattened to dotted keys by the normalizers:
+
+| Value object | Keys | Card types |
+|---|---|---|
+| [`SamsungProvision`](../src/Pass/Samsung/Model/Shared/SamsungProvision.php) (`$provision`) | `provision.data`, `provision.interval` | `idcard`, `digitalkey`, `ticket`, `loyalty`, `payasyougo` |
+| [`SamsungFile`](../src/Pass/Samsung/Model/Shared/SamsungFile.php) (`$idPhoto`, still accepts a Base64 string) | `idPhoto`, `idPhoto.format`, `idPhoto.status` | `idcard`, `ticket`, `loyalty` |
+| `SamsungFile` list (`DigitalIdAttributes::$documents`, at most 5) | `document{1-5}`, `document{i}.format`, `document{i}.status` | `idcard` |
+| [`SamsungRelatedCoupon`](../src/Pass/Samsung/Model/EventTicket/SamsungRelatedCoupon.php) list (`EventTicketAttributes::$relatedCoupons`, at most 3) | `relCoupon{1-3}.*` | `ticket` |
+| [`SamsungDateDetails`](../src/Pass/Samsung/Model/Shared/SamsungDateDetails.php) (`$startDateDetails`, `$endDateDetails`) | `startDate.zoneId`, `.literalValue`, `.address` (and `.relativeNotiTime` on generic cards) | `ticket`, `generic`, `reservation` |
+| `SamsungDateDetails` (`ReservationAttributes::$arrival`) | `arrival.time`, `arrival.zoneId`, `arrival.literalValue`, `arrival.address` | `reservation` |
+| `SamsungImage` (`GenericAttributes::$image1`, still accepts a URL string) + `$image1Status` | `image1`, `image1.darkUrl`, `image1.lightUrl`, `image1.status` | `generic` |
+
+A detail the card type does not document (e.g. `relativeNotiTime` on a ticket, `time` on a start date) or too many documents or related coupons throw `InvalidPayloadException`. `provision.data` and `barcode.secretKey` are credentials: never log them. `ReservationAttributes::$membership` is sent as a JSON-encoded string (`"[\"M1\",\"M2\"]"`), as in Samsung's examples.
 
 ```php
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
@@ -258,16 +272,18 @@ $card = new Card(CardTypeEnum::DIGITAL_KEY, CardSubTypeEnum::HOTELS, [
 
 ## Add to Samsung Wallet links
 
-[`IssuanceHelper`](../src/Api/IssuanceHelper.php) builds the two link types of Samsung's [Add Card Links](https://developer.samsung.com/wallet/AddCardsToSamsungWallet/AddCardLinks.html). In both, `cardId` is the card template ID from the Samsung Wallet Partners portal (at most 32 characters).
+[`IssuanceHelper`](../src/Api/IssuanceHelper.php) builds the three link types of Samsung's [Add Card Links](https://developer.samsung.com/wallet/AddCardsToSamsungWallet/AddCardLinks.html). In all of them, `cardId` is the card template ID from the Samsung Wallet Partners portal (at most 32 characters).
 
 | Link | Method | Output | Use it when |
 |------|--------|--------|-------------|
 | Data Transmit | `samsungAddToWalletUrl($cardId, $cdataToken)` | `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` | The card data travels in the link. The token expires about 30 seconds after it is issued: build the link when the user clicks. |
 | Data Fetch | `samsungDataFetchUrl($cardId, $refId, $certificateId)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?pdata={refId}` | Samsung Wallet fetches the card from your "Get Card Data" endpoint (`{partner server}/cards/{cardId}/{refId}`). The link does not expire: suits emails and QR codes. |
+| Data Action | `samsungDataActionUrl($cardId, $certificateId, SamsungDataActionEnum::USER_AUTH)` | `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?adata=user_auth` | Samsung Wallet runs the action (`user_auth`: authenticates the user), then calls your "Request Action" endpoint (`{partner server}/cards/{cardId}/{refId}/requestAction`, see [Samsung partner endpoints](bundle.md#samsung-partner-endpoints)). `adata` is at most 16 characters; `user_auth` is the only documented value. |
 
 ```php
 use Jolicode\WalletKit\Api\IssuanceHelper;
 use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
+use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 
 $helper = new IssuanceHelper();
 
@@ -277,6 +293,9 @@ $url = $helper->samsungAddToWalletUrl($cardId, $cdata);
 
 // Data Fetch Link — $refId must be unguessable (max 128 chars): anyone with the link can add the card.
 $url = $helper->samsungDataFetchUrl($cardId, $refId, $credentials->certificateId);
+
+// Data Action Link — starts a "Request Action" call to your partner server.
+$url = $helper->samsungDataActionUrl($cardId, $credentials->certificateId, SamsungDataActionEnum::USER_AUTH);
 ```
 
 Notes:
@@ -285,6 +304,42 @@ Notes:
 - `SamsungCardTokenizer` produces a signed (JWS) token, not the JWE-in-JWS form of Samsung's full security spec. See its docblock.
 - Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `\ValueError`.
 - With the Symfony bundle, the Get Card Data endpoint behind Data Fetch Links is answered by your `SamsungCardDataProviderInterface` implementation (see [Google and Samsung callbacks](bundle.md#google-and-samsung-callbacks)).
+
+### Web and email buttons
+
+Samsung requires partners to send **both impression and click events** for every "Add to Samsung Wallet" entry point. The partner code and both tracking URLs (`RDClickUrl`, `RDImpressionUrl`) come from the Partners Portal and are held by [`SamsungButtonTracking`](../src/Api/Samsung/SamsungButtonTracking.php), which rejects an empty partner code and non-HTTPS URLs. [`SamsungWebButton`](../src/Api/Samsung/SamsungWebButton.php) builds the button settings:
+
+| Method | Output |
+|---|---|
+| `renderTag($cardId, $cdata, $buttonId, $tracking, $options)` | `<samsung:wallet cardid="…" cdata="…" partnercode="…" buttonid="…" rdclickurl="…" rdimpressionurl="…"></samsung:wallet>`, every value HTML-escaped |
+| `tagAttributes(…)` | The same attributes as an array (lowercase names), to render with your template engine |
+| `addButtonConfig($cardId, $cdata, $buttonId, $targetId, $tracking, $options)` | The settings of `samsungWallet.addButton({…})`, in camelCase (`cardId`, `partnerCode`, `targetId`, `RDClickUrl`, `RDImpressionUrl`, …) |
+| `emailButton($atwUrl, $imageUrl, $tracking)` | `{url, imageUrl, impressionUrl}`: Samsung's `URL`, `IMAGE_URL` and `RD_IMPRESSION_URL` for email buttons |
+
+Options (tag attribute names; `addButtonConfig()` maps them to camelCase): `buttontype` (`btnSW`, `btnATSW` or `qrcode`), `inline` and `showforced` (booleans), `locale`, `mediatheme` (`default`, `inversion`, `lightonly` or `darkonly`), `target`. Unknown options and invalid values throw `\ValueError`.
+
+```php
+use Jolicode\WalletKit\Api\Samsung\SamsungButtonTracking;
+use Jolicode\WalletKit\Api\Samsung\SamsungWebButton;
+
+$tracking = new SamsungButtonTracking($partnerCode, $rdClickUrl, $rdImpressionUrl);
+?>
+<script src="<?= SamsungWebButton::SCRIPT_URL ?>"></script>
+<?= SamsungWebButton::renderTag($cardId, $cdata, 'atw-button', $tracking, ['buttontype' => 'btnSW', 'locale' => 'en']) ?>
+```
+
+As with Data Transmit Links, the `cdata` token expires about 30 seconds after it is issued: render the button with a fresh token.
+
+With the Symfony bundle, set all three settings to get a `SamsungButtonTracking` service (`wallet_kit.samsung.button_tracking`). Setting only some of them is a configuration error:
+
+```yaml
+wallet_kit:
+  samsung:
+    button:
+      partnerCode: '%env(SAMSUNG_PARTNER_CODE)%'
+      rdClickUrl: '%env(SAMSUNG_RD_CLICK_URL)%'
+      rdImpressionUrl: '%env(SAMSUNG_RD_IMPRESSION_URL)%'
+```
 
 ---
 

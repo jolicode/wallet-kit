@@ -667,8 +667,9 @@ Samsung then calls:
 |---|---|---|---|
 | `POST` | `{prefix}/samsung/cards/{cardId}/{refId}?cc2=XX&event=…` | `wallet_kit_samsung_card_state` | Send Card State |
 | `GET` | `{prefix}/samsung/cards/{cardId}/{refId}?fields=…` | `wallet_kit_samsung_card_data` | Get Card Data |
+| `POST` | `{prefix}/samsung/cards/{cardId}/{refId}/requestAction` | `wallet_kit_samsung_request_action` | Request Action |
 
-Both requests are verified by
+All requests are verified by
 [`SamsungNotificationVerifier`](../src/Bundle/Samsung/SamsungNotificationVerifier.php)
 when `samsung.publicKeyPath` is set:
 
@@ -693,7 +694,7 @@ when `samsung.publicKeyPath` is set:
 (a random UUID Samsung sends with each call) is remembered in the `cache.app` pool for
 twice `maxClockSkew`. A verified request whose `x-request-id` was already seen is not
 processed again: Send Card State answers `200` without calling your handler (a retried
-delivery), Get Card Data answers `401`. Requests without `x-request-id` are not
+delivery), Get Card Data and Request Action answer `401`. Requests without `x-request-id` are not
 deduplicated, nor is anything when no `cache.app` pool exists.
 
 **Send Card State** (`event` is `ADDED`, `UPDATED`, `DELETED` or `PROVISIONED`) is
@@ -741,11 +742,56 @@ final class MySamsungCardDataProvider implements SamsungCardDataProviderInterfac
 }
 ```
 
+**Request Action** (Samsung's "Action Data": transfers, refunds, reissuance, user
+validation after a [Data Action Link](samsung.md#add-to-samsung-wallet-links)…) is answered by
+your [`SamsungActionHandlerInterface`](../src/Bundle/Samsung/SamsungActionHandlerInterface.php)
+implementation. The token must be signed for `POST …/cards/{cardId}/{refId}/requestAction`.
+The body must carry an `actionType` (1–32 characters) and an `actionPayload` object,
+otherwise the endpoint answers `400`; without a handler it answers `204`. The handler
+receives a [`SamsungActionRequest`](../src/Bundle/Samsung/SamsungActionRequest.php)
+(`actionType`, `actionPayload`, `actionDetails`, `actionInstanceId`, `x-request-id`) and
+returns a [`SamsungActionResult`](../src/Bundle/Samsung/SamsungActionResult.php):
+
+| Result | Response |
+|---|---|
+| `SamsungActionResult::ok($actionPayload)` | `200` `{"actionType", "refId", "actionPayload"}` (`actionType` and `refId` default to the request's) |
+| `SamsungActionResult::noContent()` | `204`, empty body |
+| `SamsungActionResult::badRequest($code, $message)` | `400`, `code`/`message` in `actionPayload.actionDetails` |
+| `SamsungActionResult::conflict('STATE_CONFLICT', $message)` | `409`, same shape |
+
+Samsung retries failed calls with a new `x-request-id`, so a handler must be idempotent
+on `(refId, actionType, actionInstanceId)`: answer a retried action with the outcome of
+the first one.
+
+```php
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionRequest;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionResult;
+
+final class MySamsungActionHandler implements SamsungActionHandlerInterface
+{
+    public function handleAction(SamsungActionRequest $request): SamsungActionResult
+    {
+        return match ($request->actionType) {
+            'GET_REFUND_FEE' => SamsungActionResult::ok([
+                'actionDetails' => $request->actionDetails + ['code' => 'SUCCESS'],
+                'refundFee' => '1.50',
+            ]),
+            'REFUND_CARD' => $this->alreadyRefunded($request->refId)
+                ? SamsungActionResult::conflict('STATE_CONFLICT', 'Already refunded')
+                : $this->refund($request),
+            default => SamsungActionResult::badRequest('UNSUPPORTED_ACTION', $request->actionType),
+        };
+    }
+}
+```
+
 Register them:
 
 ```php
 $services->set(SamsungCallbackHandlerInterface::class, MySamsungCallbackHandler::class);
 $services->set(SamsungCardDataProviderInterface::class, MySamsungCardDataProvider::class);
+$services->set(SamsungActionHandlerInterface::class, MySamsungActionHandler::class);
 ```
 
 Source: [`SamsungCallbackController`](../src/Bundle/Controller/Samsung/SamsungCallbackController.php)

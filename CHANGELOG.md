@@ -31,6 +31,11 @@
 
 - **Apple builder relevance and semantics** — `addAppleRelevantDate()`, `addAppleLocation()` (at most 10), `withAppleMaxDistance()` and `withAppleSemantics()` on every builder, no `mutateApple()` needed. Explicit semantic tags override the derived ones key by key.
 - **Apple barcode formats** — `BarcodeFormatEnum::CODE_39`, `CODABAR`, `EAN_13` and `I2OF5`, mapped to Google (`CODE_39`, `CODABAR`, `EAN_13`, `ITF_14`) and Samsung (`CODE_39`, `CODABAR`, `EAN_13`, `ITF`).
+- **Samsung "Request Action" endpoint (bundle)** — `POST {prefix}/samsung/cards/{cardId}/{refId}/requestAction` (`wallet_kit_samsung_request_action`), signature-verified and deduplicated like the other Samsung callbacks, answered by an optional `SamsungActionHandlerInterface` (`SamsungActionRequest` → `SamsungActionResult`: 200, 204, 400 or 409).
+- **Samsung Data Action Link** — `IssuanceHelper::samsungDataActionUrl($cardId, $certificateId, SamsungDataActionEnum::USER_AUTH)` builds `https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?adata=user_auth`.
+- **Samsung Add to Wallet buttons** — `SamsungWebButton` (`<samsung:wallet>` tag, `samsungWallet.addButton()` settings, email button) and `SamsungButtonTracking` (partner code, click and impression tracking URLs); bundle `samsung.button.*` config registers the tracking service.
+- **Samsung-only builders** — `WalletPass::samsungIdCard()`, `samsungPayAsYouGo()`, `samsungDigitalKey()`, `samsungReservation()`, `samsungTransitCard()` and `samsungClip()`, with sub-type validation.
+- **Samsung models** — `provision.*` (`SamsungProvision`), `idPhoto.format/status` and `document{i}` (`SamsungFile`), event ticket related coupons (`SamsungRelatedCoupon`), date details and reservation `arrival.*` (`SamsungDateDetails`), generic `image1` variants and status, and the barcode keys of boarding pass, digital key, reservation, ticket and transit card shapes.
 
 ### Deprecated
 
@@ -52,6 +57,7 @@
 - **Bundle controllers** — public aliases by class name, so the shipped route files resolve them.
 - **Pending-operation queue hardening (behaviour change)** — permanent Google / Samsung errors (`400`, `404`, `409` on Google creations, corrupt payloads) fail at once; operations of a platform with no processor are failed instead of staying `pending` forever; processors are built lazily (one broken platform no longer breaks the others; the processor tag needs a `platform` attribute); `DoctrinePendingOperationRepository::enqueue()` no longer flushes the caller's unit of work; `ThrottledGoogleDispatcher::dispatchBulkOperation()` validates the operation type and `fields` before queuing. See [UPGRADE.md](UPGRADE.md).
 - **Samsung Add to Wallet link (BC break)** — `IssuanceHelper::samsungAddToWalletUrl()` now builds the documented Data Transmit Link `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` (the former `a.wallet.samsung.com` host is dead) and URL-encodes the token. Invalid card IDs (empty or over 32 characters) and empty tokens throw `\ValueError`.
+- **Samsung reservation `membership` (behaviour change)** is now sent as a JSON-encoded string (`"[\"M1\"]"`), as in Samsung's examples, instead of a JSON array.
 - **Google save links no longer expire by default (behaviour change)** — the hard-coded `exp = iat + 3600` claim is gone from save links, `generateJwt()` and `signJwt()`, matching Google's JWT spec, so links in emails and QR codes keep working. Opt in with the `linkTtlSeconds` constructor argument (bundle: `google.saveLinkTtl`).
 
 ### Fixed — payloads now match what Apple, Google and Samsung accept

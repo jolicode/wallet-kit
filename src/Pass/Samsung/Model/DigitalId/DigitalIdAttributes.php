@@ -9,7 +9,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungFile;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
@@ -58,14 +60,39 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     privacyModeYn?: string,
  *     placeOfLocation?: string,
  *     idPhoto?: string,
+ *     'idPhoto.format'?: string,
+ *     'idPhoto.status'?: string,
  *     contacts?: string,
  *     logoText?: string,
  *     locations?: string,
  *     authentication?: string,
+ *     document1?: string,
+ *     'document1.format'?: string,
+ *     'document1.status'?: string,
+ *     document2?: string,
+ *     'document2.format'?: string,
+ *     'document2.status'?: string,
+ *     document3?: string,
+ *     'document3.format'?: string,
+ *     'document3.status'?: string,
+ *     document4?: string,
+ *     'document4.format'?: string,
+ *     'document4.status'?: string,
+ *     document5?: string,
+ *     'document5.format'?: string,
+ *     'document5.status'?: string,
+ *     'provision.data'?: string,
+ *     'provision.interval'?: string,
  * }
  */
 class DigitalIdAttributes
 {
+    public const int MAX_DOCUMENTS = 5;
+
+    /**
+     * @param string|SamsungFile|null $idPhoto   Base64 photo, or a SamsungFile carrying its format/status
+     * @param list<SamsungFile>|null  $documents identity documents, emitted as "document1" to "document5"
+     */
     public function __construct(
         public string $title,
         public string $holderName,
@@ -98,11 +125,13 @@ class DigitalIdAttributes
         public ?bool $preventCapture = null,
         public ?bool $privacyMode = null,
         public ?string $placeOfLocation = null,
-        public ?string $idPhoto = null,
+        public string|SamsungFile|null $idPhoto = null,
         public ?string $contacts = null,
         public ?string $logoText = null,
         public ?array $locations = null,
         public ?string $authentication = null,
+        public ?array $documents = null,
+        public ?SamsungProvision $provision = null,
     ) {
     }
 }

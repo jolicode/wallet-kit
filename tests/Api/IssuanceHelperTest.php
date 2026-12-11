@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Api;
 use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
@@ -162,6 +163,53 @@ final class IssuanceHelperTest extends TestCase
         $this->expectException(\ValueError::class);
 
         (new IssuanceHelper())->samsungAddToWalletUrl($cardId, $cdataToken);
+    }
+
+    public function testSamsungDataActionUrl(): void
+    {
+        $helper = new IssuanceHelper();
+
+        self::assertSame('https://a.swallet.link/atw/v3/YMtt/card-123#Clip?adata=user_auth', $helper->samsungDataActionUrl('card-123', 'YMtt'));
+        self::assertSame('https://a.swallet.link/atw/v3/YMtt/card-123#Clip?adata=user_auth', $helper->samsungDataActionUrl('card-123', 'YMtt', SamsungDataActionEnum::USER_AUTH));
+    }
+
+    public function testSamsungDataActionUrlEncodesEveryPart(): void
+    {
+        $url = (new IssuanceHelper())->samsungDataActionUrl('card 1/#', 'AB12', 'a b&c');
+
+        self::assertSame('https://a.swallet.link/atw/v3/AB12/card%201%2F%23#Clip?adata=a%20b%26c', $url);
+    }
+
+    public function testSamsungDataActionUrlAcceptsLimitLengths(): void
+    {
+        $cardId = str_repeat('c', 32);
+        $action = str_repeat('a', 16);
+
+        self::assertSame(
+            'https://a.swallet.link/atw/v3/YMtt/' . $cardId . '#Clip?adata=' . $action,
+            (new IssuanceHelper())->samsungDataActionUrl($cardId, 'YMtt', $action),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function invalidSamsungDataActionArguments(): iterable
+    {
+        yield 'empty card ID' => ['', 'YMtt', 'user_auth'];
+        yield 'card ID over 32 chars' => [str_repeat('c', 33), 'YMtt', 'user_auth'];
+        yield 'certificate ID too short' => ['card-123', 'abc', 'user_auth'];
+        yield 'certificate ID not alphanumeric' => ['card-123', 'ab-1', 'user_auth'];
+        yield 'empty action' => ['card-123', 'YMtt', ''];
+        yield 'action over 16 chars' => ['card-123', 'YMtt', str_repeat('a', 17)];
+    }
+
+    #[DataProvider('invalidSamsungDataActionArguments')]
+    public function testSamsungDataActionUrlRejectsInvalidArguments(string $cardId, string $certificateId, string $action): void
+    {
+        $this->expectException(\ValueError::class);
+
+        (new IssuanceHelper())->samsungDataActionUrl($cardId, $certificateId, $action);
     }
 
     public function testAppleAddToWalletUrlRejectsNonHttps(): void

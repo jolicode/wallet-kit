@@ -121,8 +121,10 @@ class EventTicketAttributesNormalizer implements NormalizerInterface, Normalizer
             $data['classification'] = $object->classification;
         }
 
-        if (null !== $object->idPhoto) {
+        if (\is_string($object->idPhoto)) {
             $data['idPhoto'] = $object->idPhoto;
+        } elseif (null !== $object->idPhoto) {
+            $data += SamsungFlatKeys::prefix('idPhoto', $this->normalizer->normalize($object->idPhoto, $format, $context), 'data');
         }
 
         if (null !== $object->seatClass) {
@@ -171,6 +173,26 @@ class EventTicketAttributesNormalizer implements NormalizerInterface, Normalizer
 
         if (null !== $object->selectorId) {
             $data['selectorId'] = $object->selectorId;
+        }
+
+        if (null !== $object->provision) {
+            $data += SamsungFlatKeys::prefix('provision', $this->normalizer->normalize($object->provision, $format, $context));
+        }
+
+        if (null !== $object->relatedCoupons) {
+            $coupons = [];
+            foreach ($object->relatedCoupons as $coupon) {
+                $coupons[] = $this->normalizer->normalize($coupon, $format, $context);
+            }
+            $data += SamsungFlatKeys::indexed('relCoupon', $coupons, EventTicketAttributes::MAX_RELATED_COUPONS);
+        }
+
+        if (null !== $object->startDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('startDate', $this->normalizer->normalize($object->startDateDetails, $format, $context), SamsungFlatKeys::DATE_DETAILS);
+        }
+
+        if (null !== $object->endDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('endDate', $this->normalizer->normalize($object->endDateDetails, $format, $context), SamsungFlatKeys::DATE_DETAILS);
         }
 
         return $data;

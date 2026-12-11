@@ -115,6 +115,10 @@ class PayAsYouGoAttributesNormalizer implements NormalizerInterface, NormalizerA
             $data['transactions'] = $object->transactions;
         }
 
+        if (null !== $object->provision) {
+            $data += SamsungFlatKeys::prefix('provision', $this->normalizer->normalize($object->provision, $format, $context));
+        }
+
         return $data;
     }
 

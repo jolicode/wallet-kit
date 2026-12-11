@@ -178,7 +178,7 @@ final class SamsungExtendedCardTypesNormalizerTest extends TestCase
             'groupingId' => 'group-001',
             'providerName' => 'OO airline',
             'startDate' => 1735041600000,
-            'membership' => ['membership1', 'membership2'],
+            'membership' => '["membership1","membership2"]',
             'itineraryInformationList' => [['vehicleNumber' => 'SE123', 'departure' => ['code' => 'ICN'], 'arrival' => ['code' => 'SFO']]],
             'itinerary' => 'Seoul(ICN)-San Francisco, CA(SFO)',
             'passengerNameRecord' => '6DDRZE',

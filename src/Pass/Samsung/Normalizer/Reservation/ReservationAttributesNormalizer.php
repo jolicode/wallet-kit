@@ -147,7 +147,8 @@ class ReservationAttributesNormalizer implements NormalizerInterface, Normalizer
         }
 
         if (null !== $object->membership) {
-            $data['membership'] = $object->membership;
+            // A JSON-encoded list, as in Samsung's examples ("[\"membership1\"]").
+            $data['membership'] = json_encode($object->membership, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
         }
 
         if (null !== $object->itineraryInformationList) {
@@ -228,6 +229,18 @@ class ReservationAttributesNormalizer implements NormalizerInterface, Normalizer
 
         if (null !== $object->privacyMode) {
             $data['privacyModeYn'] = $object->privacyMode ? 'Y' : 'N';
+        }
+
+        if (null !== $object->startDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('startDate', $this->normalizer->normalize($object->startDateDetails, $format, $context), SamsungFlatKeys::DATE_DETAILS);
+        }
+
+        if (null !== $object->endDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('endDate', $this->normalizer->normalize($object->endDateDetails, $format, $context), SamsungFlatKeys::DATE_DETAILS);
+        }
+
+        if (null !== $object->arrival) {
+            $data += SamsungFlatKeys::dateDetails('arrival', $this->normalizer->normalize($object->arrival, $format, $context), SamsungFlatKeys::ARRIVAL_DETAILS);
         }
 
         return $data;

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Controller\Samsung;
 
 use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionRequest;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionResult;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
@@ -24,10 +27,18 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *
  *  - Send Card State: POST /cards/{cardId}/{refId}?cc2=XX&event=ADDED|UPDATED|DELETED|PROVISIONED
  *  - Get Card Data:   GET  /cards/{cardId}/{refId}?fields=…
+ *  - Request Action:  POST /cards/{cardId}/{refId}/requestAction
  *
  * Verified requests carrying an "x-request-id" already seen within the replay
  * window are not processed again: Send Card State acknowledges them (200, no
- * dispatch, as for a retried delivery), Get Card Data rejects them (401).
+ * dispatch, as for a retried delivery), Get Card Data and Request Action reject
+ * them (401). Samsung sends a fresh random "x-request-id" on each call, so a
+ * retried action reaches the handler again: handlers stay idempotent on
+ * (refId, actionType, actionInstanceId).
+ *
+ * Request Action answers 400 on a body without a valid "actionType" (1–32
+ * characters) or "actionPayload" object, 204 when no action handler is
+ * configured, and otherwise the handler's SamsungActionResult.
  *
  * Get Card Data answers {"cdata": "<token>"} (Payload Option1) or the plain
  * {"card": {…}} object (Option2), per $cardDataFormat: "cdata", "card", or
@@ -51,6 +62,7 @@ final class SamsungCallbackController
         private readonly string $cardDataFormat = 'auto',
         private readonly int $replayWindowSeconds = 60,
         ?LoggerInterface $logger = null,
+        private readonly ?SamsungActionHandlerInterface $actionHandler = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -150,6 +162,65 @@ final class SamsungCallbackController
         }
 
         return new JsonResponse(['cdata' => $cdata]);
+    }
+
+    public function requestAction(Request $request, string $cardId, string $refId): Response
+    {
+        if (!$this->verifier->verify($request, 'POST', self::relativePath($cardId, $refId) . '/requestAction', $refId)
+            || $this->isReplay($request)
+        ) {
+            return new Response('', Response::HTTP_UNAUTHORIZED);
+        }
+
+        try {
+            $body = json_decode($request->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!\is_array($body)
+            || !\array_key_exists('actionType', $body) || !\is_string($body['actionType'])
+            || '' === $body['actionType'] || mb_strlen($body['actionType']) > 32
+            || !\array_key_exists('actionPayload', $body) || !\is_array($body['actionPayload'])
+            || (array_is_list($body['actionPayload']) && [] !== $body['actionPayload'])
+        ) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        if (null === $this->actionHandler) {
+            return new Response('', Response::HTTP_NO_CONTENT);
+        }
+
+        /** @var array<string, mixed> $actionPayload */
+        $actionPayload = $body['actionPayload'];
+        /** @var array<string, mixed> $actionDetails */
+        $actionDetails = \array_key_exists('actionDetails', $actionPayload) && \is_array($actionPayload['actionDetails'])
+            ? $actionPayload['actionDetails']
+            : [];
+        $actionInstanceId = \array_key_exists('actionInstanceId', $actionDetails) && \is_scalar($actionDetails['actionInstanceId'])
+            ? (string) $actionDetails['actionInstanceId']
+            : null;
+        $requestId = $request->headers->get('x-request-id');
+
+        $result = $this->actionHandler->handleAction(new SamsungActionRequest(
+            $cardId,
+            $refId,
+            $body['actionType'],
+            $actionPayload,
+            $actionDetails,
+            '' === $actionInstanceId ? null : $actionInstanceId,
+            '' === $requestId ? null : $requestId,
+        ));
+
+        if (Response::HTTP_NO_CONTENT === $result->status) {
+            return new Response('', Response::HTTP_NO_CONTENT);
+        }
+
+        return new JsonResponse([
+            'actionType' => $result->actionType ?? $body['actionType'],
+            'refId' => $result->refId ?? $refId,
+            'actionPayload' => [] === $result->actionPayload ? new \stdClass() : $result->actionPayload,
+        ], $result->status);
     }
 
     /**

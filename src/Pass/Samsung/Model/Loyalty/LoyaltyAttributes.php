@@ -10,7 +10,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungFile;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
@@ -57,12 +59,17 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     level?: string,
  *     idPhoto?: string,
  *     selectorId?: string,
+ *     'idPhoto.format'?: string,
+ *     'idPhoto.status'?: string,
+ *     'provision.data'?: string,
+ *     'provision.interval'?: string,
  * }
  */
 class LoyaltyAttributes
 {
     /**
-     * @param list<Location>|null $locations
+     * @param list<Location>|null     $locations
+     * @param string|SamsungFile|null $idPhoto   Base64 photo, or a SamsungFile carrying its format/status
      */
     public function __construct(
         public string $title,
@@ -94,8 +101,9 @@ class LoyaltyAttributes
         public ?string $subtitle1 = null,
         public ?string $extendedFields = null,
         public ?string $level = null,
-        public ?string $idPhoto = null,
+        public string|SamsungFile|null $idPhoto = null,
         public ?string $selectorId = null,
+        public ?SamsungProvision $provision = null,
     ) {
     }
 }

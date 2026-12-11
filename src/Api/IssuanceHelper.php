@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Api;
 
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
+use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\MissingServiceException;
 
@@ -19,6 +20,7 @@ final class IssuanceHelper
 
     private const SAMSUNG_CARD_ID_MAX_LENGTH = 32;
     private const SAMSUNG_REF_ID_MAX_LENGTH = 128;
+    private const SAMSUNG_ADATA_MAX_LENGTH = 16;
 
     public function __construct(
         private readonly ?GoogleSaveLinkGenerator $googleSaveLinkGen = null,
@@ -99,9 +101,7 @@ final class IssuanceHelper
             throw new \ValueError(\sprintf('The Samsung refId must be between 1 and %d characters.', self::SAMSUNG_REF_ID_MAX_LENGTH));
         }
 
-        if (1 !== preg_match('/^[A-Za-z0-9]{4}$/', $certificateId)) {
-            throw new \ValueError('The Samsung certificate ID must be exactly 4 alphanumeric characters.');
-        }
+        self::assertSamsungCertificateId($certificateId);
 
         return \sprintf(
             '%s/%s/%s#Clip?pdata=%s',
@@ -112,10 +112,48 @@ final class IssuanceHelper
         );
     }
 
+    /**
+     * Samsung "Data Action Link": Samsung Wallet runs the action (e.g. authenticates
+     * the user), then calls your "Request Action" endpoint
+     * ({partner server}/cards/{cardId}/{refId}/requestAction).
+     *
+     * @param string                       $cardId        card template ID from the Samsung Wallet Partners portal (max 32 chars)
+     * @param string                       $certificateId partner certificate ID (4 alphanumeric chars), see SamsungCredentials::$certificateId
+     * @param SamsungDataActionEnum|string $action        the "adata" value (max 16 chars); Samsung only documents "user_auth"
+     *
+     * @return string https://a.swallet.link/atw/v3/{certificateId}/{cardId}#Clip?adata={action}
+     */
+    public function samsungDataActionUrl(string $cardId, string $certificateId, SamsungDataActionEnum|string $action = SamsungDataActionEnum::USER_AUTH): string
+    {
+        self::assertSamsungCardId($cardId);
+        self::assertSamsungCertificateId($certificateId);
+
+        $action = $action instanceof SamsungDataActionEnum ? $action->value : $action;
+
+        if ('' === $action || \strlen($action) > self::SAMSUNG_ADATA_MAX_LENGTH) {
+            throw new \ValueError(\sprintf('The Samsung "adata" action must be between 1 and %d characters.', self::SAMSUNG_ADATA_MAX_LENGTH));
+        }
+
+        return \sprintf(
+            '%s/%s/%s#Clip?adata=%s',
+            self::SAMSUNG_ATW_BASE,
+            rawurlencode($certificateId),
+            rawurlencode($cardId),
+            rawurlencode($action),
+        );
+    }
+
     private static function assertSamsungCardId(string $cardId): void
     {
         if ('' === $cardId || \strlen($cardId) > self::SAMSUNG_CARD_ID_MAX_LENGTH) {
             throw new \ValueError(\sprintf('The Samsung card ID must be between 1 and %d characters.', self::SAMSUNG_CARD_ID_MAX_LENGTH));
+        }
+    }
+
+    private static function assertSamsungCertificateId(string $certificateId): void
+    {
+        if (1 !== preg_match('/^[A-Za-z0-9]{4}$/', $certificateId)) {
+            throw new \ValueError('The Samsung certificate ID must be exactly 4 alphanumeric characters.');
         }
     }
 }

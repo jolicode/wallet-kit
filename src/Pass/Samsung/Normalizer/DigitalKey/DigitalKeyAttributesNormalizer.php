@@ -140,6 +140,10 @@ class DigitalKeyAttributesNormalizer implements NormalizerInterface, NormalizerA
             $data += SamsungFlatKeys::prefix('barcode', $this->normalizer->normalize($object->barcode, $format, $context));
         }
 
+        if (null !== $object->provision) {
+            $data += SamsungFlatKeys::prefix('provision', $this->normalizer->normalize($object->provision, $format, $context));
+        }
+
         return $data;
     }
 

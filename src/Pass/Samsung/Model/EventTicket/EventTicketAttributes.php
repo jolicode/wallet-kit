@@ -10,7 +10,10 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungDateDetails;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungFile;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
@@ -69,12 +72,62 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     blinkColor?: string,
  *     providerViewLink?: string,
  *     selectorId?: string,
+ *     'barcode.visibleFrom'?: int,
+ *     'idPhoto.format'?: string,
+ *     'idPhoto.status'?: string,
+ *     'provision.data'?: string,
+ *     'provision.interval'?: string,
+ *     'relCoupon1.title'?: string,
+ *     'relCoupon1.subtitle'?: string,
+ *     'relCoupon1.providerName'?: string,
+ *     'relCoupon1.imageFileSrc'?: string,
+ *     'relCoupon1.noticeDescription'?: string,
+ *     'relCoupon1.notificationTime'?: int,
+ *     'relCoupon1.value'?: string,
+ *     'relCoupon1.serialType'?: SerialType,
+ *     'relCoupon1.ptFormat'?: PtFormat,
+ *     'relCoupon1.ptSubFormat'?: PtSubFormat,
+ *     'relCoupon1.errorCorrectionLevel'?: string,
+ *     'relCoupon2.title'?: string,
+ *     'relCoupon2.subtitle'?: string,
+ *     'relCoupon2.providerName'?: string,
+ *     'relCoupon2.imageFileSrc'?: string,
+ *     'relCoupon2.noticeDescription'?: string,
+ *     'relCoupon2.notificationTime'?: int,
+ *     'relCoupon2.value'?: string,
+ *     'relCoupon2.serialType'?: SerialType,
+ *     'relCoupon2.ptFormat'?: PtFormat,
+ *     'relCoupon2.ptSubFormat'?: PtSubFormat,
+ *     'relCoupon2.errorCorrectionLevel'?: string,
+ *     'relCoupon3.title'?: string,
+ *     'relCoupon3.subtitle'?: string,
+ *     'relCoupon3.providerName'?: string,
+ *     'relCoupon3.imageFileSrc'?: string,
+ *     'relCoupon3.noticeDescription'?: string,
+ *     'relCoupon3.notificationTime'?: int,
+ *     'relCoupon3.value'?: string,
+ *     'relCoupon3.serialType'?: SerialType,
+ *     'relCoupon3.ptFormat'?: PtFormat,
+ *     'relCoupon3.ptSubFormat'?: PtSubFormat,
+ *     'relCoupon3.errorCorrectionLevel'?: string,
+ *     'startDate.zoneId'?: string,
+ *     'startDate.literalValue'?: string,
+ *     'startDate.address'?: string,
+ *     'endDate.zoneId'?: string,
+ *     'endDate.literalValue'?: string,
+ *     'endDate.address'?: string,
  * }
  */
 class EventTicketAttributes
 {
+    public const int MAX_RELATED_COUPONS = 3;
+
     /**
-     * @param list<Location>|null $locations
+     * @param list<Location>|null             $locations
+     * @param string|SamsungFile|null         $idPhoto          Base64 photo, or a SamsungFile carrying its format/status
+     * @param list<SamsungRelatedCoupon>|null $relatedCoupons   at most 3, emitted as "relCoupon1.*" to "relCoupon3.*"
+     * @param SamsungDateDetails|null         $startDateDetails "startDate.zoneId", "startDate.literalValue", "startDate.address"
+     * @param SamsungDateDetails|null         $endDateDetails   "endDate.zoneId", "endDate.literalValue", "endDate.address"
      */
     public function __construct(
         public string $title,
@@ -106,7 +159,7 @@ class EventTicketAttributes
         public ?string $subtitle1 = null,
         public ?string $wideImage = null,
         public ?string $classification = null,
-        public ?string $idPhoto = null,
+        public string|SamsungFile|null $idPhoto = null,
         public ?string $seatClass = null,
         public ?string $seatLayoutImage = null,
         public ?string $user = null,
@@ -119,6 +172,10 @@ class EventTicketAttributes
         public ?Color $blinkColor = null,
         public ?string $providerViewLink = null,
         public ?string $selectorId = null,
+        public ?SamsungProvision $provision = null,
+        public ?array $relatedCoupons = null,
+        public ?SamsungDateDetails $startDateDetails = null,
+        public ?SamsungDateDetails $endDateDetails = null,
     ) {
     }
 }

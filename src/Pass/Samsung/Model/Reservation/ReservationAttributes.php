@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungDateDetails;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
@@ -62,7 +63,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     extraInfo?: string,
  *     email?: string,
  *     organization?: string,
- *     membership?: list<string>,
+ *     membership?: string,
  *     itineraryInformationList?: list<array<string, mixed>>,
  *     itinerary?: string,
  *     passengerNameRecord?: string,
@@ -87,14 +88,28 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     'barcode.ptSubFormat'?: PtSubFormat,
  *     'barcode.errorCorrectionLevel'?: string,
  *     privacyModeYn?: string,
+ *     'barcode.interval'?: string,
+ *     'startDate.zoneId'?: string,
+ *     'startDate.literalValue'?: string,
+ *     'startDate.address'?: string,
+ *     'endDate.zoneId'?: string,
+ *     'endDate.literalValue'?: string,
+ *     'endDate.address'?: string,
+ *     'arrival.time'?: int,
+ *     'arrival.zoneId'?: string,
+ *     'arrival.literalValue'?: string,
+ *     'arrival.address'?: string,
  * }
  */
 class ReservationAttributes
 {
     /**
      * @param list<Location>|null             $locations
-     * @param list<string>|null               $membership
+     * @param list<string>|null               $membership               emitted as a JSON string, e.g. "[\"M1\",\"M2\"]"
      * @param list<array<string, mixed>>|null $itineraryInformationList
+     * @param SamsungDateDetails|null         $startDateDetails         "startDate.zoneId", "startDate.literalValue", "startDate.address"
+     * @param SamsungDateDetails|null         $endDateDetails           "endDate.zoneId", "endDate.literalValue", "endDate.address"
+     * @param SamsungDateDetails|null         $arrival                  "arrival.time", "arrival.zoneId", "arrival.literalValue", "arrival.address"
      */
     public function __construct(
         public string $title,
@@ -154,6 +169,9 @@ class ReservationAttributes
         public ?string $driverContactNumber = null,
         public ?SamsungBarcode $barcode = null,
         public ?bool $privacyMode = null,
+        public ?SamsungDateDetails $startDateDetails = null,
+        public ?SamsungDateDetails $endDateDetails = null,
+        public ?SamsungDateDetails $arrival = null,
     ) {
     }
 }

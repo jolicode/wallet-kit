@@ -78,13 +78,17 @@ trait PayloadAssertTrait
 
                 continue;
             }
+            $type = $keys[$key]['type'];
+            if (str_contains($type, 'Object') && \is_array($value)) {
+                // Documented as JSON objects (reservation "itineraryInformationList"), not as a flat key.
+                continue;
+            }
             if (!\is_scalar($value)) {
                 $errors[] = \sprintf('%s.%s: expected a flat scalar, got %s', $cardType, $key, get_debug_type($value));
 
                 continue;
             }
-            $type = $keys[$key]['type'];
-            if ('Long' === $type && !\is_int($value)) {
+            if (\in_array($type, ['Long', 'Integer'], true) && !\is_int($value)) {
                 $errors[] = \sprintf('%s.%s: expected Long (int), got %s', $cardType, $key, get_debug_type($value));
             }
             if ('String' === $type) {
