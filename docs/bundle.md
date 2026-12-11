@@ -485,7 +485,15 @@ final class MyApplePassProvider implements ApplePassProviderInterface, ApplePass
 Reward enrollment passes ask the user for sign-up data (see [apple.md](apple.md#personalizable-passes)). Two optional interfaces wire them:
 
 - [`ApplePassPersonalizationProviderInterface`](../src/Bundle/Apple/ApplePassPersonalizationProviderInterface.php), implemented **on the same service** as your `ApplePassProviderInterface`: `getPassPersonalization()` returns the [`Personalization`](../src/Pass/Apple/Model/Personalization.php) packaged as `personalization.json`, or `null` once the pass has been personalized. The pass then needs an NFC payload and a `personalizationLogo.png` image.
-- [`ApplePersonalizationHandlerInterface`](../src/Bundle/Apple/ApplePersonalizationHandlerInterface.php), registered as its own service: receives the sign-up data on `POST {prefix}/apple/v1/passes/{passTypeId}/{serialNumber}/personalize`. The controller answers with the personalization token signed by the pass type certificate. Without a handler service (or for an unknown pass type identifier), the route answers `404`.
+- [`ApplePersonalizationHandlerInterface`](../src/Bundle/Apple/ApplePersonalizationHandlerInterface.php), registered as its own service: receives the sign-up data on `POST {prefix}/apple/v1/passes/{passTypeId}/{serialNumber}/personalize`. The controller answers with the personalization token signed by the pass type certificate.
+
+The endpoint only signs for a pass that exists and still awaits personalization:
+
+- it answers `404` without a handler service, for an unknown pass type identifier, when your pass provider does not implement `ApplePassPersonalizationProviderInterface`, for an unknown serial number (`getAuthenticationToken()` returns `null`), and for a pass that is not personalizable or already personalized (`getPassPersonalization()` returns `null`). These cases share one status so the endpoint does not reveal which serial numbers exist;
+- it answers `400` for a malformed body or a token that is not an opaque token (see [apple.md](apple.md#personalizable-passes));
+- the handler runs only after the token has been signed, so it is never called for a refused request.
+
+`getPassPersonalization()` must return `null` as soon as your handler has stored the sign-up data: that is what closes the endpoint for this pass. Two concurrent requests may still both reach the handler, so make it idempotent.
 
 ```php
 use Jolicode\WalletKit\Bundle\Apple\ApplePersonalizationHandlerInterface;
@@ -506,7 +514,7 @@ final class MyPersonalizationHandler implements ApplePersonalizationHandlerInter
 $services->set(ApplePersonalizationHandlerInterface::class, MyPersonalizationHandler::class);
 ```
 
-> **Security:** Apple does not authenticate the `personalize` request. Treat the received data as untrusted user input.
+> **Security:** Apple does not authenticate the `personalize` request. Treat the received data as untrusted user input. The pass type certificate also signs `manifest.json`, which is why the endpoint refuses unknown passes and anything but an opaque token: signing arbitrary content would let anyone forge a `.pkpass`.
 
 ---
 

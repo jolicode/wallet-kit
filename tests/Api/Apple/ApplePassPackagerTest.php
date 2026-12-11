@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Tests\Api\Apple;
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
 use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -14,6 +15,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ApplePassPackagerTest extends TestCase
@@ -615,5 +617,36 @@ final class ApplePassPackagerTest extends TestCase
             @unlink($contentFile);
             @unlink($signatureFile);
         }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideNonOpaqueTokens(): iterable
+    {
+        yield 'forged manifest' => [json_encode(['pass.json' => sha1('forged'), 'icon.png' => sha1('icon')], \JSON_THROW_ON_ERROR)];
+        yield 'empty' => [''];
+        yield 'too long' => [str_repeat('a', 1025)];
+        yield 'whitespace' => ['token with spaces'];
+        yield 'trailing newline' => ["token\n"];
+        yield 'colon' => ['a:b'];
+    }
+
+    #[DataProvider('provideNonOpaqueTokens')]
+    public function testSignPersonalizationTokenRejectsNonOpaqueContent(string $token): void
+    {
+        self::assertFalse(ApplePassPackager::isValidPersonalizationToken($token));
+
+        $this->expectException(InvalidPersonalizationTokenException::class);
+
+        $this->createPackager()->signPersonalizationToken($token);
+    }
+
+    public function testOpaqueTokenFormatsAreAccepted(): void
+    {
+        self::assertTrue(ApplePassPackager::isValidPersonalizationToken(base64_encode(random_bytes(48))));
+        self::assertTrue(ApplePassPackager::isValidPersonalizationToken(rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=')));
+        self::assertTrue(ApplePassPackager::isValidPersonalizationToken(bin2hex(random_bytes(32))));
+        self::assertTrue(ApplePassPackager::isValidPersonalizationToken(str_repeat('a', 1024)));
     }
 }

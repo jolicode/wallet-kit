@@ -105,6 +105,8 @@ When the user completes the sign-up, Apple posts the data and a personalization 
 $signedToken = $packager->signPersonalizationToken($personalizationToken); // DER PKCS#7 signature
 ```
 
+The same certificate signs `manifest.json`, so `signPersonalizationToken()` only signs opaque tokens: 1 to 1024 characters among `A-Z`, `a-z`, `0-9`, `+`, `/`, `=`, `_`, `.` and `-` (base64, base64url and hex tokens fit). Anything else, such as JSON content, throws `InvalidPersonalizationTokenException`; check a token beforehand with `ApplePassPackager::isValidPersonalizationToken()`. Only sign tokens for a pass you issued that still awaits personalization.
+
 The Symfony bundle serves this endpoint for you, see [bundle.md](bundle.md#personalizable-passes).
 
 ### Several pass type identifiers
