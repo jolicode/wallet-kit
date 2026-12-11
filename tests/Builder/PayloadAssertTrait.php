@@ -91,6 +91,9 @@ trait PayloadAssertTrait
             if (\in_array($type, ['Long', 'Integer'], true) && !\is_int($value)) {
                 $errors[] = \sprintf('%s.%s: expected Long (int), got %s', $cardType, $key, get_debug_type($value));
             }
+            if ('Double' === $type && !\is_float($value) && !\is_int($value)) {
+                $errors[] = \sprintf('%s.%s: expected Double (float), got %s', $cardType, $key, get_debug_type($value));
+            }
             if ('String' === $type) {
                 if (!\is_string($value)) {
                     $errors[] = \sprintf('%s.%s: expected String, got %s', $cardType, $key, get_debug_type($value));

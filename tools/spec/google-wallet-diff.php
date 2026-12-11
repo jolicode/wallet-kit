@@ -21,7 +21,7 @@ declare(strict_types=1);
  * Exit codes:
  *   0 — no actionable differences
  *   1 — actionable differences found: a PHP enum misses an UPPER_CASE discovery
- *       value, or (with --properties) a non-deprecated discovery property is
+ *       value or defines one the discovery document does not, or (with --properties) a non-deprecated discovery property is
  *       neither modeled nor listed in allowlist/google.php, a model key is not
  *       in the discovery schema nor listed in allowlist/google-extra.php
  *       ("Extra in PHP"), or an allowlist entry is stale. Deprecated properties
@@ -170,6 +170,7 @@ foreach ($matchedPhpToDiscovery as $phpClass => $discoveryPaths) {
             'extra' => $extraInPhp,
         ];
     } elseif ($extraInPhp !== []) {
+        $hasActionable = true;
         $infoEnums[] = [
             'class' => $phpClass,
             'file' => $relFile,
@@ -195,7 +196,7 @@ if ($actionableEnums !== []) {
 
 // Print enums with extra values in PHP
 if ($infoEnums !== []) {
-    echo "ENUMS WITH EXTRA PHP VALUES (not in discovery)\n\n";
+    echo "ENUMS WITH EXTRA PHP VALUES (not in discovery — actionable)\n\n";
     foreach ($infoEnums as $e) {
         echo "  {$e['class']} ({$e['file']})\n";
         echo "    Extra in PHP: " . implode(', ', $e['extra']) . "\n";

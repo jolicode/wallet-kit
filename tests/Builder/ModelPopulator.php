@@ -83,6 +83,9 @@ final class ModelPopulator
                 // Free-form developer payload such as Apple's userInfo.
                 return ['key' => 'value'];
             }
+            if ('array' === $item) {
+                return [['key' => 'value']];
+            }
 
             return [$this->scalarOrObject(self::resolveClass($owner, $item), $depth + 1)];
         }
@@ -125,6 +128,10 @@ final class ModelPopulator
         preg_match_all('/@param\s+list<([\\\\\w]+)>(?:\|null)?\s+\$(\w+)/', $doc, $matches, \PREG_SET_ORDER);
         foreach ($matches as $match) {
             $types[$match[2]] = $match[1];
+        }
+        preg_match_all('/@param\s+list<array(?:<[^>]*>)?>(?:\|null)?\s+\$(\w+)/', $doc, $matches, \PREG_SET_ORDER);
+        foreach ($matches as $match) {
+            $types[$match[1]] = 'array';
         }
         preg_match_all('/@param\s+([\\\\\w]+)\[\](?:\|null)?\s+\$(\w+)/', $doc, $matches, \PREG_SET_ORDER);
         foreach ($matches as $match) {
