@@ -13,6 +13,15 @@ use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardObject;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\AuthenticationKey;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerContactInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SignUpInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTapMerchantData;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
 use Jolicode\WalletKit\Pass\Android\Model\Offer\OfferClass;
@@ -25,7 +34,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Instantiates every Google Wallet class/object model with *all* constructor arguments
+ * Instantiates every Google Wallet class/object model (and the issuer, Smart Tap and
+ * permissions resources) with *all* constructor arguments
  * populated (recursively) and checks the normalized payload against the pinned
  * discovery document. Any key, type or enum the models can emit but Google does not
  * accept fails here.
@@ -47,6 +57,9 @@ final class GoogleModelConformanceTest extends TestCase
             EventTicketClass::class, EventTicketObject::class,
             FlightClass::class, FlightObject::class,
             TransitClass::class, TransitObject::class,
+            Issuer::class, IssuerContactInfo::class, SmartTapMerchantData::class, AuthenticationKey::class,
+            SmartTap::class, IssuerToUserInfo::class, SignUpInfo::class,
+            Permissions::class, Permission::class,
         ] as $class) {
             $short = (new \ReflectionClass($class))->getShortName();
             yield $short => [$class, $short];
@@ -64,5 +77,35 @@ final class GoogleModelConformanceTest extends TestCase
 
         self::assertIsArray($data);
         self::assertGoogleConformsTo($schema, $data);
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function denormalizableModels(): iterable
+    {
+        foreach ([
+            Issuer::class, IssuerContactInfo::class, SmartTapMerchantData::class, AuthenticationKey::class,
+            SmartTap::class, IssuerToUserInfo::class, SignUpInfo::class,
+            Permissions::class, Permission::class,
+        ] as $class) {
+            yield (new \ReflectionClass($class))->getShortName() => [$class];
+        }
+    }
+
+    /**
+     * @param class-string $class
+     */
+    #[DataProvider('denormalizableModels')]
+    public function testFullyPopulatedModelRoundTrips(string $class): void
+    {
+        $serializer = WalletSerializerFactory::create();
+        $model = (new ModelPopulator())->populate($class);
+
+        $data = $serializer->normalize($model);
+        $roundTripped = $serializer->denormalize($data, $class);
+
+        self::assertEquals($model, $roundTripped);
+        self::assertSame($data, $serializer->normalize($roundTripped));
     }
 }

@@ -22,6 +22,10 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
 final class OfferWalletBuilder extends AbstractWalletBuilder
 {
+    private ?string $details = null;
+
+    private ?string $finePrint = null;
+
     public function __construct(
         WalletPlatformContext $context,
         private readonly string $title,
@@ -29,6 +33,26 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
         private readonly RedemptionChannelEnum $redemptionChannel,
     ) {
         parent::__construct($context);
+    }
+
+    /**
+     * Longer description of the offer shown in the Google pass details (class details).
+     */
+    public function withDetails(?string $details): self
+    {
+        $this->details = $details;
+
+        return $this;
+    }
+
+    /**
+     * Terms and conditions of the offer (Google class finePrint).
+     */
+    public function withFinePrint(?string $finePrint): self
+    {
+        $this->finePrint = $finePrint;
+
+        return $this;
     }
 
     public function build(): BuiltWalletPass
@@ -58,6 +82,10 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
+                titleImage: self::googleImage($this->common->googleLogoUri),
+                wideTitleImage: self::googleImage($this->common->googleWideLogoUri),
+                details: $this->details,
+                finePrint: $this->finePrint,
             );
 
             $offerObject = new OfferObject(

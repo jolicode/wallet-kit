@@ -12,6 +12,9 @@ use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyPoints;
+use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyPointsBalance;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Money;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
@@ -27,7 +30,9 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
 
     private ?string $accountId = null;
 
-    private ?string $programLogoUri = null;
+    private ?LoyaltyPoints $loyaltyPoints = null;
+
+    private ?LoyaltyPoints $secondaryLoyaltyPoints = null;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -45,13 +50,45 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Program logo image URL, required by Google Wallet loyalty classes.
+     * Program logo image URL, required by Google Wallet loyalty classes (also the
+     * Samsung logo fallback). Alias of {@see withGoogleLogo()} without a wide logo.
      */
     public function withProgramLogo(?string $uri): self
     {
-        $this->programLogoUri = $uri;
+        return $this->withGoogleLogo($uri, $this->common->googleWideLogoUri);
+    }
+
+    /**
+     * Google loyalty points balance shown on the pass (object loyaltyPoints).
+     */
+    public function withLoyaltyPoints(?LoyaltyPoints $points): self
+    {
+        $this->loyaltyPoints = $points;
 
         return $this;
+    }
+
+    /**
+     * Second Google loyalty balance, e.g. rewards next to points (object secondaryLoyaltyPoints).
+     */
+    public function withSecondaryLoyaltyPoints(?LoyaltyPoints $points): self
+    {
+        $this->secondaryLoyaltyPoints = $points;
+
+        return $this;
+    }
+
+    /**
+     * Shortcut for {@see withLoyaltyPoints()}: an int, a float, a string or a Money balance.
+     */
+    public function withPoints(string $label, int|float|string|Money $balance): self
+    {
+        return $this->withLoyaltyPoints(new LoyaltyPoints(label: $label, balance: match (true) {
+            $balance instanceof Money => new LoyaltyPointsBalance(money: $balance),
+            \is_int($balance) => new LoyaltyPointsBalance(int: $balance),
+            \is_float($balance) => new LoyaltyPointsBalance(double: $balance),
+            default => new LoyaltyPointsBalance(string: $balance),
+        }));
     }
 
     public function build(): BuiltWalletPass
@@ -89,7 +126,8 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
                 issuerName: $this->context->googleIssuerName(),
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 programName: $this->programName ?? $this->context->googleIssuerName(),
-                programLogo: self::googleImage($this->programLogoUri),
+                programLogo: self::googleImage($this->common->googleLogoUri),
+                wideProgramLogo: self::googleImage($this->common->googleWideLogoUri),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
@@ -101,6 +139,8 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
                 state: $this->resolvedGoogleObjectState(),
                 accountName: $this->accountName,
                 accountId: $this->accountId,
+                loyaltyPoints: $this->loyaltyPoints,
+                secondaryLoyaltyPoints: $this->secondaryLoyaltyPoints,
                 barcode: $this->primaryGoogleBarcode(),
                 validTimeInterval: $this->common->validTimeInterval,
                 linksModuleData: $this->common->linksModuleData,
@@ -126,7 +166,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
             appLinkLogo: $s->appLinkLogo ?? '',
             appLinkName: $s->appLinkName ?? '',
             appLinkData: $s->appLinkData ?? '',
-            logoImage: $this->resolvedSamsungLogo($this->programLogoUri),
+            logoImage: $this->resolvedSamsungLogo($this->common->googleLogoUri),
             startDate: $this->validityStartMillis(),
             endDate: $this->validityEndMillis(),
             barcode: $barcode,
@@ -143,7 +183,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
     protected function validateGooglePair(GoogleWalletPair $pair): void
     {
         \assert($pair->issuerClass instanceof LoyaltyClass);
-        self::requireGoogleField($pair->issuerClass->programLogo, 'LoyaltyClass', 'programLogo', 'Call withProgramLogo().');
+        self::requireGoogleField($pair->issuerClass->programLogo, 'LoyaltyClass', 'programLogo', 'Call withProgramLogo() or withGoogleLogo().');
     }
 
     protected function validateSamsungAttributes(object $attributes): void

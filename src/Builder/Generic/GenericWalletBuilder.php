@@ -13,6 +13,7 @@ use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Generic\Notifications;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
@@ -29,6 +30,8 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
     private ?string $googleCardTitle = null;
 
     private ?string $googleHeader = null;
+
+    private ?Notifications $googleNotifications = null;
 
     public function __construct(WalletPlatformContext $context)
     {
@@ -71,6 +74,16 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
         return $this;
     }
 
+    /**
+     * Expiry / upcoming notifications of the Google generic object (object notifications).
+     */
+    public function withGoogleNotifications(?Notifications $notifications): self
+    {
+        $this->googleNotifications = $notifications;
+
+        return $this;
+    }
+
     public function build(): BuiltWalletPass
     {
         $applePass = $this->context->hasApple()
@@ -103,6 +116,9 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
                 appLinkData: $this->common->appLinkData,
                 groupingInfo: $this->resolvedGoogleGrouping(),
                 state: $this->resolvedGoogleObjectState(),
+                logo: self::googleImage($this->common->googleLogoUri),
+                wideLogo: self::googleImage($this->common->googleWideLogoUri),
+                notifications: $this->googleNotifications,
             );
 
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::GENERIC, $googleClass, $googleObject));

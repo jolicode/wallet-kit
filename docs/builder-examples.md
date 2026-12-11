@@ -527,7 +527,11 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `withGoogleSmartTap` | Google Smart Tap redemption value (object) and redemption issuers (class). |
 | `withGoogleClassTemplateInfo` | Google card/details/list layout (`ClassTemplateInfo`). |
 | `mutateApple(callable)` | Escape hatch to tweak the Apple `Pass` before `build()` returns. |
-| `mutateGoogle(callable)` | Escape hatch to tweak the Google class/object pair before `build()` returns. |
+| `withGoogleCallbackOptions` / `withGoogleSecurityAnimation` / `withGoogleViewUnlockRequirement` | Google class `callbackOptions`, `securityAnimation` and `viewUnlockRequirement`. |
+| `withGoogleRotatingBarcode` / `withGoogleSaveRestrictions` | Google object `rotatingBarcode` and `saveRestrictions`. |
+| `withGoogleHeroImage` | Google `heroImage` on the class (not on Generic, whose class has none) and on the object. |
+| `withGoogleLogo(uri, wideUri)` | Google logo and wide logo, mapped per vertical (see below). |
+| `mutateGoogle(callable)` | Escape hatch to tweak the Google class/object pair before `build()` returns, for fields no setter covers. It runs after every setter, so it wins. |
 | `mutateSamsung(callable)` | Escape hatch to tweak the Samsung `Card` before the first `$built->samsung()` call returns it. |
 
 ### Required inputs
@@ -536,8 +540,8 @@ Each platform rejects payloads with missing required fields, so the builder thro
 
 | Platform | Vertical | Required input |
 |----------|----------|----------------|
-| Google | Loyalty | `withProgramLogo()` |
-| Google | Transit | `withLogo()` |
+| Google | Loyalty | `withProgramLogo()` or `withGoogleLogo()` |
+| Google | Transit | `withLogo()` or `withGoogleLogo()` |
 | Google | Flight | `withLocalScheduledDepartureDateTime()` or a validity window start |
 | Samsung | all but generic | `appLinkLogo`, `appLinkName`, `appLinkData` on `withSamsung()`; a provider name |
 | Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end (expiry) |
@@ -556,7 +560,30 @@ The Google options apply to whatever vertical you build. Messages and modules ar
 
 `withGoogleSmartTap()` sets `smartTapRedemptionValue` on the object and `redemptionIssuers` on the class; Smart Tap is enabled on the class when issuers are given, unless `$enableSmartTap` says otherwise.
 
-On `build()`, these options are applied first, then the `mutateGoogle()` callback runs on the resulting pair, so it sees (and can override) everything above.
+`withGoogleLogo($uri, $wideUri)` lands on the field each vertical uses for its logo:
+
+| Vertical | Logo / wide logo |
+|----------|------------------|
+| Event ticket, Transit | class `logo` / `wideLogo` |
+| Loyalty, Gift card | class `programLogo` / `wideProgramLogo` |
+| Offer | class `titleImage` / `wideTitleImage` |
+| Generic | object `logo` / `wideLogo` |
+| Flight | class `flightHeader.carrier.airlineLogo` / `wideAirlineLogo`, set on a copy of the `FlightHeader` you passed (yours is not modified) |
+
+Transit `withLogo()` and Loyalty `withProgramLogo()` are aliases that keep working (and still feed the Samsung logo fallback).
+
+Google-only setters of a single vertical:
+
+| Builder | Setter | Google field |
+|---------|--------|--------------|
+| Loyalty | `withLoyaltyPoints(?LoyaltyPoints)` / `withSecondaryLoyaltyPoints(?LoyaltyPoints)` | object `loyaltyPoints` / `secondaryLoyaltyPoints` |
+| Loyalty | `withPoints(string $label, int\|float\|string\|Money $balance)` | object `loyaltyPoints` (balance `int`, `double`, `string` or `money`) |
+| Gift card | `withBalance(?Money, ?\DateTimeInterface $updatedAt)` / `withBalanceMicros(int, string $currency, ?\DateTimeInterface)` | object `balance` / `balanceUpdateTime` |
+| Event ticket | `withSeat(?seat, ?row, ?section, ?gate)` / `withTicketType(?string)` | object `seatInfo` / `ticketType` |
+| Offer | `withDetails(?string)` / `withFinePrint(?string)` | class `details` / `finePrint` |
+| Generic | `withGoogleNotifications(?Notifications)` | object `notifications` |
+
+On `build()`, these options are applied first, then the `mutateGoogle()` callback runs on the resulting pair, so it sees (and can override) everything above. Keep `mutateGoogle()` as an escape hatch for fields no setter covers.
 
 ```php
 <?php
@@ -572,9 +599,14 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\MessageTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 
 $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
     ->withAccount(accountName: 'Alex Martin', accountId: 'GLD-991122')
+    ->withGoogleLogo('https://example.com/logo.png', 'https://example.com/wide-logo.png')
+    ->withGoogleHeroImage('https://example.com/hero.png')
+    ->withGoogleViewUnlockRequirement(ViewUnlockRequirementEnum::UNLOCK_REQUIRED_TO_VIEW)
+    ->withPoints('Points', 1250)
     ->addGoogleMessage(new Message(
         header: 'Double points',
         body: 'Earn 2x points all weekend.',
@@ -602,6 +634,6 @@ $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
 ## Limitations
 
 - The builder only produces models: signing `.pkpass` bundles, calling the Google Wallet REST API, and tokenizing Samsung payloads are done by the API layer (see [apple.md](apple.md), [google.md](google.md), [samsung.md](samsung.md)).
-- Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateGoogle`, or `mutateSamsung` for platform-specific details.
+- Apple, Google, and Samsung models differ: not every field exists on all sides. The Google-only setters above cover the common Google fields; use `mutateApple`, `mutateGoogle`, or `mutateSamsung` as an escape hatch for the remaining platform-specific details.
 - A [`WalletPlatformContext`](../src/Builder/WalletPlatformContext.php) with **no** platform slice will produce a `BuiltWalletPass` where all accessors throw. Google contexts without an `issuerName` must have an Apple context to fall back on (via `organizationName`).
 - Samsung **Digital ID**, **Pay As You Go**, **Digital Key**, **Reservation**, **Transit Card** and **Clip** card types have no Apple/Google equivalent: they are built by the Samsung-only builders (see [Samsung-only card types](#samsung-only-card-types)) and cannot be combined with an Apple or Google pass.

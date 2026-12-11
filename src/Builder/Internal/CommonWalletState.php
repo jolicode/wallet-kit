@@ -8,14 +8,19 @@ use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode as GoogleBarcode;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcode;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\SaveRestrictions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\Location;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -109,6 +114,22 @@ final class CommonWalletState
     public array $googleRedemptionIssuers = [];
 
     public ?bool $googleEnableSmartTap = null;
+
+    public ?CallbackOptions $googleCallbackOptions = null;
+
+    public ?SecurityAnimation $googleSecurityAnimation = null;
+
+    public ?ViewUnlockRequirementEnum $googleViewUnlockRequirement = null;
+
+    public ?RotatingBarcode $googleRotatingBarcode = null;
+
+    public ?SaveRestrictions $googleSaveRestrictions = null;
+
+    public ?string $googleHeroImageUri = null;
+
+    public ?string $googleLogoUri = null;
+
+    public ?string $googleWideLogoUri = null;
 
     /** @var callable(Pass): void|null */
     public $applePassMutator;

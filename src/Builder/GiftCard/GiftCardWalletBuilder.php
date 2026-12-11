@@ -12,6 +12,8 @@ use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardClass;
 use Jolicode\WalletKit\Pass\Android\Model\GiftCard\GiftCardObject;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Money;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
@@ -27,6 +29,10 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
 {
     private ?string $pin = null;
 
+    private ?Money $balance = null;
+
+    private ?\DateTimeImmutable $balanceUpdatedAt = null;
+
     public function __construct(
         WalletPlatformContext $context,
         private readonly string $cardNumber,
@@ -39,6 +45,25 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
         $this->pin = $pin;
 
         return $this;
+    }
+
+    /**
+     * Google gift card balance (object balance) and when it was last updated (balanceUpdateTime).
+     */
+    public function withBalance(?Money $balance, ?\DateTimeInterface $updatedAt = null): self
+    {
+        $this->balance = $balance;
+        $this->balanceUpdatedAt = null !== $updatedAt ? \DateTimeImmutable::createFromInterface($updatedAt) : null;
+
+        return $this;
+    }
+
+    /**
+     * Shortcut for {@see withBalance()} from an amount in micros (1 unit = 1 000 000 micros).
+     */
+    public function withBalanceMicros(int $micros, string $currencyCode, ?\DateTimeInterface $updatedAt = null): self
+    {
+        return $this->withBalance(new Money((string) $micros, $currencyCode), $updatedAt);
     }
 
     public function build(): BuiltWalletPass
@@ -70,6 +95,8 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
+                programLogo: self::googleImage($this->common->googleLogoUri),
+                wideProgramLogo: self::googleImage($this->common->googleWideLogoUri),
             );
 
             $giftObject = new GiftCardObject(
@@ -78,6 +105,8 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
                 state: $this->resolvedGoogleObjectState(),
                 cardNumber: $this->cardNumber,
                 pin: $this->pin,
+                balance: $this->balance,
+                balanceUpdateTime: null !== $this->balanceUpdatedAt ? new GoogleDateTime($this->balanceUpdatedAt->format(\DATE_ATOM)) : null,
                 barcode: $this->primaryGoogleBarcode(),
                 validTimeInterval: $this->common->validTimeInterval,
                 linksModuleData: $this->common->linksModuleData,

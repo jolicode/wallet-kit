@@ -14,8 +14,10 @@ use Jolicode\WalletKit\Exception\InvalidAppleWebServiceException;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
+use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\AppLinkData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Barcode as GoogleBarcode;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ClassTemplateInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GoogleDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\GroupingInfo;
@@ -25,9 +27,13 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\ImageUri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcode;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\SaveRestrictions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TimeInterval;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode as AppleBarcode;
 use Jolicode\WalletKit\Pass\Apple\Model\Location;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -332,6 +338,82 @@ trait CommonWalletBuilderTrait
     }
 
     /**
+     * Google callback settings (class callbackOptions): Google notifies this URL when a
+     * holder saves or deletes a pass of the class.
+     */
+    public function withGoogleCallbackOptions(?CallbackOptions $callbackOptions): static
+    {
+        $this->common->googleCallbackOptions = $callbackOptions;
+
+        return $this;
+    }
+
+    /**
+     * Animated security effect shown on the Google pass (class securityAnimation).
+     */
+    public function withGoogleSecurityAnimation(?SecurityAnimation $securityAnimation): static
+    {
+        $this->common->googleSecurityAnimation = $securityAnimation;
+
+        return $this;
+    }
+
+    /**
+     * Whether the device must be unlocked to show the Google pass (class viewUnlockRequirement).
+     */
+    public function withGoogleViewUnlockRequirement(?ViewUnlockRequirementEnum $requirement): static
+    {
+        $this->common->googleViewUnlockRequirement = $requirement;
+
+        return $this;
+    }
+
+    /**
+     * Rotating (TOTP or uploaded values) barcode on the Google object (object rotatingBarcode).
+     */
+    public function withGoogleRotatingBarcode(?RotatingBarcode $rotatingBarcode): static
+    {
+        $this->common->googleRotatingBarcode = $rotatingBarcode;
+
+        return $this;
+    }
+
+    /**
+     * Restrictions on who can save the Google object (object saveRestrictions), e.g. the
+     * SHA-256 of the only email address allowed to save it (normalized as Google documents).
+     */
+    public function withGoogleSaveRestrictions(?SaveRestrictions $saveRestrictions): static
+    {
+        $this->common->googleSaveRestrictions = $saveRestrictions;
+
+        return $this;
+    }
+
+    /**
+     * Banner image shown on the front of the Google pass. Set on the class (when the
+     * vertical's class supports it, i.e. not Generic) and on the object.
+     */
+    public function withGoogleHeroImage(?string $uri): static
+    {
+        $this->common->googleHeroImageUri = $uri;
+
+        return $this;
+    }
+
+    /**
+     * Google logo and its wide variant, mapped per vertical: logo/wideLogo (event ticket,
+     * transit, generic object), programLogo/wideProgramLogo (loyalty, gift card),
+     * titleImage/wideTitleImage (offer) and the carrier airlineLogo/wideAirlineLogo (flight).
+     */
+    public function withGoogleLogo(?string $uri, ?string $wideUri = null): static
+    {
+        $this->common->googleLogoUri = $uri;
+        $this->common->googleWideLogoUri = $wideUri;
+
+        return $this;
+    }
+
+    /**
      * @param callable(Pass): void $mutator
      */
     public function mutateApple(callable $mutator): static
@@ -440,7 +522,9 @@ trait CommonWalletBuilderTrait
     }
 
     /**
-     * Applies the portable Google options (messages, modules, Smart Tap) to the
+     * Applies the portable Google options (messages, modules, Smart Tap, callback,
+     * security animation, unlock requirement, rotating barcode, save restrictions,
+     * hero image) to the
      * vertical's class and object, then the {@see mutateGoogle()} callback.
      */
     protected function finishGooglePair(GoogleWalletPair $pair): GoogleWalletPair
@@ -467,6 +551,29 @@ trait CommonWalletBuilderTrait
         }
         if (null !== $this->common->googleEnableSmartTap) {
             $class->enableSmartTap = $this->common->googleEnableSmartTap;
+        }
+
+        if (null !== $this->common->googleCallbackOptions) {
+            $class->callbackOptions = $this->common->googleCallbackOptions;
+        }
+        if (null !== $this->common->googleSecurityAnimation) {
+            $class->securityAnimation = $this->common->googleSecurityAnimation;
+        }
+        if (null !== $this->common->googleViewUnlockRequirement) {
+            $class->viewUnlockRequirement = $this->common->googleViewUnlockRequirement;
+        }
+        if (null !== $this->common->googleRotatingBarcode) {
+            $object->rotatingBarcode = $this->common->googleRotatingBarcode;
+        }
+        if (null !== $this->common->googleSaveRestrictions) {
+            $object->saveRestrictions = $this->common->googleSaveRestrictions;
+        }
+        if (null !== $this->common->googleHeroImageUri) {
+            // GenericClass has no heroImage: Google only reads it on the generic object.
+            if (!$class instanceof GenericClass) {
+                $class->heroImage = self::googleImage($this->common->googleHeroImageUri);
+            }
+            $object->heroImage = self::googleImage($this->common->googleHeroImageUri);
         }
 
         if (null !== $this->common->googlePairMutator) {

@@ -28,8 +28,6 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
 {
     private ?string $ticketNumber = null;
 
-    private ?string $logoUri = null;
-
     private ?string $title = null;
 
     private ?string $originName = null;
@@ -60,13 +58,12 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     }
 
     /**
-     * Operator logo image URL, required by Google Wallet transit classes.
+     * Operator logo image URL, required by Google Wallet transit classes (also the
+     * Samsung provider logo fallback). Alias of {@see withGoogleLogo()} without a wide logo.
      */
     public function withLogo(?string $uri): self
     {
-        $this->logoUri = $uri;
-
-        return $this;
+        return $this->withGoogleLogo($uri, $this->common->googleWideLogoUri);
     }
 
     /**
@@ -157,7 +154,8 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
                 issuerName: $this->context->googleIssuerName(),
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 transitType: $this->googleTransitType,
-                logo: self::googleImage($this->logoUri),
+                logo: self::googleImage($this->common->googleLogoUri),
+                wideLogo: self::googleImage($this->common->googleWideLogoUri),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
@@ -196,7 +194,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
             appLinkLogo: $s->appLinkLogo ?? '',
             appLinkName: $s->appLinkName ?? '',
             appLinkData: $s->appLinkData ?? '',
-            providerLogo: $this->resolvedSamsungLogoOrPlaceholder($this->logoUri),
+            providerLogo: $this->resolvedSamsungLogoOrPlaceholder($this->common->googleLogoUri),
             seatNumber: $this->seatNumber ?? '',
             reservationNumber: $this->ticketNumber ?? '',
             departName: $this->originName,
@@ -218,7 +216,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
     protected function validateGooglePair(GoogleWalletPair $pair): void
     {
         \assert($pair->issuerClass instanceof TransitClass);
-        self::requireGoogleField($pair->issuerClass->logo, 'TransitClass', 'logo', 'Call withLogo().');
+        self::requireGoogleField($pair->issuerClass->logo, 'TransitClass', 'logo', 'Call withLogo() or withGoogleLogo().');
     }
 
     protected function validateSamsungAttributes(object $attributes): void
