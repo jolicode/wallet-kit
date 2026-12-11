@@ -91,7 +91,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 - **`WalletContextFactory`** — the router is optional, a missing Apple route or a non-HTTPS generated URL (`http://localhost` in CLI) no longer breaks context creation, and `apple.webServiceUrl` sets the URL explicitly.
 - **Entities** — explicit snake_case column names and named indexes: no underscore naming strategy required anymore.
 - **Rate limits** — Google and Samsung `RateLimitException` no longer become failures: the current and unsent operations of the batch are re-queued, earlier ones keep their outcome. Re-queuing after throttling no longer uses up an attempt (`PendingOperationRepositoryInterface::release()`).
-- **No orphaned operations** — duplicate Apple push tokens share the outcome of their push, an unexpected processor exception counts as a failed attempt instead of leaving the batch `processing`, and operations without an outcome are marked failed.
+- **No orphaned operations** — duplicate Apple push tokens (same pass type) share the outcome of their push, an unexpected processor exception counts as a failed attempt instead of leaving the batch `processing`, and operations without an outcome are marked failed.
 - **Pending-operation repository** — `dequeue()` no longer clears the whole entity manager (it refreshes the claimed rows only), and `SKIP LOCKED` is only used where supported (PostgreSQL, MySQL 8.0+, MariaDB 10.6+; `FOR UPDATE` on older MySQL/MariaDB).
 
 ### Added — Symfony bundle
@@ -108,6 +108,16 @@ Builder and normalizer output is now checked against each platform's reference: 
 ### Changed (breaking) — Google Wallet callbacks
 
 - `GoogleCallbackHandlerInterface::onPassSaved()` / `onPassDeleted()` also receive the callback's `string $nonce` (`''` when Google omits it) and `int $expTimeMillis`. See [UPGRADE.md](UPGRADE.md#google-wallet-callback-fixes-unreleased).
+
+### Fixed — Apple push and registrations (bundle)
+
+- **Same token under several pass types** — the Apple push processor deduplicated push tokens across the whole batch, so a token registered for two pass types (two APNs topics) was only pushed to the first one, and the other operation was recorded with that push's outcome. Tokens are now pushed once per (pass type, token), each operation getting its own topic's outcome.
+- **APNs 410 scope** — a 410 removed the device's registrations for every pass type. It now removes only the registrations of the pass type that got the 410, made before the APNs `timestamp` (now `ApnsPushResponse::getUnregisteredAt()`; "now" when APNs omits it). A push token rotation refreshes `PassRegistration::$registeredAt`, so a stale 410 never removes a rotated token.
+- **Concurrent registrations** — two registrations of the same pass racing on the unique constraint answered `500` (`EntityManagerClosed`): the failed ORM flush closed the EntityManager. The insert now goes through DBAL in a savepoint, so the EntityManager stays open and the loser rotates the token as expected. The race path no longer calls `clear()` on the caller's EntityManager.
+
+### Changed (breaking) — Apple push and registrations (bundle)
+
+- `PassRegistrationRepositoryInterface::unregisterByPushToken(string $pushToken): void` is replaced by `unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int`. See [UPGRADE.md](UPGRADE.md#apple-push-and-registration-fixes-unreleased).
 
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 

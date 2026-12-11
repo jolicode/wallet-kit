@@ -115,6 +115,20 @@ A handler that throws now gets the same callback again when Google retries it (t
 
 Root keys cached by earlier versions may outlive the keys themselves; they are now detected and fetched again, so no action is needed. Clearing `cache.app` on deploy is harmless.
 
+## Apple push and registration fixes (unreleased)
+
+Custom `PassRegistrationRepositoryInterface` implementations must replace `unregisterByPushToken()`, which removed the token's registrations for every pass type:
+
+```php
+// Before
+public function unregisterByPushToken(string $pushToken): void;
+
+// After
+public function unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int;
+```
+
+Remove only the registrations with this push token **and** this pass type whose registration date (or last token rotation) is strictly before `$inactiveSince`, and return how many were removed. Refresh that date when the push token of a registration changes.
+
 ## Samsung partner endpoints (unreleased)
 
 - **Signed path** — the Send Card State / Get Card Data JWS `API.path` is now compared with the received request path without query string (e.g. `/wallet-kit/samsung/cards/{cardId}/{refId}`), as Samsung's REST Authorization Token spec defines it. A path relative to the Partner server URL (`/cards/{cardId}/{refId}`) is rejected unless `samsung.callback.acceptRelativePath` is `true`.
