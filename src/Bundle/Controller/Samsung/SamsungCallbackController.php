@@ -8,6 +8,11 @@ use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungRequestIdStore;
+use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,16 +24,35 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *
  *  - Send Card State: POST /cards/{cardId}/{refId}?cc2=XX&event=ADDED|UPDATED|DELETED|PROVISIONED
  *  - Get Card Data:   GET  /cards/{cardId}/{refId}?fields=…
+ *
+ * Verified requests carrying an "x-request-id" already seen within the replay
+ * window are not processed again: Send Card State acknowledges them (200, no
+ * dispatch, as for a retried delivery), Get Card Data rejects them (401).
+ *
+ * Get Card Data answers {"cdata": "<token>"} (Payload Option1) or the plain
+ * {"card": {…}} object (Option2), per $cardDataFormat: "cdata", "card", or
+ * "auto" (cdata when the tokenizer can encrypt, card otherwise). Every card data
+ * entry without a state is answered as ACTIVE.
  */
 final class SamsungCallbackController
 {
+    private readonly LoggerInterface $logger;
+
+    /**
+     * @param 'auto'|'cdata'|'card' $cardDataFormat
+     */
     public function __construct(
         private readonly SamsungNotificationVerifier $verifier,
         private readonly ?SamsungCallbackHandlerInterface $handler = null,
         private readonly ?SamsungCardDataProviderInterface $cardDataProvider = null,
         private readonly ?SamsungCardTokenizer $cardTokenizer = null,
         private readonly ?NormalizerInterface $normalizer = null,
+        private readonly ?SamsungRequestIdStore $requestIdStore = null,
+        private readonly string $cardDataFormat = 'auto',
+        private readonly int $replayWindowSeconds = 60,
+        ?LoggerInterface $logger = null,
     ) {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     public function handleCardState(Request $request, string $cardId, string $refId): Response
@@ -40,10 +64,13 @@ final class SamsungCallbackController
             return new Response('', Response::HTTP_BAD_REQUEST);
         }
 
-        $apiPath = self::apiPath($cardId, $refId, $request->getQueryString());
-
-        if (!$this->verifier->verify($request, 'POST', $apiPath, $refId)) {
+        if (!$this->verifier->verify($request, 'POST', self::relativePath($cardId, $refId), $refId)) {
             return new Response('', Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ($this->isReplay($request)) {
+            // Already processed: acknowledge without dispatching again.
+            return new Response('', Response::HTTP_OK);
         }
 
         $callbackUrl = null;
@@ -72,7 +99,9 @@ final class SamsungCallbackController
 
     public function getCardData(Request $request, string $cardId, string $refId): Response
     {
-        if (!$this->verifier->verify($request, 'GET', self::apiPath($cardId, $refId, $request->getQueryString()), $refId)) {
+        if (!$this->verifier->verify($request, 'GET', self::relativePath($cardId, $refId), $refId)
+            || $this->isReplay($request)
+        ) {
             return new Response('', Response::HTTP_UNAUTHORIZED);
         }
 
@@ -93,27 +122,78 @@ final class SamsungCallbackController
             return new Response('', Response::HTTP_NO_CONTENT);
         }
 
-        if (null === $this->cardTokenizer || null === $this->normalizer) {
-            throw new \LogicException('Answering Samsung "Get Card Data" requires the card tokenizer and a normalizer.');
+        if (null === $this->normalizer) {
+            throw new \LogicException('Answering Samsung "Get Card Data" requires a normalizer.');
         }
 
         // The Card normalizer already yields the {"card": {…}} envelope.
         /** @var array<string, mixed> $envelope */
         $envelope = $this->normalizer->normalize($card);
+        $envelope = self::withDefaultState($envelope);
 
-        return new JsonResponse([
-            'cdata' => $this->cardTokenizer->tokenize('CARD', $envelope),
-        ]);
+        if ('card' === $this->cardDataFormat
+            || ('auto' === $this->cardDataFormat && true !== $this->cardTokenizer?->canEncrypt())
+        ) {
+            return new JsonResponse($envelope);
+        }
+
+        if (null === $this->cardTokenizer) {
+            throw new \LogicException('Answering Samsung "Get Card Data" with cdata requires the card tokenizer.');
+        }
+
+        try {
+            $cdata = $this->cardTokenizer->tokenize('CARD', $envelope);
+        } catch (AuthenticationException $e) {
+            $this->logger->error('Samsung "Get Card Data": could not tokenize the card, answering the plain card object instead.', ['exception' => $e]);
+
+            return new JsonResponse($envelope);
+        }
+
+        return new JsonResponse(['cdata' => $cdata]);
     }
 
     /**
-     * The path Samsung signs, relative to the Partner server URL (the route
-     * prefix and "/samsung" are part of that URL, not of the signed path).
+     * The "x-request-id" of a verified request already seen within the replay window.
      */
-    private static function apiPath(string $cardId, string $refId, ?string $queryString): string
+    private function isReplay(Request $request): bool
     {
-        $path = '/cards/' . $cardId . '/' . $refId;
+        $requestId = $request->headers->get('x-request-id');
 
-        return null === $queryString || '' === $queryString ? $path : $path . '?' . $queryString;
+        if (null === $requestId || '' === $requestId || null === $this->requestIdStore) {
+            return false;
+        }
+
+        return !$this->requestIdStore->markSeen($requestId, $this->replayWindowSeconds);
+    }
+
+    /**
+     * @param array<string, mixed> $envelope
+     *
+     * @return array<string, mixed>
+     */
+    private static function withDefaultState(array $envelope): array
+    {
+        if (!\array_key_exists('card', $envelope) || !\is_array($envelope['card'])
+            || !\array_key_exists('data', $envelope['card']) || !\is_array($envelope['card']['data'])
+        ) {
+            return $envelope;
+        }
+
+        foreach ($envelope['card']['data'] as $index => $entry) {
+            if (\is_array($entry) && !\array_key_exists('state', $entry)) {
+                $envelope['card']['data'][$index]['state'] = CardStateEnum::ACTIVE->value;
+            }
+        }
+
+        return $envelope;
+    }
+
+    /**
+     * The path relative to the Partner server URL (accepted as signed path only
+     * when the verifier allows it).
+     */
+    private static function relativePath(string $cardId, string $refId): string
+    {
+        return '/cards/' . $cardId . '/' . $refId;
     }
 }

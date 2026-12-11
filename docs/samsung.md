@@ -310,6 +310,11 @@ wallet_kit:
         publicKeyPath: ~           # Samsung certificate: encrypts card data tokens, verifies inbound JWS
         apiBatchSize: 100          # default
         apiBatchInterval: 30       # default (seconds)
+        callback:                  # Partner server endpoints (see bundle.md)
+            certificateId: ~       # expected certificateId of Samsung's JWS header; null = unchecked
+            acceptRelativePath: false
+            maxClockSkew: 30       # seconds
+            cardDataFormat: auto   # auto | cdata | card
 ```
 
 ---

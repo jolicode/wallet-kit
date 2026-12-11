@@ -18,6 +18,18 @@ use Symfony\Component\HttpFoundation\Request;
  * The JWS header carries alg/cty/ver/partnerId/certificateId/utc, the payload
  * binds the call: {"API": {"method": …, "path": …}, "refId"?: …}.
  *
+ * Binding: the spec defines "API.path" as the HTTP path of the request, path only
+ * (no scheme, host or query), and validators must check it against the received
+ * request. The signed path is therefore compared with the received path (base URL
+ * + path info, so a trusted X-Forwarded-Prefix is honored); a query string in the
+ * signed path is ignored. Samsung's exact convention is not confirmed: the path
+ * relative to the Partner server URL ("/cards/{cardId}/{refId}") is accepted only
+ * when $acceptRelativePath is enabled.
+ *
+ * The header "certificateId" identifies the certificate Samsung signed with, not
+ * the partner's: it is only checked when $expectedCertificateId is configured.
+ * The header "utc" must be within ±$maxClockSkewSeconds of the server clock.
+ *
  * When no verification key is configured, requests are accepted and a notice
  * is logged — this is fail-open by design, but loudly documented (docs/bundle.md):
  * configure "samsung.publicKeyPath" to get fail-closed behavior.
@@ -26,14 +38,14 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class SamsungNotificationVerifier
 {
-    private const MAX_CLOCK_SKEW_SECONDS = 300;
-
     private readonly LoggerInterface $logger;
 
     public function __construct(
         private readonly ?string $publicKeyPath,
         private readonly string $partnerId,
-        private readonly string $certificateId,
+        private readonly ?string $expectedCertificateId = null,
+        private readonly int $maxClockSkewSeconds = 30,
+        private readonly bool $acceptRelativePath = false,
         ?LoggerInterface $logger = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
@@ -45,14 +57,14 @@ final class SamsungNotificationVerifier
     }
 
     /**
-     * @param string      $expectedMethod  HTTP method the token must be bound to
-     * @param string      $expectedApiPath path relative to the Partner server URL, with
-     *                                     its query string, e.g. "/cards/{cardId}/{refId}?cc2=FR&event=ADDED"
-     * @param string|null $expectedRefId   when the payload carries a refId, it must match this one
+     * @param string      $expectedMethod HTTP method the token must be bound to
+     * @param string|null $relativePath   path relative to the Partner server URL, e.g. "/cards/{cardId}/{refId}",
+     *                                    accepted as signed path only when $acceptRelativePath is enabled
+     * @param string|null $expectedRefId  when the payload carries a refId, it must match this one
      *
      * @return bool true when the request is verified (or verification is disabled)
      */
-    public function verify(Request $request, string $expectedMethod, string $expectedApiPath, ?string $expectedRefId = null): bool
+    public function verify(Request $request, string $expectedMethod, ?string $relativePath = null, ?string $expectedRefId = null): bool
     {
         if (null === $this->publicKeyPath) {
             $this->logger->notice(
@@ -105,7 +117,7 @@ final class SamsungNotificationVerifier
         }
 
         if (strtoupper($payload['API']['method']) !== strtoupper($expectedMethod)
-            || !self::pathMatches($payload['API']['path'], $expectedApiPath)
+            || !$this->pathMatches($payload['API']['path'], $request->getBaseUrl() . $request->getPathInfo(), $relativePath)
         ) {
             return false;
         }
@@ -132,8 +144,9 @@ final class SamsungNotificationVerifier
             return false;
         }
 
-        if (\array_key_exists('ver', $header) && '3' === (string) $header['ver']
-            && (!\array_key_exists('certificateId', $header) || $this->certificateId !== (string) $header['certificateId'])
+        if (null !== $this->expectedCertificateId
+            && (!\array_key_exists('certificateId', $header) || !\is_scalar($header['certificateId'])
+                || $this->expectedCertificateId !== (string) $header['certificateId'])
         ) {
             return false;
         }
@@ -147,33 +160,21 @@ final class SamsungNotificationVerifier
 
         $ageSeconds = (time() * 1000 - (int) $header['utc']) / 1000;
 
-        return abs($ageSeconds) <= self::MAX_CLOCK_SKEW_SECONDS;
+        return abs($ageSeconds) <= $this->maxClockSkewSeconds;
     }
 
     /**
-     * Path parts must be identical. The token spec binds the path only, so a signed
-     * path without query is accepted; when the signed path does carry a query, its
-     * parameters must match the request's, regardless of order.
+     * The spec binds the path only: a query string in the signed path is ignored.
      */
-    private static function pathMatches(string $signed, string $expected): bool
+    private function pathMatches(string $signed, string $receivedPath, ?string $relativePath): bool
     {
-        [$signedPath, $signedQuery] = array_pad(explode('?', $signed, 2), 2, '');
-        [$expectedPath, $expectedQuery] = array_pad(explode('?', $expected, 2), 2, '');
+        $signedPath = explode('?', $signed, 2)[0];
 
-        if ($signedPath !== $expectedPath) {
-            return false;
-        }
-
-        if ('' === $signedQuery) {
+        if ($signedPath === $receivedPath) {
             return true;
         }
 
-        parse_str($signedQuery, $signedParams);
-        parse_str($expectedQuery, $expectedParams);
-        ksort($signedParams);
-        ksort($expectedParams);
-
-        return $signedParams == $expectedParams;
+        return $this->acceptRelativePath && null !== $relativePath && $signedPath === $relativePath;
     }
 
     private static function loadPublicKey(string $path): ?\OpenSSLAsymmetricKey

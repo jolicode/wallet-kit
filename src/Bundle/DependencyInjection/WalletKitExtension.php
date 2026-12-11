@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -86,6 +87,19 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.samsung.certificate_id', $samsungConfig['certificateId']);
             $container->setParameter('wallet_kit.samsung.public_key_path', $samsungConfig['publicKeyPath']);
             $container->setParameter('wallet_kit.samsung.region', $samsungConfig['region']);
+
+            $callbackConfig = $samsungConfig['callback'];
+
+            if ('cdata' === $callbackConfig['cardDataFormat'] && null === $samsungConfig['publicKeyPath']) {
+                throw new InvalidConfigurationException('The Samsung "callback.cardDataFormat" "cdata" requires "samsung.publicKeyPath": cdata tokens are encrypted to Samsung\'s public certificate. Use "auto" or "card", or set publicKeyPath.');
+            }
+
+            $container->setParameter('wallet_kit.samsung.callback.certificate_id', null === $callbackConfig['certificateId'] ? null : (string) $callbackConfig['certificateId']);
+            $container->setParameter('wallet_kit.samsung.callback.accept_relative_path', $callbackConfig['acceptRelativePath']);
+            $container->setParameter('wallet_kit.samsung.callback.max_clock_skew', $callbackConfig['maxClockSkew']);
+            // A token stays acceptable for ±maxClockSkew, so remember request ids for the whole window.
+            $container->setParameter('wallet_kit.samsung.callback.replay_window', 2 * $callbackConfig['maxClockSkew']);
+            $container->setParameter('wallet_kit.samsung.callback.card_data_format', $callbackConfig['cardDataFormat']);
 
             $loader->load('samsung.php');
 

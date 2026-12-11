@@ -54,6 +54,23 @@ final class SamsungJwsSigner
     }
 
     /**
+     * Server parameters of a request Samsung signs for $uri: the token binds the
+     * request path (without query), plus a fresh x-request-id.
+     *
+     * @param array<string, mixed> $headerOverrides
+     * @param array<string, mixed> $payloadExtra
+     *
+     * @return array<string, string>
+     */
+    public function server(string $method, string $uri, array $headerOverrides = [], array $payloadExtra = []): array
+    {
+        return [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $this->token($method, (string) parse_url($uri, \PHP_URL_PATH), $headerOverrides, $payloadExtra),
+            'HTTP_X_REQUEST_ID' => bin2hex(random_bytes(16)),
+        ];
+    }
+
+    /**
      * Opens a partner card data token (JWS wrapping a JWE encrypted to this certificate).
      *
      * @return array<string, mixed>

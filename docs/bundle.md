@@ -81,6 +81,12 @@ return static function (WalletKitConfig $config): void {
         ->apiBatchSize(100)
         ->apiBatchInterval(30)
     ;
+    $config->samsung()->callback()       // Send Card State / Get Card Data endpoints
+        ->certificateId(null)            // optional: expected "certificateId" of Samsung's JWS header
+        ->acceptRelativePath(false)      // also accept API.path = "/cards/{cardId}/{refId}"
+        ->maxClockSkew(30)               // seconds
+        ->cardDataFormat('auto')         // auto | cdata | card
+    ;
 };
 ```
 
@@ -97,6 +103,10 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | `google` | `saveLinkOrigins` / `saveLinkTtl` | `[]` / `null` |
 | `samsung` | `publicKeyPath` | `null` (signature verification disabled) |
 | `samsung` | `region` | `eu` (one of `us`, `eu`, `kr`) |
+| `samsung.callback` | `certificateId` | `null` (header `certificateId` not checked) |
+| `samsung.callback` | `acceptRelativePath` | `false` (the signed path must be the received request path) |
+| `samsung.callback` | `maxClockSkew` | `30` seconds |
+| `samsung.callback` | `cardDataFormat` | `auto` (`cdata` with `publicKeyPath`, plain `card` without) |
 
 Source: [`Configuration`](../src/Bundle/DependencyInjection/Configuration.php)
 
@@ -585,11 +595,32 @@ Samsung then calls:
 | `GET` | `{prefix}/samsung/cards/{cardId}/{refId}?fields=…` | `wallet_kit_samsung_card_data` | Get Card Data |
 
 Both requests are verified by
-[`SamsungNotificationVerifier`](../src/Bundle/Samsung/SamsungNotificationVerifier.php):
-RS256 signature (base64url), `cty: AUTH`, your `partnerId`, your `certificateId`
-(token version 3), a fresh `utc` (±5 minutes) in the JWS header, and the payload's
-`API.method`/`API.path` bound to the actual request (path relative to the Partner
-server URL; query parameters compared regardless of order).
+[`SamsungNotificationVerifier`](../src/Bundle/Samsung/SamsungNotificationVerifier.php)
+when `samsung.publicKeyPath` is set:
+
+- RS256 signature (base64url) with Samsung's certificate, `cty: AUTH` and your
+  `partnerId` in the JWS header;
+- a fresh `utc` in the JWS header: within ±`callback.maxClockSkew` seconds (default
+  **±30 s**) of the server clock, so keep the host synchronized (NTP);
+- `API.method` and `API.path` in the payload bound to the received request. Samsung's
+  REST Authorization Token spec defines `API.path` as the HTTP path of the request,
+  without scheme, host or query, so by default the signed path must equal the
+  **received request path** (e.g. `/wallet-kit/samsung/cards/{cardId}/{refId}`); a
+  query string in the signed path is ignored. Samsung's exact convention is not
+  confirmed: set `callback.acceptRelativePath: true` to also accept the path relative
+  to the Partner server URL (`/cards/{cardId}/{refId}`). Behind a proxy that rewrites
+  the path prefix, trust its `X-Forwarded-Prefix` header (`framework.trusted_proxies`
+  and `trusted_headers`) or enable `acceptRelativePath`;
+- the header `certificateId` only when `callback.certificateId` is set. It identifies
+  the certificate **Samsung** signed with, not your own `samsung.certificateId`, so it
+  is not checked by default: the RS256 signature is what authenticates the call.
+
+**Replay protection.** After a successful verification, the `x-request-id` header
+(a random UUID Samsung sends with each call) is remembered in the `cache.app` pool for
+twice `maxClockSkew`. A verified request whose `x-request-id` was already seen is not
+processed again: Send Card State answers `200` without calling your handler (a retried
+delivery), Get Card Data answers `401`. Requests without `x-request-id` are not
+deduplicated, nor is anything when no `cache.app` pool exists.
 
 **Send Card State** (`event` is `ADDED`, `UPDATED`, `DELETED` or `PROVISIONED`) is
 dispatched to your [`SamsungCallbackHandlerInterface`](../src/Bundle/Samsung/SamsungCallbackHandlerInterface.php)
@@ -612,9 +643,16 @@ Store `$countryCode` and `$callbackUrl`: they build the [`SamsungServerEndpoint`
 
 **Get Card Data** is answered by your
 [`SamsungCardDataProviderInterface`](../src/Bundle/Samsung/SamsungCardDataProviderInterface.php)
-implementation: return the `Card` for `$refId` (it is normalized and signed into
-`{"cdata": "<token>"}`), or `null` for an unknown card (`204 No Content`). Without a
-provider, the endpoint answers `204`.
+implementation: return the `Card` for `$refId`, or `null` for an unknown card
+(`204 No Content`). Without a provider, the endpoint answers `204`. Every card data
+entry without a `state` is answered with `state: ACTIVE`; set `CardData::$state` to
+send another one. The response format follows `callback.cardDataFormat`:
+
+| `cardDataFormat` | Response |
+|---|---|
+| `auto` (default) | `cdata` when `samsung.publicKeyPath` is set, `card` otherwise |
+| `cdata` | `{"cdata": "<token>"}` (Payload Option1), encrypted to Samsung's certificate. Requires `samsung.publicKeyPath` (checked when the container is built) |
+| `card` | `{"card": {…}}` (Payload Option2), the plain card object |
 
 ```php
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;

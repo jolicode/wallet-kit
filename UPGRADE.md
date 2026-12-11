@@ -104,3 +104,13 @@ public function onPassDeleted(string $classId, string $objectId, string $nonce, 
 A handler that throws now gets the same callback again when Google retries it (the nonce is released instead of marking the retry as a duplicate). Make handlers idempotent, for example by keying on `$nonce`.
 
 Root keys cached by earlier versions may outlive the keys themselves; they are now detected and fetched again, so no action is needed. Clearing `cache.app` on deploy is harmless.
+
+## Samsung partner endpoints (unreleased)
+
+- **Signed path** — the Send Card State / Get Card Data JWS `API.path` is now compared with the received request path without query string (e.g. `/wallet-kit/samsung/cards/{cardId}/{refId}`), as Samsung's REST Authorization Token spec defines it. A path relative to the Partner server URL (`/cards/{cardId}/{refId}`) is rejected unless `samsung.callback.acceptRelativePath` is `true`.
+- **Clock skew** — the JWS header `utc` must be within ±30 seconds (was ±5 minutes). Tune it with `samsung.callback.maxClockSkew`.
+- **`certificateId`** — the inbound header `certificateId` is no longer compared with your own `samsung.certificateId`. Set `samsung.callback.certificateId` to Samsung's certificate id to check it.
+- **Replay** — a verified request whose `x-request-id` was already seen is not processed again (Send Card State: `200` without calling the handler; Get Card Data: `401`).
+- **Get Card Data** — answers the plain `{"card": …}` object when `samsung.publicKeyPath` is not set (it failed with a `500`), and fills a missing `data[].state` with `ACTIVE`. `samsung.callback.cardDataFormat: cdata` without `publicKeyPath` is a configuration error.
+- **`SamsungNotificationVerifier`** — constructor is now `(?string $publicKeyPath, string $partnerId, ?string $expectedCertificateId = null, int $maxClockSkewSeconds = 30, bool $acceptRelativePath = false, ?LoggerInterface $logger = null)`; `verify(Request $request, string $expectedMethod, ?string $relativePath = null, ?string $expectedRefId = null)` derives the received path from the request. Update direct instantiations.
+- **`SamsungCallbackController`** — new constructor arguments after `$normalizer`: `?SamsungRequestIdStore $requestIdStore`, `string $cardDataFormat = 'auto'`, `int $replayWindowSeconds = 60`, `?LoggerInterface $logger`.
