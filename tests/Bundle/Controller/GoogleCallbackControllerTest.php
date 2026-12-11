@@ -48,7 +48,54 @@ final class GoogleCallbackControllerTest extends TestCase
         self::assertSame(200, $controller->handleCallback(self::post($this->signer->envelope(['eventType' => 'del'])))->getStatusCode());
 
         $pair = [GoogleCallbackSigner::ISSUER_ID . '.class', GoogleCallbackSigner::ISSUER_ID . '.object'];
-        self::assertSame([['saved', ...$pair], ['deleted', ...$pair]], $this->handler->calls);
+        self::assertSame([['saved', ...$pair], ['deleted', ...$pair]], array_map(
+            static fn (array $call): array => \array_slice($call, 0, 3),
+            $this->handler->calls,
+        ));
+    }
+
+    public function testHandlerReceivesNonceAndExpTime(): void
+    {
+        $expTimeMillis = (int) (microtime(true) * 1000) + 120_000;
+
+        $response = $this->controller()->handleCallback(self::post($this->signer->envelope([
+            'eventType' => 'del',
+            'nonce' => 'nonce-123',
+            'expTimeMillis' => $expTimeMillis,
+        ])));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([[
+            'deleted',
+            GoogleCallbackSigner::ISSUER_ID . '.class',
+            GoogleCallbackSigner::ISSUER_ID . '.object',
+            'nonce-123',
+            $expTimeMillis,
+        ]], $this->handler->calls);
+    }
+
+    public function testHandlerFailureReleasesNonceSoRetryIsDispatched(): void
+    {
+        $controller = $this->controller();
+        $body = $this->signer->envelope(['nonce' => 'retry-nonce']);
+        $this->handler->failuresLeft = 1;
+
+        try {
+            $controller->handleCallback(self::post($body));
+            self::fail('The handler exception should surface.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Handler failure', $e->getMessage());
+        }
+
+        self::assertSame([], $this->handler->calls);
+
+        // Google retries with the same nonce: it must be dispatched this time.
+        self::assertSame(200, $controller->handleCallback(self::post($body))->getStatusCode());
+        self::assertCount(1, $this->handler->calls);
+
+        // Once handled successfully, further deliveries are still deduplicated.
+        self::assertSame(200, $controller->handleCallback(self::post($body))->getStatusCode());
+        self::assertCount(1, $this->handler->calls);
     }
 
     public function testDuplicateNonceIsDispatchedOnce(): void
@@ -117,16 +164,30 @@ final class GoogleCallbackControllerTest extends TestCase
  */
 final class SpyGoogleCallbackHandler implements GoogleCallbackHandlerInterface
 {
-    /** @var list<array{string, string, string}> */
+    /** @var list<array{string, string, string, string, int}> */
     public array $calls = [];
 
-    public function onPassSaved(string $classId, string $objectId): void
+    /** Number of upcoming calls that throw before succeeding. */
+    public int $failuresLeft = 0;
+
+    public function onPassSaved(string $classId, string $objectId, string $nonce, int $expTimeMillis): void
     {
-        $this->calls[] = ['saved', $classId, $objectId];
+        $this->record('saved', $classId, $objectId, $nonce, $expTimeMillis);
     }
 
-    public function onPassDeleted(string $classId, string $objectId): void
+    public function onPassDeleted(string $classId, string $objectId, string $nonce, int $expTimeMillis): void
     {
-        $this->calls[] = ['deleted', $classId, $objectId];
+        $this->record('deleted', $classId, $objectId, $nonce, $expTimeMillis);
+    }
+
+    private function record(string $type, string $classId, string $objectId, string $nonce, int $expTimeMillis): void
+    {
+        if ($this->failuresLeft > 0) {
+            --$this->failuresLeft;
+
+            throw new \RuntimeException('Handler failure');
+        }
+
+        $this->calls[] = [$type, $classId, $objectId, $nonce, $expTimeMillis];
     }
 }

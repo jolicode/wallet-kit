@@ -70,24 +70,57 @@ final class GoogleCallbackController
         }
 
         $nonce = self::stringField($message, 'nonce');
+        // The verifier guarantees expTimeMillis is numeric and not expired.
+        $expTimeMillis = (int) $message['expTimeMillis'];
+        $claimed = false;
 
-        if ('' !== $nonce && null !== $this->nonceStore
-            && !$this->nonceStore->markSeen($nonce, (int) $message['expTimeMillis'])
-        ) {
-            // Duplicate delivery: acknowledge without dispatching again.
-            return new Response('', Response::HTTP_OK);
+        if ('' !== $nonce && null !== $this->nonceStore) {
+            if (!$this->nonceStore->markSeen($nonce, $expTimeMillis)) {
+                // Duplicate delivery: acknowledge without dispatching again.
+                return new Response('', Response::HTTP_OK);
+            }
+
+            $claimed = true;
         }
 
         $classId = self::stringField($message, 'classId');
         $objectId = self::stringField($message, 'objectId');
+        $eventType = self::stringField($message, 'eventType');
 
-        match (self::stringField($message, 'eventType')) {
-            'save' => $this->handler->onPassSaved($classId, $objectId),
-            'del' => $this->handler->onPassDeleted($classId, $objectId),
-            default => null,
-        };
+        try {
+            match ($eventType) {
+                'save' => $this->handler->onPassSaved($classId, $objectId, $nonce, $expTimeMillis),
+                'del' => $this->handler->onPassDeleted($classId, $objectId, $nonce, $expTimeMillis),
+                default => null,
+            };
+        } catch (\Throwable $e) {
+            $this->logger->warning('Google Wallet callback handler failed; the callback will be dispatched again when Google retries it.', [
+                'classId' => $classId,
+                'objectId' => $objectId,
+                'eventType' => $eventType,
+                'exception' => $e,
+            ]);
+
+            if ($claimed) {
+                $this->releaseNonce($nonce);
+            }
+
+            throw $e;
+        }
 
         return new Response('', Response::HTTP_OK);
+    }
+
+    private function releaseNonce(string $nonce): void
+    {
+        try {
+            $this->nonceStore?->release($nonce);
+        } catch (\Throwable $e) {
+            // Keep the handler's exception as the one that surfaces.
+            $this->logger->error('Unable to release a Google Wallet callback nonce; Google\'s retry will be ignored as a duplicate.', [
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**

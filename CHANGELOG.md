@@ -83,6 +83,15 @@ Builder and normalizer output is now checked against each platform's reference: 
 - `apple.webServiceUrl` bundle option.
 - `PendingOperationRepositoryInterface::release()` and `findPendingBatchGroups()` (**BC break** for custom implementations).
 
+### Fixed — Google Wallet callbacks
+
+- **Lost events on handler failure** — the callback nonce was stored before the handler ran, so when the handler threw, Google's retry was acknowledged as a duplicate and never dispatched. The nonce is now released when the handler throws (`GoogleCallbackNonceStore::release()`); the exception still surfaces (`500`), so Google retries and the retry reaches the handler.
+- **Callbacks rejected after Google's root keys expire** — `HttpGoogleSigningKeyProvider` kept root keys in memory for the life of the worker and trusted cache entries whose keys had all expired, so every callback got `401` until a restart. Keys are now fetched again when none is still valid (at most once a minute), kept in memory for at most an hour (`memoryTtlSeconds`), and never cached past the expiration of the last key.
+
+### Changed (breaking) — Google Wallet callbacks
+
+- `GoogleCallbackHandlerInterface::onPassSaved()` / `onPassDeleted()` also receive the callback's `string $nonce` (`''` when Google omits it) and `int $expTimeMillis`. See [UPGRADE.md](UPGRADE.md#google-wallet-callback-fixes-unreleased).
+
 ## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
 
 ### Added
