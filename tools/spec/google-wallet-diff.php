@@ -344,7 +344,7 @@ function scanPhpModelProperties(string $modelDir): array
         }
 
         $filename = $file->getFilename();
-        if (!preg_match('/^((?:EventTicket|Flight|Generic|GiftCard|Loyalty|Offer|Transit)(?:Class|Object))\.php$/', $filename, $m)) {
+        if (!preg_match('/^((?:EventTicket|Flight|Generic|GiftCard|Loyalty|Offer|Transit)(?:Class|Object)|Issuer|IssuerContactInfo|SmartTapMerchantData|AuthenticationKey|SmartTap|IssuerToUserInfo|SignUpInfo|Permissions|Permission)\.php$/', $filename, $m)) {
             continue;
         }
 

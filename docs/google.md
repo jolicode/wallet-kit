@@ -159,25 +159,81 @@ if ($client->validateJwt($jwt)->isSuccessful()) {
 }
 ```
 
-### Issuers, Smart Tap and permissions
-
-These endpoints take and return plain arrays (Google REST resources), no models:
+`validateJsonPass()` runs the same check on an **unsigned** pass: the JWT claims (`{iss, aud, typ, payload…}`) as an array, or as an already encoded JSON string. It is sent as `jsonResource.json`:
 
 ```php
+$client->validateJsonPass([
+    'aud' => 'google',
+    'typ' => 'savetowallet',
+    'payload' => ['genericObjects' => [$serializer->normalize($pair->passObject)]],
+]);
+```
+
+### Issuers, Smart Tap and permissions
+
+These endpoints take either a model from [`Pass\Android\Model\Issuer`](../src/Pass/Android/Model/Issuer/) (`Issuer`, `SmartTap`, `Permissions` / `Permission` and their nested types) or the plain Google REST array:
+
+```php
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerContactInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfoActionEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\PermissionRoleEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+
 $client->listIssuers();                       // issuers the service account can access
 $client->getIssuer('3388000000012345');
-$client->insertIssuer(['name' => 'Example Gym', 'contactInfo' => ['email' => 'wallet@example.com']]);
-$client->updateIssuer('3388000000012345', $issuer); // full replace (PUT)
+$client->insertIssuer(new Issuer(
+    name: 'Example Gym',
+    contactInfo: new IssuerContactInfo(email: 'wallet@example.com'),
+    callbackOptions: new CallbackOptions(url: 'https://example.com/google/callback'),
+));
+$client->updateIssuer('3388000000012345', $issuer); // full replace (PUT), model or array
 $client->patchIssuer('3388000000012345', ['homepageUrl' => 'https://example.com']);
 
-$client->insertSmartTap(['id' => '...', 'merchantId' => '...', 'infos' => [/* ... */]]);
+$client->insertSmartTap(new SmartTap(id: '3388000000012345.tap', merchantId: '...', infos: [
+    new IssuerToUserInfo(action: IssuerToUserInfoActionEnum::S2AP, value: $s2apJwt),
+]));
 
 $client->getPermissions('3388000000012345');
-// Replaces the complete permission list
+// Replaces the complete permission list (models and arrays can be mixed)
 $client->updatePermissions('3388000000012345', [
+    new Permission('owner@example.com', PermissionRoleEnum::OWNER),
     ['emailAddress' => 'ops@example.com', 'role' => 'WRITER'],
 ]);
 ```
+
+Responses stay raw arrays unless you ask for a model. `getIssuerModel()`, `listIssuerModels()` and `getPermissionsModel()` do it for you; they throw `ApiResponseException` on a non-2xx answer:
+
+```php
+$issuer = $client->getIssuerModel('3388000000012345');      // Issuer
+$issuers = $client->listIssuerModels();                      // list<Issuer>
+$permissions = $client->getPermissionsModel('3388000000012345'); // Permissions
+```
+
+They need a Symfony `DenormalizerInterface`: the client's fourth constructor argument, or the normalizer itself when it also denormalizes (the `Serializer` from `WalletSerializerFactory::create()` and the bundle's `wallet_kit.serializer` do). [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse.php) also exposes the conversion directly: `toModel($denormalizer, Issuer::class)` and `toModels($denormalizer, Issuer::class, 'resources')`. Class and object resources of the verticals have no denormalizer yet.
+
+### Rotating barcode values (transit)
+
+Upload the values a transit object's rotating barcode cycles through, or download the current ones. Both validate the object ID like the CRUD methods:
+
+```php
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeValues;
+
+$client->uploadTransitRotatingBarcodeValues('3388000000012345.ticket_42', new RotatingBarcodeValues(
+    startDateTime: '2026-12-11T10:00:00Z',
+    values: ['code-1', 'code-2', 'code-3'],
+    periodMillis: '30000',
+));
+
+$response = $client->downloadTransitRotatingBarcodeValues('3388000000012345.ticket_42');
+$response->getRawBody(); // the media as Google sent it
+$response->getData();    // decoded only when the media is JSON, [] otherwise
+```
+
+The upload is a `multipart/related` request to `https://walletobjects.googleapis.com/upload/walletobjects/v1/…?uploadType=multipart` with empty JSON metadata and the values as a JSON part; it also takes an already normalized array or an encoded JSON string. The download sends `alt=media`.
 
 ### Private pass update notice
 
@@ -187,8 +243,6 @@ Notify Google that a private pass has a pending update, so holding devices promp
 $client->setPassUpdateNotice($externalPassId, $updateUri, $updatedPassJwtSignature);
 ```
 
-> Media upload is not wrapped: the Google Wallet discovery document (rev 20261209) exposes no media endpoint.
-
 ### Response handling
 
 Every method returns a [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse.php):
@@ -197,6 +251,7 @@ Every method returns a [`GoogleApiResponse`](../src/Api/Google/GoogleApiResponse
 $response->isSuccessful();  // true when 2xx
 $response->getStatusCode(); // int
 $response->getData();       // array — decoded JSON body
+$response->getRawBody();    // string — body as received
 ```
 
 Rate-limited responses (HTTP 429) throw `RateLimitException` with the `Retry-After` value when present. Transport failures throw `HttpRequestException`.

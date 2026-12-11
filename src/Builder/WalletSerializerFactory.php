@@ -27,6 +27,15 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\NotificationsNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Generic\UpcomingNotificationNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\GiftCard\GiftCardObjectNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\AuthenticationKeyNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\IssuerContactInfoNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\IssuerNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\IssuerToUserInfoNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\PermissionNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\PermissionsNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\SignUpInfoNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\SmartTapMerchantDataNormalizer;
+use Jolicode\WalletKit\Pass\Android\Normalizer\Issuer\SmartTapNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\DiscoverableProgramMerchantSigninInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\DiscoverableProgramMerchantSignupInfoNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Loyalty\DiscoverableProgramNormalizer;
@@ -271,6 +280,15 @@ final class WalletSerializerFactory
             new SamsungCardDataNormalizer(),
             new SamsungCardNormalizer(),
             new SamsungCardTemplateNormalizer(),
+            new IssuerNormalizer(),
+            new IssuerContactInfoNormalizer(),
+            new SmartTapMerchantDataNormalizer(),
+            new AuthenticationKeyNormalizer(),
+            new SmartTapNormalizer(),
+            new IssuerToUserInfoNormalizer(),
+            new SignUpInfoNormalizer(),
+            new PermissionsNormalizer(),
+            new PermissionNormalizer(),
             new GoogleWalletPairNormalizer(),
         ], [
             new JsonEncoder(),

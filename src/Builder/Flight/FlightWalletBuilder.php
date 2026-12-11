@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightCarrier;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightHeader;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightObject;
@@ -128,7 +129,7 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 origin: $this->origin,
                 destination: $this->destination,
-                flightHeader: $this->flightHeader,
+                flightHeader: $this->googleFlightHeader(),
                 localScheduledDepartureDateTime: $this->resolvedLocalScheduledDepartureDateTime(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
@@ -198,6 +199,28 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
         );
 
         return $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $attributes);
+    }
+
+    /**
+     * The caller's header, or a copy carrying the {@see withGoogleLogo()} airline logos
+     * (the caller's FlightHeader and FlightCarrier are never modified).
+     */
+    private function googleFlightHeader(): FlightHeader
+    {
+        if (null === $this->common->googleLogoUri && null === $this->common->googleWideLogoUri) {
+            return $this->flightHeader;
+        }
+
+        $header = clone $this->flightHeader;
+        $header->carrier = null !== $header->carrier ? clone $header->carrier : new FlightCarrier();
+        if (null !== $this->common->googleLogoUri) {
+            $header->carrier->airlineLogo = self::googleImage($this->common->googleLogoUri);
+        }
+        if (null !== $this->common->googleWideLogoUri) {
+            $header->carrier->wideAirlineLogo = self::googleImage($this->common->googleWideLogoUri);
+        }
+
+        return $header;
     }
 
     protected function validateGooglePair(GoogleWalletPair $pair): void

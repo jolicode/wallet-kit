@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Builder\Internal\LocalizedStringHelper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventDateTime;
+use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventSeat;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventVenue;
@@ -43,6 +44,10 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
 
     private ?string $venueName = null;
 
+    private ?EventSeat $seatInfo = null;
+
+    private ?string $ticketType = null;
+
     private ?string $venueAddress = null;
 
     private ?\DateTimeImmutable $eventStart = null;
@@ -72,6 +77,31 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
     public function withTicketNumber(?string $number): self
     {
         $this->ticketNumber = $number;
+
+        return $this;
+    }
+
+    /**
+     * Google seat details (object seatInfo); every part is shown as given.
+     */
+    public function withSeat(?string $seat, ?string $row = null, ?string $section = null, ?string $gate = null): self
+    {
+        $this->seatInfo = null === $seat && null === $row && null === $section && null === $gate ? null : new EventSeat(
+            seat: null !== $seat ? LocalizedStringHelper::en($seat) : null,
+            row: null !== $row ? LocalizedStringHelper::en($row) : null,
+            section: null !== $section ? LocalizedStringHelper::en($section) : null,
+            gate: null !== $gate ? LocalizedStringHelper::en($gate) : null,
+        );
+
+        return $this;
+    }
+
+    /**
+     * Google ticket type, e.g. "Adult" or "VIP" (object ticketType).
+     */
+    public function withTicketType(?string $ticketType): self
+    {
+        $this->ticketType = $ticketType;
 
         return $this;
     }
@@ -174,6 +204,8 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 linksModuleData: $this->common->linksModuleData,
                 appLinkData: $this->common->appLinkData,
+                logo: self::googleImage($this->common->googleLogoUri),
+                wideLogo: self::googleImage($this->common->googleWideLogoUri),
             );
 
             $eventObject = new EventTicketObject(
@@ -182,6 +214,8 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
                 state: $this->resolvedGoogleObjectState(),
                 ticketHolderName: $this->ticketHolderName,
                 ticketNumber: $this->ticketNumber,
+                seatInfo: $this->seatInfo,
+                ticketType: null !== $this->ticketType ? LocalizedStringHelper::en($this->ticketType) : null,
                 barcode: $this->primaryGoogleBarcode(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
                 validTimeInterval: $this->common->validTimeInterval,

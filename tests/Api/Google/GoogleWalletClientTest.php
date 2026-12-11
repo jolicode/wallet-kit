@@ -10,10 +10,22 @@ use Jolicode\WalletKit\Api\Google\GoogleApiResponse;
 use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Builder\WalletSerializerFactory;
+use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerContactInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfo;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\IssuerToUserInfoActionEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\PermissionRoleEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeValues;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -203,13 +215,44 @@ final class GoogleWalletClientTest extends TestCase
         yield 'empty' => [''];
     }
 
-    #[DataProvider('unsafeIds')]
-    public function testUnsafeIdsAreRejectedBeforeAnyRequest(string $id): void
+    /**
+     * getObject() goes through every unsafe ID; the other methods share its validation, one ID is enough.
+     *
+     * @return iterable<string, array{\Closure(GoogleWalletClient, string): mixed, string}>
+     */
+    public static function unsafeIdCalls(): iterable
+    {
+        foreach (self::unsafeIds() as $idName => [$id]) {
+            yield 'getObject / ' . $idName => [static fn (GoogleWalletClient $c, string $id) => $c->getObject(GoogleVerticalEnum::GENERIC, $id), $id];
+        }
+
+        $calls = [
+            'patchClassFields' => static fn (GoogleWalletClient $c, string $id) => $c->patchClassFields(GoogleVerticalEnum::OFFER, $id, ['hexBackgroundColor' => '#000000']),
+            'patchObjectFields' => static fn (GoogleWalletClient $c, string $id) => $c->patchObjectFields(GoogleVerticalEnum::OFFER, $id, ['state' => 'EXPIRED']),
+            'addClassMessage' => static fn (GoogleWalletClient $c, string $id) => $c->addClassMessage(GoogleVerticalEnum::OFFER, $id, ['header' => 'Hi']),
+            'addObjectMessage' => static fn (GoogleWalletClient $c, string $id) => $c->addObjectMessage(GoogleVerticalEnum::OFFER, $id, ['header' => 'Hi']),
+            'modifyLinkedOfferObjects' => static fn (GoogleWalletClient $c, string $id) => $c->modifyLinkedOfferObjects(GoogleVerticalEnum::LOYALTY, $id, ['issuer.offer']),
+            'modifyLinkedOfferObjects (added offer)' => static fn (GoogleWalletClient $c, string $id) => $c->modifyLinkedOfferObjects(GoogleVerticalEnum::LOYALTY, 'issuer.member', [$id]),
+            'modifyLinkedOfferObjects (removed offer)' => static fn (GoogleWalletClient $c, string $id) => $c->modifyLinkedOfferObjects(GoogleVerticalEnum::EVENT_TICKET, 'issuer.member', [], [$id]),
+            'uploadTransitRotatingBarcodeValues' => static fn (GoogleWalletClient $c, string $id) => $c->uploadTransitRotatingBarcodeValues($id, ['values' => ['a']]),
+            'downloadTransitRotatingBarcodeValues' => static fn (GoogleWalletClient $c, string $id) => $c->downloadTransitRotatingBarcodeValues($id),
+        ];
+
+        foreach ($calls as $name => $call) {
+            yield $name => [$call, 'issuer.a/b'];
+        }
+    }
+
+    /**
+     * @param \Closure(GoogleWalletClient, string): mixed $call
+     */
+    #[DataProvider('unsafeIdCalls')]
+    public function testUnsafeIdsAreRejectedBeforeAnyRequest(\Closure $call, string $id): void
     {
         $client = $this->createClient(new MockHttpClient(static fn () => self::fail('No request expected.')));
 
         $this->expectException(\InvalidArgumentException::class);
-        $client->getObject(GoogleVerticalEnum::GENERIC, $id);
+        $call($client, $id);
     }
 
     public function testRateLimitOn429WithHtmlBody(): void
@@ -453,6 +496,14 @@ final class GoogleWalletClientTest extends TestCase
             static fn (GoogleWalletClient $c) => $c->validateJwt('a.b.c'),
             'POST', 'jwt/validate', ['jwtResource' => ['jwt' => 'a.b.c']],
         ];
+        yield 'validate json pass (array)' => [
+            static fn (GoogleWalletClient $c) => $c->validateJsonPass(['aud' => 'google', 'typ' => 'savetowallet', 'payload' => ['genericObjects' => [['id' => 'issuer.obj']]]]),
+            'POST', 'jwt/validate', ['jsonResource' => ['json' => '{"aud":"google","typ":"savetowallet","payload":{"genericObjects":[{"id":"issuer.obj"}]}}']],
+        ];
+        yield 'validate json pass (string)' => [
+            static fn (GoogleWalletClient $c) => $c->validateJsonPass('{"aud":"google"}'),
+            'POST', 'jwt/validate', ['jsonResource' => ['json' => '{"aud":"google"}']],
+        ];
         yield 'get issuer' => [
             static fn (GoogleWalletClient $c) => $c->getIssuer('3388000000012345'),
             'GET', 'issuer/3388000000012345', null,
@@ -489,6 +540,216 @@ final class GoogleWalletClientTest extends TestCase
             static fn (GoogleWalletClient $c) => $c->setPassUpdateNotice('3388000000012345.pass', 'https://acme.test/update', 'sig'),
             'POST', 'privateContent/setPassUpdateNotice', ['externalPassId' => '3388000000012345.pass', 'updateUri' => 'https://acme.test/update', 'updatedPassJwtSignature' => 'sig'],
         ];
+    }
+
+    public function testTypedIssuerSmartTapAndPermissionBodies(): void
+    {
+        $bodies = [];
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$bodies) {
+            $bodies[$method . ' ' . $url] = json_decode($options['body'], true, 512, \JSON_THROW_ON_ERROR);
+
+            return new MockResponse('{}', ['http_code' => 200]);
+        });
+
+        $client = $this->createClient($httpClient, WalletSerializerFactory::create());
+        $issuer = new Issuer(
+            name: 'Acme',
+            homepageUrl: 'https://acme.test',
+            contactInfo: new IssuerContactInfo(email: 'ops@acme.test', alertsEmails: ['alerts@acme.test']),
+            callbackOptions: new CallbackOptions(url: 'https://acme.test/cb'),
+        );
+        $client->insertIssuer($issuer);
+        $client->updateIssuer('3388000000012345', $issuer);
+        $client->insertSmartTap(new SmartTap(id: '3388000000012345.tap', merchantId: '42', infos: [
+            new IssuerToUserInfo(action: IssuerToUserInfoActionEnum::S2AP, value: 'jwt'),
+        ]));
+        $client->updatePermissions('3388000000012345', [
+            new Permission('owner@acme.test', PermissionRoleEnum::OWNER),
+            ['emailAddress' => 'ops@acme.test', 'role' => 'WRITER'],
+        ]);
+        $client->updatePermissions('3388000000099999', new Permissions('ignored', [new Permission('reader@acme.test', PermissionRoleEnum::READER)]));
+
+        $base = 'https://walletobjects.googleapis.com/walletobjects/v1/';
+        $issuerBody = ['name' => 'Acme', 'homepageUrl' => 'https://acme.test', 'contactInfo' => ['email' => 'ops@acme.test', 'alertsEmails' => ['alerts@acme.test']], 'callbackOptions' => ['url' => 'https://acme.test/cb']];
+        self::assertSame($issuerBody, $bodies['POST ' . $base . 'issuer']);
+        self::assertSame($issuerBody, $bodies['PUT ' . $base . 'issuer/3388000000012345']);
+        self::assertSame(['id' => '3388000000012345.tap', 'merchantId' => '42', 'infos' => [['action' => 'S2AP', 'value' => 'jwt']]], $bodies['POST ' . $base . 'smartTap']);
+        self::assertSame(['issuerId' => '3388000000012345', 'permissions' => [
+            ['emailAddress' => 'owner@acme.test', 'role' => 'OWNER'],
+            ['emailAddress' => 'ops@acme.test', 'role' => 'WRITER'],
+        ]], $bodies['PUT ' . $base . 'permissions/3388000000012345']);
+        self::assertSame(['issuerId' => '3388000000099999', 'permissions' => [
+            ['emailAddress' => 'reader@acme.test', 'role' => 'READER'],
+        ]], $bodies['PUT ' . $base . 'permissions/3388000000099999']);
+    }
+
+    public function testResponsesConvertToModels(): void
+    {
+        $httpClient = new MockHttpClient(static fn ($method, $url) => match (true) {
+            str_ends_with($url, '/issuer') => new MockResponse('{"resources":[{"issuerId":"1","name":"A"},{"issuerId":"2","name":"B","contactInfo":{"email":"b@acme.test"}}]}'),
+            str_contains($url, '/issuer/') => new MockResponse('{"issuerId":"3388000000012345","name":"Acme","callbackOptions":{"url":"https://acme.test/cb"}}'),
+            default => new MockResponse('{"issuerId":"3388000000012345","permissions":[{"emailAddress":"a@acme.test","role":"owner"},{"emailAddress":"b@acme.test","role":"WRITER"}]}'),
+        });
+
+        $client = $this->createClient($httpClient, WalletSerializerFactory::create());
+
+        $issuer = $client->getIssuerModel('3388000000012345');
+        self::assertSame('Acme', $issuer->name);
+        self::assertSame('https://acme.test/cb', $issuer->callbackOptions?->url);
+
+        $issuers = $client->listIssuerModels();
+        self::assertCount(2, $issuers);
+        self::assertSame('B', $issuers[1]->name);
+        self::assertSame('b@acme.test', $issuers[1]->contactInfo?->email);
+
+        $permissions = $client->getPermissionsModel('3388000000012345');
+        self::assertSame(PermissionRoleEnum::OWNER, $permissions->permissions[0]->role ?? null, 'deprecated lowercase aliases are accepted');
+        self::assertSame(PermissionRoleEnum::WRITER, $permissions->permissions[1]->role ?? null);
+    }
+
+    public function testToModelThrowsOnErrorResponses(): void
+    {
+        $client = $this->createClient(new MockHttpClient(new MockResponse('{"error":{"code":404}}', ['http_code' => 404])), WalletSerializerFactory::create());
+
+        try {
+            $client->getIssuerModel('3388000000012345');
+            self::fail('ApiResponseException expected.');
+        } catch (ApiResponseException $e) {
+            self::assertSame(404, $e->statusCode);
+            self::assertSame('{"error":{"code":404}}', $e->responseBody);
+        }
+    }
+
+    public function testModelMethodsNeedADenormalizer(): void
+    {
+        $client = $this->createClient(new MockHttpClient(new MockResponse('{}')));
+
+        $this->expectException(\LogicException::class);
+        $client->getIssuerModel('3388000000012345');
+    }
+
+    public function testUploadRotatingBarcodeValuesSendsMultipartRelated(): void
+    {
+        $request = null;
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$request) {
+            $request = ['method' => $method, 'url' => $url, 'options' => $options];
+
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        $values = new RotatingBarcodeValues(startDateTime: '2026-12-11T10:00:00Z', values: ['a', 'b'], periodMillis: '30000');
+        $response = $this->createClient($httpClient, WalletSerializerFactory::create())
+            ->uploadTransitRotatingBarcodeValues('3388000000012345.transit', $values);
+
+        self::assertTrue($response->isSuccessful());
+        self::assertSame([], $response->getData());
+        self::assertSame('POST', $request['method']);
+        self::assertSame('https://walletobjects.googleapis.com/upload/walletobjects/v1/transitObject/3388000000012345.transit/uploadRotatingBarcodeValues?uploadType=multipart', $request['url']);
+
+        $contentType = self::header($request['options'], 'content-type');
+        self::assertNotNull($contentType);
+        self::assertSame(1, preg_match('/^multipart\/related; boundary=(\S+)$/', $contentType, $m));
+        $boundary = $m[1];
+        self::assertNotNull(self::header($request['options'], 'authorization'));
+
+        $body = $request['options']['body'];
+        self::assertIsString($body);
+        self::assertStringEndsWith("--{$boundary}--\r\n", $body);
+        $parts = \array_slice(explode("--{$boundary}", $body), 1, -1);
+        self::assertCount(2, $parts);
+
+        [$metaHeaders, $meta] = explode("\r\n\r\n", trim($parts[0]), 2);
+        self::assertStringContainsString('Content-Type: application/json', $metaHeaders);
+        self::assertSame('{}', $meta);
+
+        [$mediaHeaders, $media] = explode("\r\n\r\n", trim($parts[1]), 2);
+        self::assertStringContainsString('Content-Type: application/json', $mediaHeaders);
+        self::assertSame(['startDateTime' => '2026-12-11T10:00:00Z', 'values' => ['a', 'b'], 'periodMillis' => '30000'], json_decode($media, true, 512, \JSON_THROW_ON_ERROR));
+    }
+
+    public function testUploadRotatingBarcodeValuesAcceptsArrayAndString(): void
+    {
+        $bodies = [];
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$bodies) {
+            $bodies[] = $options['body'];
+
+            return new MockResponse('{}', ['http_code' => 200]);
+        });
+
+        $client = $this->createClient($httpClient);
+        $client->uploadTransitRotatingBarcodeValues('issuer.transit', ['values' => ['x']]);
+        $client->uploadTransitRotatingBarcodeValues('issuer.transit', '{"values":["y"]}');
+
+        self::assertStringContainsString("\r\n\r\n{\"values\":[\"x\"]}\r\n", $bodies[0]);
+        self::assertStringContainsString("\r\n\r\n{\"values\":[\"y\"]}\r\n", $bodies[1]);
+    }
+
+    public function testDownloadRotatingBarcodeValuesKeepsRawMedia(): void
+    {
+        $request = null;
+        $httpClient = new MockHttpClient(function ($method, $url, $options) use (&$request) {
+            $request = ['method' => $method, 'url' => $url, 'options' => $options];
+
+            return new MockResponse("raw\x00bytes", ['http_code' => 200]);
+        });
+
+        $response = $this->createClient($httpClient)->downloadTransitRotatingBarcodeValues('3388000000012345.transit');
+
+        self::assertSame('GET', $request['method']);
+        self::assertSame('https://walletobjects.googleapis.com/walletobjects/v1/transitObject/3388000000012345.transit/downloadRotatingBarcodeValues?alt=media', $request['url']);
+        self::assertNull(self::header($request['options'], 'content-type'));
+        self::assertSame("raw\x00bytes", $response->getRawBody());
+        self::assertSame([], $response->getData());
+    }
+
+    public function testDownloadRotatingBarcodeValuesDecodesJsonMedia(): void
+    {
+        $response = $this->createClient(new MockHttpClient(new MockResponse('{"values":["a"]}')))
+            ->downloadTransitRotatingBarcodeValues('issuer.transit');
+
+        self::assertSame(['values' => ['a']], $response->getData());
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(GoogleWalletClient): mixed}>
+     */
+    public static function mediaCalls(): iterable
+    {
+        yield 'upload' => [static fn (GoogleWalletClient $c) => $c->uploadTransitRotatingBarcodeValues('issuer.transit', ['values' => ['a']])];
+        yield 'download' => [static fn (GoogleWalletClient $c) => $c->downloadTransitRotatingBarcodeValues('issuer.transit')];
+    }
+
+    /**
+     * @param \Closure(GoogleWalletClient): mixed $call
+     */
+    #[DataProvider('mediaCalls')]
+    public function testMediaEndpointsRaiseRateLimitOn429(\Closure $call): void
+    {
+        $client = $this->createClient(new MockHttpClient(new MockResponse('Too Many Requests', [
+            'http_code' => 429,
+            'response_headers' => ['Retry-After' => '12'],
+        ])));
+
+        try {
+            $call($client);
+            self::fail('RateLimitException expected.');
+        } catch (RateLimitException $e) {
+            self::assertSame(12, $e->retryAfterSeconds);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function header(array $options, string $name): ?string
+    {
+        foreach ($options['headers'] ?? [] as $header) {
+            if (\is_string($header) && str_starts_with(strtolower($header), $name . ':')) {
+                return trim(substr($header, \strlen($name) + 1));
+            }
+        }
+
+        return null;
     }
 
     public function testResourceIdsAreUrlEncoded(): void

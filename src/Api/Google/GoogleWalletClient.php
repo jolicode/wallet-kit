@@ -11,7 +11,13 @@ use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Issuer;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permission;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\Permissions;
+use Jolicode\WalletKit\Pass\Android\Model\Issuer\SmartTap;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Message;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcodeValues;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -19,12 +25,21 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final class GoogleWalletClient
 {
     private const BASE_URL = 'https://walletobjects.googleapis.com/walletobjects/v1/';
+    private const UPLOAD_BASE_URL = 'https://walletobjects.googleapis.com/upload/walletobjects/v1/';
 
+    private readonly ?DenormalizerInterface $denormalizer;
+
+    /**
+     * @param DenormalizerInterface|null $denormalizer used by the *Model() methods; defaults to $normalizer
+     *                                                 when it also denormalizes (as Symfony's Serializer does)
+     */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly NormalizerInterface $normalizer,
         private readonly GoogleOAuth2Authenticator $authenticator,
+        ?DenormalizerInterface $denormalizer = null,
     ) {
+        $this->denormalizer = $denormalizer ?? ($normalizer instanceof DenormalizerInterface ? $normalizer : null);
     }
 
     /**
@@ -139,7 +154,7 @@ final class GoogleWalletClient
      */
     public function patchClassFields(GoogleVerticalEnum $vertical, string $classId, array $fields): GoogleApiResponse
     {
-        return $this->request('PATCH', $this->resourceUrl(self::classSegment($vertical), $classId), $fields);
+        return $this->request('PATCH', self::BASE_URL . self::classSegment($vertical) . '/' . self::idSegment($classId), $fields);
     }
 
     /**
@@ -149,7 +164,7 @@ final class GoogleWalletClient
      */
     public function patchObjectFields(GoogleVerticalEnum $vertical, string $objectId, array $fields): GoogleApiResponse
     {
-        return $this->request('PATCH', $this->resourceUrl(self::objectSegment($vertical), $objectId), $fields);
+        return $this->request('PATCH', self::BASE_URL . self::objectSegment($vertical) . '/' . self::idSegment($objectId), $fields);
     }
 
     /**
@@ -159,7 +174,7 @@ final class GoogleWalletClient
      */
     public function addClassMessage(GoogleVerticalEnum $vertical, string $classId, Message|array $message): GoogleApiResponse
     {
-        $url = $this->resourceUrl(self::classSegment($vertical), $classId, 'addMessage');
+        $url = self::BASE_URL . self::classSegment($vertical) . '/' . self::idSegment($classId) . '/addMessage';
 
         return $this->request('POST', $url, ['message' => \is_array($message) ? $message : $this->normalizeToArray($message)]);
     }
@@ -171,7 +186,7 @@ final class GoogleWalletClient
      */
     public function addObjectMessage(GoogleVerticalEnum $vertical, string $objectId, Message|array $message): GoogleApiResponse
     {
-        $url = $this->resourceUrl(self::objectSegment($vertical), $objectId, 'addMessage');
+        $url = self::BASE_URL . self::objectSegment($vertical) . '/' . self::idSegment($objectId) . '/addMessage';
 
         return $this->request('POST', $url, ['message' => \is_array($message) ? $message : $this->normalizeToArray($message)]);
     }
@@ -208,6 +223,11 @@ final class GoogleWalletClient
             throw new \InvalidArgumentException(\sprintf('modifyLinkedOfferObjects is only available for the loyalty and event ticket verticals, "%s" given.', $vertical->value));
         }
 
+        $url = self::BASE_URL . self::objectSegment($vertical) . '/' . self::idSegment($objectId) . '/modifyLinkedOfferObjects';
+        foreach ([...$addOfferObjectIds, ...$removeOfferObjectIds] as $offerObjectId) {
+            self::idSegment($offerObjectId);
+        }
+
         $linked = [];
         if ([] !== $addOfferObjectIds) {
             $linked['addLinkedOfferObjectIds'] = $addOfferObjectIds;
@@ -215,8 +235,6 @@ final class GoogleWalletClient
         if ([] !== $removeOfferObjectIds) {
             $linked['removeLinkedOfferObjectIds'] = $removeOfferObjectIds;
         }
-
-        $url = $this->resourceUrl(self::objectSegment($vertical), $objectId, 'modifyLinkedOfferObjects');
 
         return $this->request('POST', $url, ['linkedOfferObjectIds' => $linked]);
     }
@@ -238,9 +256,87 @@ final class GoogleWalletClient
         return $this->request('POST', $this->resourceUrl('jwt', 'validate'), ['jwtResource' => ['jwt' => $signedJwt]]);
     }
 
+    /**
+     * Validates an unsigned pass (the JSON claims of a "savetowallet" JWT) without inserting anything.
+     *
+     * @param array<string, mixed>|string $pass the claims as an array, or as an already encoded JSON string
+     */
+    public function validateJsonPass(array|string $pass): GoogleApiResponse
+    {
+        $json = \is_string($pass) ? $pass : json_encode($pass, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+
+        return $this->request('POST', $this->resourceUrl('jwt', 'validate'), ['jsonResource' => ['json' => $json]]);
+    }
+
+    /**
+     * Uploads the rotating barcode values of a transit object (multipart media upload).
+     *
+     * @param RotatingBarcodeValues|array<string, mixed>|string $values a model, an already normalized
+     *                                                                  array, or an encoded JSON string
+     *
+     * @throws \InvalidArgumentException when $objectId is not a valid Google Wallet ID
+     */
+    public function uploadTransitRotatingBarcodeValues(string $objectId, RotatingBarcodeValues|array|string $values): GoogleApiResponse
+    {
+        $url = self::UPLOAD_BASE_URL . 'transitObject/' . self::idSegment($objectId) . '/uploadRotatingBarcodeValues';
+
+        if ($values instanceof RotatingBarcodeValues) {
+            $values = $this->normalizeToArray($values);
+        }
+        $media = \is_string($values) ? $values : json_encode($values, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+
+        $boundary = 'wallet_kit_' . bin2hex(random_bytes(16));
+        $body = "--{$boundary}\r\n"
+            . "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+            . "{}\r\n"
+            . "--{$boundary}\r\n"
+            . "Content-Type: application/json\r\n\r\n"
+            . $media . "\r\n"
+            . "--{$boundary}--\r\n";
+
+        [$statusCode, $content] = $this->send('POST', $url, [
+            'headers' => ['Content-Type' => 'multipart/related; boundary=' . $boundary],
+            'query' => ['uploadType' => 'multipart'],
+            'body' => $body,
+        ]);
+
+        return new GoogleApiResponse($statusCode, self::decodeJson($statusCode, $content), $content);
+    }
+
+    /**
+     * Downloads the rotating barcode values of a transit object. The raw media is kept in
+     * getRawBody(); getData() holds it decoded only when it is JSON.
+     *
+     * @throws \InvalidArgumentException when $objectId is not a valid Google Wallet ID
+     */
+    public function downloadTransitRotatingBarcodeValues(string $objectId): GoogleApiResponse
+    {
+        $url = self::BASE_URL . 'transitObject/' . self::idSegment($objectId) . '/downloadRotatingBarcodeValues';
+
+        [$statusCode, $content] = $this->send('GET', $url, ['query' => ['alt' => 'media']]);
+
+        try {
+            $decoded = '' !== $content ? json_decode($content, true, 512, \JSON_THROW_ON_ERROR) : [];
+        } catch (\JsonException) {
+            $decoded = [];
+        }
+        /** @var array<string, mixed> $data */
+        $data = \is_array($decoded) ? $decoded : [];
+
+        return new GoogleApiResponse($statusCode, $data, $content);
+    }
+
     public function getIssuer(string $issuerId): GoogleApiResponse
     {
         return $this->request('GET', $this->resourceUrl('issuer', $issuerId));
+    }
+
+    /**
+     * @throws ApiResponseException when Google does not answer with a 2xx
+     */
+    public function getIssuerModel(string $issuerId): Issuer
+    {
+        return $this->getIssuer($issuerId)->toModel($this->requireDenormalizer(), Issuer::class);
     }
 
     /**
@@ -252,19 +348,29 @@ final class GoogleWalletClient
     }
 
     /**
-     * @param array<string, mixed> $issuer Issuer resource (name, homepageUrl, contactInfo, callbackOptions, smartTapMerchantData…)
+     * @return list<Issuer>
+     *
+     * @throws ApiResponseException when Google does not answer with a 2xx
      */
-    public function insertIssuer(array $issuer): GoogleApiResponse
+    public function listIssuerModels(): array
     {
-        return $this->request('POST', $this->resourceUrl('issuer'), $issuer);
+        return $this->listIssuers()->toModels($this->requireDenormalizer(), Issuer::class);
     }
 
     /**
-     * @param array<string, mixed> $issuer
+     * @param Issuer|array<string, mixed> $issuer Issuer model, or an Issuer resource array (name, homepageUrl, contactInfo, callbackOptions, smartTapMerchantData…)
      */
-    public function updateIssuer(string $issuerId, array $issuer): GoogleApiResponse
+    public function insertIssuer(Issuer|array $issuer): GoogleApiResponse
     {
-        return $this->request('PUT', $this->resourceUrl('issuer', $issuerId), $issuer);
+        return $this->request('POST', $this->resourceUrl('issuer'), \is_array($issuer) ? $issuer : $this->normalizeToArray($issuer));
+    }
+
+    /**
+     * @param Issuer|array<string, mixed> $issuer
+     */
+    public function updateIssuer(string $issuerId, Issuer|array $issuer): GoogleApiResponse
+    {
+        return $this->request('PUT', $this->resourceUrl('issuer', $issuerId), \is_array($issuer) ? $issuer : $this->normalizeToArray($issuer));
     }
 
     /**
@@ -276,11 +382,11 @@ final class GoogleWalletClient
     }
 
     /**
-     * @param array<string, mixed> $smartTap SmartTap resource ({id, merchantId, infos})
+     * @param SmartTap|array<string, mixed> $smartTap SmartTap model, or a SmartTap resource array ({id, merchantId, infos})
      */
-    public function insertSmartTap(array $smartTap): GoogleApiResponse
+    public function insertSmartTap(SmartTap|array $smartTap): GoogleApiResponse
     {
-        return $this->request('POST', $this->resourceUrl('smartTap'), $smartTap);
+        return $this->request('POST', $this->resourceUrl('smartTap'), \is_array($smartTap) ? $smartTap : $this->normalizeToArray($smartTap));
     }
 
     public function getPermissions(string $issuerId): GoogleApiResponse
@@ -289,15 +395,26 @@ final class GoogleWalletClient
     }
 
     /**
-     * Replaces the complete permission list of an issuer.
-     *
-     * @param list<array{emailAddress: string, role: 'OWNER'|'READER'|'WRITER'}> $permissions
+     * @throws ApiResponseException when Google does not answer with a 2xx
      */
-    public function updatePermissions(string $issuerId, array $permissions): GoogleApiResponse
+    public function getPermissionsModel(string $issuerId): Permissions
     {
+        return $this->getPermissions($issuerId)->toModel($this->requireDenormalizer(), Permissions::class);
+    }
+
+    /**
+     * Replaces the complete permission list of an issuer. The issuerId of a
+     * Permissions model is always overwritten with $issuerId.
+     *
+     * @param Permissions|list<Permission|array{emailAddress: string, role: 'OWNER'|'READER'|'WRITER'}> $permissions
+     */
+    public function updatePermissions(string $issuerId, Permissions|array $permissions): GoogleApiResponse
+    {
+        $list = $permissions instanceof Permissions ? ($permissions->permissions ?? []) : $permissions;
+
         return $this->request('PUT', $this->resourceUrl('permissions', $issuerId), [
             'issuerId' => $issuerId,
-            'permissions' => $permissions,
+            'permissions' => array_map(fn (Permission|array $permission): array => \is_array($permission) ? $permission : $this->normalizeToArray($permission), $list),
         ]);
     }
 
@@ -319,14 +436,7 @@ final class GoogleWalletClient
      */
     private function request(string $method, string $url, ?array $body = null, array $query = []): GoogleApiResponse
     {
-        $token = $this->authenticator->getToken();
-
-        $options = [
-            'headers' => [
-                'Authorization' => 'Bearer ' . $token->getAccessToken(),
-                'Content-Type' => 'application/json',
-            ],
-        ];
+        $options = ['headers' => ['Content-Type' => 'application/json']];
 
         if (null !== $body) {
             $options['json'] = $body;
@@ -335,6 +445,29 @@ final class GoogleWalletClient
         if ([] !== $query) {
             $options['query'] = $query;
         }
+
+        [$statusCode, $content] = $this->send($method, $url, $options);
+
+        return new GoogleApiResponse($statusCode, self::decodeJson($statusCode, $content), $content);
+    }
+
+    /**
+     * Sends an authenticated request and returns its status code and raw body.
+     *
+     * @param array<string, mixed> $options HttpClient options; the bearer token is added to its headers
+     *
+     * @return array{int, string}
+     *
+     * @throws RateLimitException   on HTTP 429
+     * @throws HttpRequestException on transport failures
+     */
+    private function send(string $method, string $url, array $options): array
+    {
+        $token = $this->authenticator->getToken();
+
+        /** @var array<string, string> $headers */
+        $headers = $options['headers'] ?? [];
+        $options['headers'] = ['Authorization' => 'Bearer ' . $token->getAccessToken()] + $headers;
 
         try {
             $response = $this->httpClient->request($method, $url, $options);
@@ -352,8 +485,17 @@ final class GoogleWalletClient
             throw new RateLimitException($content, ctype_digit((string) $retryAfter) ? (int) $retryAfter : null);
         }
 
-        // Some endpoints answer with an empty body on 2xx — tolerate that, and
-        // wrap malformed bodies (HTML proxies…) instead of leaking \JsonException.
+        return [$statusCode, $content];
+    }
+
+    /**
+     * Some endpoints answer with an empty body on 2xx — tolerate that, and
+     * wrap malformed bodies (HTML proxies…) instead of leaking \JsonException.
+     *
+     * @return array<string, mixed>
+     */
+    private static function decodeJson(int $statusCode, string $content): array
+    {
         try {
             $decoded = '' !== $content ? json_decode($content, true, 512, \JSON_THROW_ON_ERROR) : [];
         } catch (\JsonException $e) {
@@ -362,7 +504,16 @@ final class GoogleWalletClient
         /** @var array<string, mixed> $data */
         $data = \is_array($decoded) ? $decoded : [];
 
-        return new GoogleApiResponse($statusCode, $data, $content);
+        return $data;
+    }
+
+    private function requireDenormalizer(): DenormalizerInterface
+    {
+        if (null === $this->denormalizer) {
+            throw new \LogicException(\sprintf('Converting Google Wallet responses to models needs a %s: pass one to the %s constructor.', DenormalizerInterface::class, self::class));
+        }
+
+        return $this->denormalizer;
     }
 
     /**

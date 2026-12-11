@@ -1,5 +1,5 @@
 {
- "_source": "https://walletobjects.googleapis.com/$discovery/rest?version=v1 (trimmed: schemas reachable from the 14 vertical class/object resources; descriptions dropped; \"required\" derived from \"Required.\" in descriptions)",
+ "_source": "https://walletobjects.googleapis.com/$discovery/rest?version=v1 (trimmed: schemas reachable from the 14 vertical class/object resources plus the issuer, smartTap, permissions and jwt.validate resources; descriptions dropped; \"required\" derived from \"Required.\" in descriptions)",
  "revision": "20261209",
  "schemas": {
   "ActivationOptions": {
@@ -78,6 +78,15 @@
    },
    "targetUri": {
     "$ref": "Uri"
+   }
+  },
+  "AuthenticationKey": {
+   "id": {
+    "format": "int32",
+    "type": "integer"
+   },
+   "publicKeyPem": {
+    "type": "string"
    }
   },
   "Barcode": {
@@ -1899,6 +1908,93 @@
     "type": "boolean"
    }
   },
+  "Issuer": {
+   "callbackOptions": {
+    "$ref": "CallbackOptions"
+   },
+   "contactInfo": {
+    "$ref": "IssuerContactInfo"
+   },
+   "homepageUrl": {
+    "type": "string"
+   },
+   "issuerId": {
+    "format": "int64",
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "smartTapMerchantData": {
+    "$ref": "SmartTapMerchantData"
+   }
+  },
+  "IssuerContactInfo": {
+   "alertsEmails": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "email": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "phone": {
+    "type": "string"
+   }
+  },
+  "IssuerListResponse": {
+   "resources": {
+    "items": {
+     "$ref": "Issuer"
+    },
+    "type": "array"
+   }
+  },
+  "IssuerToUserInfo": {
+   "action": {
+    "enum": [
+     "ACTION_UNSPECIFIED",
+     "S2AP",
+     "s2ap",
+     "SIGN_UP",
+     "signUp"
+    ],
+    "type": "string"
+   },
+   "signUpInfo": {
+    "$ref": "SignUpInfo"
+   },
+   "url": {
+    "type": "string"
+   },
+   "value": {
+    "type": "string"
+   }
+  },
+  "JsonResource": {
+   "json": {
+    "required": true,
+    "type": "string"
+   }
+  },
+  "JwtResource": {
+   "jwt": {
+    "required": true,
+    "type": "string"
+   }
+  },
+  "JwtValidateRequest": {
+   "jsonResource": {
+    "$ref": "JsonResource"
+   },
+   "jwtResource": {
+    "$ref": "JwtResource"
+   }
+  },
   "LabelValue": {
    "label": {
     "type": "string"
@@ -2779,6 +2875,35 @@
     "type": "string"
    }
   },
+  "Permission": {
+   "emailAddress": {
+    "type": "string"
+   },
+   "role": {
+    "enum": [
+     "ROLE_UNSPECIFIED",
+     "OWNER",
+     "owner",
+     "READER",
+     "reader",
+     "WRITER",
+     "writer"
+    ],
+    "type": "string"
+   }
+  },
+  "Permissions": {
+   "issuerId": {
+    "format": "int64",
+    "type": "string"
+   },
+   "permissions": {
+    "items": {
+     "$ref": "Permission"
+    },
+    "type": "array"
+   }
+  },
   "PurchaseDetails": {
    "accountId": {
     "type": "string"
@@ -2931,6 +3056,42 @@
      "FOIL_SHIMMER",
      "foilShimmer"
     ],
+    "type": "string"
+   }
+  },
+  "SignUpInfo": {
+   "classId": {
+    "type": "string"
+   }
+  },
+  "SmartTap": {
+   "id": {
+    "type": "string"
+   },
+   "infos": {
+    "items": {
+     "$ref": "IssuerToUserInfo"
+    },
+    "type": "array"
+   },
+   "kind": {
+    "deprecated": true,
+    "type": "string"
+   },
+   "merchantId": {
+    "format": "int64",
+    "type": "string"
+   }
+  },
+  "SmartTapMerchantData": {
+   "authenticationKeys": {
+    "items": {
+     "$ref": "AuthenticationKey"
+    },
+    "type": "array"
+   },
+   "smartTapMerchantId": {
+    "format": "int64",
     "type": "string"
    }
   },
