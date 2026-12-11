@@ -25,6 +25,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\Seat;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
@@ -35,9 +36,13 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
 
     private ?BoardingAndSeatingInfo $boardingAndSeatingInfo = null;
 
-    private ?string $localScheduledDepartureDateTime = null;
-
     private ?\DateTimeImmutable $scheduledDeparture = null;
+
+    private ?\DateTimeImmutable $arrival = null;
+
+    private ?\DateTimeImmutable $boarding = null;
+
+    private ?\DateTimeImmutable $gateClosing = null;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -67,8 +72,38 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
      */
     public function withLocalScheduledDepartureDateTime(?\DateTimeInterface $departure): self
     {
-        $this->localScheduledDepartureDateTime = $departure?->format(self::LOCAL_DATE_TIME_FORMAT);
         $this->scheduledDeparture = null !== $departure ? \DateTimeImmutable::createFromInterface($departure) : null;
+
+        return $this;
+    }
+
+    /**
+     * Arrival time (Samsung estimatedOrActualEndDate). Pass it in the destination airport's time zone:
+     * Samsung takes its UTC offset from the date.
+     */
+    public function withArrivalDateTime(?\DateTimeInterface $arrival): self
+    {
+        $this->arrival = null !== $arrival ? \DateTimeImmutable::createFromInterface($arrival) : null;
+
+        return $this;
+    }
+
+    /**
+     * Boarding time (Samsung boardingTime), in the origin airport's time zone.
+     */
+    public function withBoardingDateTime(?\DateTimeInterface $boarding): self
+    {
+        $this->boarding = null !== $boarding ? \DateTimeImmutable::createFromInterface($boarding) : null;
+
+        return $this;
+    }
+
+    /**
+     * Boarding gate closing time (Samsung gateClosingTime), in the origin airport's time zone.
+     */
+    public function withGateClosingDateTime(?\DateTimeInterface $gateClosing): self
+    {
+        $this->gateClosing = null !== $gateClosing ? \DateTimeImmutable::createFromInterface($gateClosing) : null;
 
         return $this;
     }
@@ -118,41 +153,51 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::FLIGHT, $flightClass, $flightObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $seating = $this->boardingAndSeatingInfo;
-            $attributes = new BoardingPassAttributes(
-                title: 'Flight ' . ($this->flightHeader->flightNumber ?? ''),
-                providerName: $this->resolvedSamsungProviderName(),
-                bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                providerLogo: $this->resolvedSamsungLogo(),
-                user: $this->passengerName,
-                vehicleNumber: $this->flightHeader->flightNumber,
-                seatClass: $seating?->seatClass,
-                seatNumber: $seating?->seatNumber,
-                reservationNumber: $this->reservationInfo->confirmationCode,
-                departName: self::airportName($this->origin),
-                departCode: $this->origin->airportIataCode,
-                departTerminal: $this->origin->terminal,
-                arriveName: self::airportName($this->destination),
-                arriveCode: $this->destination->airportIataCode,
-                arriveTerminal: $this->destination->terminal,
-                departGate: $this->origin->gate,
-                boardingGroup: $seating?->boardingGroup,
-                boardingSeqNo: $seating?->sequenceNumber,
-                barcode: $this->primarySamsungBarcode(),
-                noticeDesc: $this->resolvedSamsungNotice(),
-                arriveGate: $this->destination->gate,
-                fontColor: $this->resolvedSamsungFontColor(),
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $attributes);
-        }
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $seating = $this->boardingAndSeatingInfo;
+        $departure = $this->resolvedDeparture();
+        $attributes = new BoardingPassAttributes(
+            title: 'Flight ' . ($this->flightHeader->flightNumber ?? ''),
+            providerName: $this->resolvedSamsungProviderName(),
+            bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            providerLogo: $this->resolvedSamsungLogoOrPlaceholder(),
+            seatNumber: $seating->seatNumber ?? '',
+            reservationNumber: $this->reservationInfo->confirmationCode ?? '',
+            user: $this->passengerName,
+            vehicleNumber: $this->flightHeader->flightNumber,
+            seatClass: $seating?->seatClass,
+            departName: self::airportName($this->origin),
+            departCode: $this->origin->airportIataCode,
+            departTerminal: $this->origin->terminal,
+            arriveName: self::airportName($this->destination),
+            arriveCode: $this->destination->airportIataCode,
+            arriveTerminal: $this->destination->terminal,
+            estimatedOrActualStartDate: self::epochMillis($departure),
+            estimatedOrActualEndDate: self::epochMillis($this->arrival),
+            boardingTime: self::epochMillis($this->boarding),
+            gateClosingTime: self::epochMillis($this->gateClosing),
+            estimatedOrActualStartDateUtcOffset: self::samsungUtcOffset($departure),
+            estimatedOrActualEndDateUtcOffset: self::samsungUtcOffset($this->arrival),
+            boardingTimeUtcOffset: self::samsungUtcOffset($this->boarding),
+            gateClosingTimeUtcOffset: self::samsungUtcOffset($this->gateClosing),
+            departGate: $this->origin->gate,
+            boardingGroup: $seating?->boardingGroup,
+            boardingSeqNo: $seating?->sequenceNumber,
+            barcode: $this->primarySamsungBarcode(),
+            noticeDesc: $this->resolvedSamsungNotice(),
+            arriveGate: $this->destination->gate,
+            fontColor: $this->resolvedSamsungFontColor(),
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $attributes);
     }
 
     protected function validateGooglePair(GoogleWalletPair $pair): void
@@ -168,23 +213,28 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
 
     private function resolvedLocalScheduledDepartureDateTime(): ?string
     {
-        if (null !== $this->localScheduledDepartureDateTime) {
-            return $this->localScheduledDepartureDateTime;
-        }
-
-        $start = $this->common->validTimeInterval?->start?->date;
-        if (null === $start || '' === $start) {
-            return null;
-        }
-
         // Keep the wall-clock time as given and drop the offset: Google expects local airport time.
-        return (new \DateTimeImmutable($start))->format(self::LOCAL_DATE_TIME_FORMAT);
+        return $this->resolvedDeparture()?->format(self::LOCAL_DATE_TIME_FORMAT);
     }
 
     protected function validateSamsungAttributes(object $attributes): void
     {
-        // user, vehicleNumber, seatClass, depart*/arrive* are "conditional" (required for airlines) in the Card Specifications.
-        self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'appLinkLogo', 'appLinkName', 'appLinkData']);
+        // estimatedOrActualStartDate, departName and arriveName are "conditional" in the Card Specifications: required for airlines.
+        self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'estimatedOrActualStartDate', 'departName', 'arriveName', 'appLinkLogo', 'appLinkName', 'appLinkData']);
+    }
+
+    /**
+     * Scheduled departure with its offset, else the validity window start (parsed with its offset).
+     */
+    private function resolvedDeparture(): ?\DateTimeImmutable
+    {
+        if (null !== $this->scheduledDeparture) {
+            return $this->scheduledDeparture;
+        }
+
+        $start = $this->common->validTimeInterval?->start?->date;
+
+        return null !== $start && '' !== $start ? new \DateTimeImmutable($start) : null;
     }
 
     private function applePassStructure(): PassStructure

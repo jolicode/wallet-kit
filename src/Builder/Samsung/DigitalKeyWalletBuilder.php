@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder\Samsung;
 
-use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Samsung\Model\DigitalKey\DigitalKeyAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -86,11 +85,11 @@ final class DigitalKeyWalletBuilder extends AbstractSamsungOnlyWalletBuilder
         return $this;
     }
 
-    public function build(): BuiltWalletPass
+    protected function samsungAttributes(): object
     {
         $appLink = $this->samsungAppLink();
 
-        return $this->buildSamsungOnly(new DigitalKeyAttributes(
+        return new DigitalKeyAttributes(
             title: $this->title,
             issueDate: (int) self::millis($this->issueDate),
             providerName: $this->resolvedSamsungProviderName(),
@@ -108,7 +107,7 @@ final class DigitalKeyWalletBuilder extends AbstractSamsungOnlyWalletBuilder
             fontColor: $this->resolvedSamsungFontColor(),
             barcode: $this->resolvedSamsungBarcode(),
             provision: $this->provision,
-        ));
+        );
     }
 
     protected function validateSamsungAttributes(object $attributes): void

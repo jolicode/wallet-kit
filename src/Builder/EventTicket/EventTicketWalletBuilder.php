@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
 use Jolicode\WalletKit\Builder\Internal\LocalizedStringHelper;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventDateTime;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketClass;
 use Jolicode\WalletKit\Pass\Android\Model\EventTicket\EventTicketObject;
@@ -20,12 +21,22 @@ use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\EventTicket\EventTicketAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 
 final class EventTicketWalletBuilder extends AbstractWalletBuilder
 {
+    /** Sub-types the Samsung Common card spec allows for the ticket card type. */
+    private const array SAMSUNG_TICKET_SUB_TYPES = [
+        CardSubTypeEnum::PERFORMANCES,
+        CardSubTypeEnum::SPORTS,
+        CardSubTypeEnum::MOVIES,
+        CardSubTypeEnum::ENTRANCES,
+        CardSubTypeEnum::OTHERS,
+    ];
+
     private ?string $ticketHolderName = null;
 
     private ?string $ticketNumber = null;
@@ -39,6 +50,10 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
     private ?\DateTimeImmutable $eventEnd = null;
 
     private ?\DateTimeImmutable $doorsOpen = null;
+
+    private ?\DateTimeImmutable $issueDate = null;
+
+    private CardSubTypeEnum $samsungSubType = CardSubTypeEnum::PERFORMANCES;
 
     public function __construct(
         WalletPlatformContext $context,
@@ -78,6 +93,30 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
         $this->eventStart = null !== $start ? \DateTimeImmutable::createFromInterface($start) : null;
         $this->eventEnd = null !== $end ? \DateTimeImmutable::createFromInterface($end) : null;
         $this->doorsOpen = null !== $doorsOpen ? \DateTimeImmutable::createFromInterface($doorsOpen) : null;
+
+        return $this;
+    }
+
+    /**
+     * Ticket issue date (Samsung issueDate). Defaults to the validity window start, then to the time the card is built.
+     */
+    public function withIssueDate(?\DateTimeInterface $issueDate): self
+    {
+        $this->issueDate = null !== $issueDate ? \DateTimeImmutable::createFromInterface($issueDate) : null;
+
+        return $this;
+    }
+
+    /**
+     * Samsung ticket sub-type: performances (default), sports, movies, entrances or others.
+     */
+    public function withSamsungSubType(CardSubTypeEnum $subType): self
+    {
+        if (!\in_array($subType, self::SAMSUNG_TICKET_SUB_TYPES, true)) {
+            throw new InvalidPayloadException(\sprintf('Samsung Wallet tickets take the sub-types %s; "%s" given.', implode(', ', array_map(static fn (CardSubTypeEnum $t): string => $t->value, self::SAMSUNG_TICKET_SUB_TYPES)), $subType->value));
+        }
+
+        $this->samsungSubType = $subType;
 
         return $this;
     }
@@ -154,32 +193,33 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
             $googlePair = $this->finishGooglePair(new GoogleWalletPair(GoogleVerticalEnum::EVENT_TICKET, $eventClass, $eventObject));
         }
 
-        $samsungCard = null;
-        if ($this->context->hasSamsung()) {
-            $s = $this->samsungContext();
-            $attributes = new EventTicketAttributes(
-                title: $this->eventName,
-                providerName: $this->resolvedSamsungProviderName(),
-                issueDate: (int) (microtime(true) * 1000),
-                reservationNumber: $this->ticketNumber ?? '',
-                // 0 means "unknown": rejected by validateSamsungAttributes() unless mutateSamsung() sets it.
-                startDate: self::epochMillis($this->eventStart) ?? $this->validityStartMillis() ?? 0,
-                noticeDesc: $this->resolvedSamsungNotice() ?? '',
-                appLinkLogo: $s->appLinkLogo ?? '',
-                appLinkName: $s->appLinkName ?? '',
-                appLinkData: $s->appLinkData ?? '',
-                mainImg: $this->resolvedSamsungMainImage(),
-                logoImage: $this->resolvedSamsungLogo(),
-                endDate: self::epochMillis($this->eventEnd) ?? $this->validityEndMillis(),
-                holderName: $this->ticketHolderName,
-                barcode: $this->primarySamsungBarcode(),
-                bgColor: $this->resolvedBackgroundColor(),
-                fontColor: $this->resolvedSamsungFontColor(),
-            );
-            $samsungCard = $this->createSamsungCard(CardTypeEnum::TICKET, CardSubTypeEnum::PERFORMANCES, $attributes);
-        }
+        return new BuiltWalletPass($applePass, $googlePair, $this->samsungCardFactory());
+    }
 
-        return new BuiltWalletPass($applePass, $googlePair, $samsungCard);
+    protected function buildSamsungCard(): Card
+    {
+        $s = $this->samsungContext();
+        $attributes = new EventTicketAttributes(
+            title: $this->eventName,
+            providerName: $this->resolvedSamsungProviderName(),
+            issueDate: self::epochMillis($this->issueDate) ?? $this->validityStartMillis() ?? (int) (microtime(true) * 1000),
+            reservationNumber: $this->ticketNumber ?? '',
+            // 0 means "unknown": rejected by validateSamsungAttributes() unless mutateSamsung() sets it.
+            startDate: self::epochMillis($this->eventStart) ?? $this->validityStartMillis() ?? 0,
+            noticeDesc: $this->resolvedSamsungNotice() ?? '',
+            appLinkLogo: $s->appLinkLogo ?? '',
+            appLinkName: $s->appLinkName ?? '',
+            appLinkData: $s->appLinkData ?? '',
+            mainImg: $this->resolvedSamsungMainImage() ?? '',
+            logoImage: $this->resolvedSamsungLogoOrPlaceholder(),
+            endDate: self::epochMillis($this->eventEnd) ?? $this->validityEndMillis(),
+            holderName: $this->ticketHolderName,
+            barcode: $this->primarySamsungBarcode(),
+            bgColor: $this->resolvedBackgroundColor(),
+            fontColor: $this->resolvedSamsungFontColor(),
+        );
+
+        return $this->createSamsungCard(CardTypeEnum::TICKET, $this->samsungSubType, $attributes);
     }
 
     private function appleSemantics(): SemanticTags

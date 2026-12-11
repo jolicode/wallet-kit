@@ -104,6 +104,8 @@ $response = $client->updateCardForUser('card-id-123', [
 
 ### Card state
 
+The builders fill `state` from the pass lifecycle (see [builder-examples.md](builder-examples.md#samsung-card-state)). A `Card` takes at most 6 `data[]` entries (`CardNormalizer::MAX_DATA`); more throws `InvalidPayloadException` at normalization.
+
 Card state transitions are driven through card data: set [`CardData::$state`](../src/Pass/Samsung/Model/CardData.php) ([`CardStateEnum`](../src/Pass/Samsung/Model/Shared/CardStateEnum.php): `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED`, `CANCELED`, `PENDING`, `SUSPENDED`, `MIGRATED`) and tell Samsung the card changed with [`updateNotification()` / `cancelNotification()`](#samsung-server-apis-card-lifecycle).
 
 ### Response handling
@@ -218,12 +220,14 @@ Samsung cards have a lifecycle driven by card data. Use `updateCardTemplate()` f
 | Gift card | `giftcard` | `GiftCardAttributes` |
 | Loyalty | `loyalty` | `LoyaltyAttributes` |
 | ID card | `idcard` | `DigitalIdAttributes` |
-| Pay as you go | `payasyougo` | `PayAsYouGoAttributes` |
+| Pay as you go | `payasyougo` | `PayAsYouGoAttributes` (no barcode: the spec defines none) |
 | Generic | `generic` | `GenericAttributes` |
 | Digital key | `digitalkey` | [`DigitalKeyAttributes`](../src/Pass/Samsung/Model/DigitalKey/DigitalKeyAttributes.php) |
 | Reservation | `reservation` | [`ReservationAttributes`](../src/Pass/Samsung/Model/Reservation/ReservationAttributes.php) |
 | Transit card | `transitcard` | [`TransitCardAttributes`](../src/Pass/Samsung/Model/TransitCard/TransitCardAttributes.php) |
 | Clip | `clip` | [`ClipAttributes`](../src/Pass/Samsung/Model/Clip/ClipAttributes.php) |
+
+Boarding pass dates (`estimatedOrActualStartDate`, `estimatedOrActualEndDate`, `boardingTime`, `gateClosingTime`, epoch milliseconds) each need their UTC offset (`estimatedOrActualStartDateUtcOffset: 'UTC+09:00'`, …), the local time at the departure or arrival point: the normalizer throws `InvalidPayloadException` for a date set without it.
 
 [`CardSubTypeEnum`](../src/Pass/Samsung/Model/Shared/CardSubTypeEnum.php) adds `doors`, `hotels`, `cars`, `rentalcars`, `restaurants`, `accommodations`, `etickets`, `taxis`, `activities`, `businesstrips` and `trips` (valid combinations per type are listed in the [Samsung card specifications](https://developer.samsung.com/wallet/DesignYourCard/CardSpecifications/Common.html)). The Samsung-only types (`idcard`, `payasyougo`, `digitalkey`, `reservation`, `transitcard`, `clip`) have builders, `WalletPass::samsungIdCard()` and so on (see [Samsung-only card types](builder-examples.md#samsung-only-card-types)), or you can build the `Card` directly.
 

@@ -37,6 +37,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\FontColorEnum;
@@ -678,6 +679,50 @@ trait CommonWalletBuilderTrait
         );
     }
 
+    /**
+     * Like {@see resolvedSamsungLogo()}, with an empty image when no logo is set: the Samsung models require one,
+     * and {@see requireSamsungFields()} rejects it unless mutateSamsung() replaces it.
+     */
+    protected function resolvedSamsungLogoOrPlaceholder(?string $fallbackUrl = null): SamsungImage
+    {
+        return $this->resolvedSamsungLogo($fallbackUrl) ?? new SamsungImage('', '', '');
+    }
+
+    /**
+     * Samsung UTC offset of a local date, e.g. "UTC+09:00"; null without a date.
+     */
+    protected static function samsungUtcOffset(?\DateTimeInterface $date): ?string
+    {
+        return null !== $date ? 'UTC' . $date->format('P') : null;
+    }
+
+    /**
+     * Samsung card state, from the explicit Google object state, then the Apple voided flag and expiration date.
+     * Null (no state sent) for an active card.
+     */
+    protected function resolvedSamsungCardState(): ?CardStateEnum
+    {
+        if (null !== $this->common->googleObjectState) {
+            return match ($this->common->googleObjectState) {
+                StateEnum::COMPLETED => CardStateEnum::REDEEMED,
+                StateEnum::EXPIRED => CardStateEnum::EXPIRED,
+                StateEnum::INACTIVE => CardStateEnum::CANCELED,
+                StateEnum::ACTIVE, StateEnum::UNSPECIFIED => null,
+            };
+        }
+
+        if (true === $this->common->appleVoided) {
+            return CardStateEnum::CANCELED;
+        }
+
+        $expiration = $this->common->appleExpirationDate;
+        if (null !== $expiration && '' !== $expiration && new \DateTimeImmutable($expiration) <= new \DateTimeImmutable()) {
+            return CardStateEnum::EXPIRED;
+        }
+
+        return null;
+    }
+
     protected function resolvedSamsungNotice(): ?string
     {
         $notice = $this->common->samsungNotice ?? $this->context->apple->description ?? '';
@@ -713,6 +758,23 @@ trait CommonWalletBuilderTrait
     }
 
     /**
+     * Lazy Samsung card for {@see BuiltWalletPass}: built (and validated) from a snapshot of the builder
+     * the first time the caller asks for it, so later builder calls don't change it.
+     *
+     * @return (\Closure(): Card)|null
+     */
+    protected function samsungCardFactory(): ?\Closure
+    {
+        if (!$this->context->hasSamsung()) {
+            return null;
+        }
+
+        $snapshot = clone $this;
+
+        return static fn (): Card => $snapshot->buildSamsungCard();
+    }
+
+    /**
      * Builds the Samsung {@see Card} envelope shared by all verticals.
      */
     protected function createSamsungCard(CardTypeEnum $type, CardSubTypeEnum $subType, object $attributes): Card
@@ -731,6 +793,7 @@ trait CommonWalletBuilderTrait
                     updatedAt: $now,
                     language: $samsung->language,
                     attributes: $attributes,
+                    state: $this->resolvedSamsungCardState(),
                 ),
             ],
         );
@@ -772,6 +835,9 @@ trait CommonWalletBuilderTrait
             'logoImage' => 'Call withSamsungLogo().',
             'providerLogo' => 'Call withSamsungLogo().',
             'noticeDesc' => 'Call withSamsungNotice() or set an Apple pass description.',
+            'estimatedOrActualStartDate' => 'Call withLocalScheduledDepartureDateTime() (flights) or withDepartureDateTime() (transit), or set a validity window start.',
+            'departName' => 'Set the origin name (airport name override or IATA code for flights, withRoute() for transit).',
+            'arriveName' => 'Set the destination name (airport name override or IATA code for flights, withRoute() for transit).',
         ];
         $payload = (new \ReflectionClass($attributes))->getShortName();
 

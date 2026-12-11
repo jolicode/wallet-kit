@@ -9,6 +9,7 @@ use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
@@ -19,7 +20,8 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
  * apple() and google() throw.
  *
  * Shared settings: withSamsungLogo(), withSamsungNotice(), withBackgroundColor(),
- * withForegroundColor() (font color), withSamsungBarcode() and mutateSamsung().
+ * withForegroundColor() (font color), withSamsungBarcode() (ignored by pay-as-you-go cards, which have no barcode)
+ * and mutateSamsung().
  */
 abstract class AbstractSamsungOnlyWalletBuilder extends AbstractWalletBuilder
 {
@@ -37,6 +39,11 @@ abstract class AbstractSamsungOnlyWalletBuilder extends AbstractWalletBuilder
     }
 
     abstract protected static function cardType(): CardTypeEnum;
+
+    /**
+     * The card type's attributes, built from the builder state.
+     */
+    abstract protected function samsungAttributes(): object;
 
     /**
      * Sub-types Samsung allows for this card type (Common card spec).
@@ -90,14 +97,22 @@ abstract class AbstractSamsungOnlyWalletBuilder extends AbstractWalletBuilder
         ];
     }
 
-    protected function buildSamsungOnly(object $attributes): BuiltWalletPass
+    /**
+     * Builds the card right away: with no Apple or Google payload to protect, Samsung errors are thrown by build().
+     */
+    public function build(): BuiltWalletPass
     {
-        $card = $this->createSamsungCard(static::cardType(), $this->subType, $attributes);
+        return new BuiltWalletPass(null, null, $this->buildSamsungCard());
+    }
+
+    protected function buildSamsungCard(): Card
+    {
+        $card = $this->createSamsungCard(static::cardType(), $this->subType, $this->samsungAttributes());
 
         // mutateSamsung() may have changed the sub-type.
         self::assertSubType($card->subType);
 
-        return new BuiltWalletPass(null, null, $card);
+        return $card;
     }
 
     protected static function millis(\DateTimeInterface|int|null $date): ?int

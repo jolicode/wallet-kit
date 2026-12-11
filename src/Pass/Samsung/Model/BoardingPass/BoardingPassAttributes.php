@@ -26,14 +26,14 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     appLinkLogo: string,
  *     appLinkName: string,
  *     appLinkData: string,
- *     providerLogo?: string,
- *     'providerLogo.darkUrl'?: string,
- *     'providerLogo.lightUrl'?: string,
+ *     providerLogo: string,
+ *     'providerLogo.darkUrl': string,
+ *     'providerLogo.lightUrl': string,
+ *     seatNumber: string,
+ *     reservationNumber: string,
  *     user?: string,
  *     vehicleNumber?: string,
  *     seatClass?: string,
- *     seatNumber?: string,
- *     reservationNumber?: string,
  *     departName?: string,
  *     departCode?: string,
  *     departTerminal?: string,
@@ -41,9 +41,13 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     arriveCode?: string,
  *     arriveTerminal?: string,
  *     estimatedOrActualStartDate?: int,
+ *     'estimatedOrActualStartDate.utcOffset'?: string,
  *     estimatedOrActualEndDate?: int,
+ *     'estimatedOrActualEndDate.utcOffset'?: string,
  *     boardingTime?: int,
+ *     'boardingTime.utcOffset'?: string,
  *     gateClosingTime?: int,
+ *     'gateClosingTime.utcOffset'?: string,
  *     departGate?: string,
  *     arriveGate?: string,
  *     boardingGroup?: string,
@@ -84,6 +88,9 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 class BoardingPassAttributes
 {
     /**
+     * Each date (epoch milliseconds) needs its UTC offset ("UTC+09:00", the local time at the departure or
+     * arrival point): the normalizer rejects a date set without it.
+     *
      * @param list<Location>|null $locations
      */
     public function __construct(
@@ -93,12 +100,12 @@ class BoardingPassAttributes
         public string $appLinkLogo,
         public string $appLinkName,
         public string $appLinkData,
-        public ?SamsungImage $providerLogo = null,
+        public SamsungImage $providerLogo,
+        public string $seatNumber,
+        public string $reservationNumber,
         public ?string $user = null,
         public ?string $vehicleNumber = null,
         public ?string $seatClass = null,
-        public ?string $seatNumber = null,
-        public ?string $reservationNumber = null,
         public ?string $departName = null,
         public ?string $departCode = null,
         public ?string $departTerminal = null,
@@ -109,6 +116,10 @@ class BoardingPassAttributes
         public ?int $estimatedOrActualEndDate = null,
         public ?int $boardingTime = null,
         public ?int $gateClosingTime = null,
+        public ?string $estimatedOrActualStartDateUtcOffset = null,
+        public ?string $estimatedOrActualEndDateUtcOffset = null,
+        public ?string $boardingTimeUtcOffset = null,
+        public ?string $gateClosingTimeUtcOffset = null,
         public ?string $departGate = null,
         public ?string $boardingGroup = null,
         public ?string $boardingSeqNo = null,

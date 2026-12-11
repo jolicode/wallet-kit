@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Exception\ApplePassNotAvailableException;
 use Jolicode\WalletKit\Exception\GoogleWalletPairNotAvailableException;
+use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungCardNotAvailableException;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
@@ -416,6 +417,7 @@ final class DualWalletBuilderTest extends TestCase
         )
             ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
             ->withSamsungLogo('https://example.com/logo.png')
+            ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01 10:30', new \DateTimeZone('America/Los_Angeles')))
             ->build();
 
         $card = $built->samsung();
@@ -448,6 +450,35 @@ final class DualWalletBuilderTest extends TestCase
         $card = $built->samsung();
         self::assertSame('boardingpass', $card->type->value);
         self::assertSame('buses', $card->subType->value);
+    }
+
+    public function testIncompleteSamsungDataOnlyFailsOnSamsungAccessor(): void
+    {
+        $ctx = $this->context()->withSamsung(refId: 'ref-lazy', providerName: 'Provider');
+
+        // No Samsung main image nor notice: the Samsung card is invalid, the Apple and Google payloads are not.
+        $built = WalletPass::generic($ctx)->withGoogleCardTitle('Card')->build();
+
+        self::assertSame(PassTypeEnum::GENERIC, $built->apple()->passType);
+        self::assertSame(GoogleVerticalEnum::GENERIC, $built->googleVertical());
+
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('mainImg');
+        $built->samsung();
+    }
+
+    public function testSamsungCardIsASnapshotOfTheBuilderAtBuildTime(): void
+    {
+        $builder = WalletPass::generic($this->samsungGenericContext())
+            ->withSamsungMainImage('https://example.com/main.png')
+            ->withSamsungNotice('Before');
+        $built = $builder->build();
+
+        $builder->withSamsungNotice('After')->withSamsungMainImage(null);
+
+        $card = $built->samsung();
+        self::assertSame('Before', $card->data[0]->attributes->noticeDesc);
+        self::assertSame($card, $built->samsung(), 'The card is built once.');
     }
 
     private function samsungGenericContext(): WalletPlatformContext

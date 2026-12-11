@@ -1,5 +1,34 @@
 # Upgrade guide
 
+## Samsung payload and builder mapping fixes (unreleased)
+
+### Builders
+
+| Before | After |
+|--------|-------|
+| `build()` threw `MissingRequiredFieldException` for missing Samsung fields | `build()` succeeds; `$built->samsung()` builds the card on its first call and throws there. `apple()` / `google()` are no longer blocked by Samsung data. The card is a snapshot of the builder at `build()` time, and `mutateSamsung()` runs on that first call. |
+| Samsung flight cards built without a departure | `estimatedOrActualStartDate`, `departName` and `arriveName` are required for airlines: call `withLocalScheduledDepartureDateTime()` (or set a validity window start). |
+| Event ticket `issueDate` was always "now" | `withIssueDate()`, else the validity window start, else now. |
+| Event ticket sub-type was always `performances` | `withSamsungSubType()` (performances, sports, movies, entrances, others). |
+| No Samsung `data[].state` | Set from `withGoogleObjectState()`, then the Apple voided flag and expiration date (see [docs/builder-examples.md](docs/builder-examples.md#samsung-card-state)). |
+| Custom builders extending `AbstractWalletBuilder` | Implement `protected function buildSamsungCard(): Card` and pass `$this->samsungCardFactory()` to `BuiltWalletPass`. |
+| `WalletPass::samsungPayAsYouGo($context, $title, $barcode)` | `samsungPayAsYouGo($context, $title)`: the card type has no barcode. |
+| Custom builders extending `AbstractSamsungOnlyWalletBuilder` (`build()` calling `buildSamsungOnly($attributes)`) | Implement `protected function samsungAttributes(): object` instead; the base class builds the card (eagerly: Samsung-only builders still throw from `build()`). |
+
+New setters: `FlightWalletBuilder::withArrivalDateTime()`, `withBoardingDateTime()`, `withGateClosingDateTime()`; `TransitWalletBuilder::withDepartureDateTime()`, `withArrivalDateTime()`, `withBoardingDateTime()`. Samsung dates are sent with the UTC offset of the given date, so pass dates in the local time zone of the station or airport.
+
+### Samsung models
+
+| Before | After |
+|--------|-------|
+| `PayAsYouGoAttributes(..., barcode: …)` | `barcode` removed: the Pay-As-You-Go spec has no barcode. |
+| `BoardingPassAttributes(providerLogo: ?SamsungImage, seatNumber: ?string, reservationNumber: ?string)` | Required (`SamsungImage`, `string`, `string`), right after `appLinkData`. |
+| `BoardingPassAttributes` dates without offsets | New `estimatedOrActualStartDateUtcOffset`, `estimatedOrActualEndDateUtcOffset`, `boardingTimeUtcOffset`, `gateClosingTimeUtcOffset` (`'UTC+09:00'`). A date without its offset throws `InvalidPayloadException` at normalization. |
+| `EventTicketAttributes(mainImg: ?string, logoImage: ?SamsungImage)` | Required (`string`, `SamsungImage`). |
+| `CouponAttributes(mainImg: ?string, editable/deletable/displayRedeemButton/notification: ?bool)` | Required (`string`, `bool`), right after `expiry`. |
+| `GenericAttributes(appLinkLogo: string, appLinkName: string, appLinkData: string, mainImg: ?string)` | `mainImg: string` is required (after `noticeDesc`); the app links are optional `?string = null` and omitted when null. |
+| `Card` with any number of `data[]` entries | At most 6 (`CardNormalizer::MAX_DATA`), else `InvalidPayloadException`. |
+
 ## Apple Wallet feature gaps (unreleased)
 
 | Before | After |

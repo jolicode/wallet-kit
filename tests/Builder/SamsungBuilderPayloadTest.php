@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Builder;
 
+use Jolicode\WalletKit\Builder\Generic\GenericWalletBuilder;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\BoardingAndSeatingInfo;
@@ -15,12 +17,16 @@ use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightHeader;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
@@ -75,7 +81,7 @@ final class SamsungBuilderPayloadTest extends TestCase
             new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'ZZ'), flightNumber: '101'),
             new AirportInfo(airportIataCode: 'SFO', airportNameOverride: new LocalizedString(new TranslatedString('en', 'San Francisco')), terminal: '2', gate: 'A1'),
             new AirportInfo(airportIataCode: 'LAX', airportNameOverride: new LocalizedString(new TranslatedString('en', 'Los Angeles')), terminal: '4', gate: 'B9'),
-        );
+        )->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01 10:30', new \DateTimeZone('America/Los_Angeles')));
     }
 
     public function testGiftCardMapsCardNumberPinAndTitle(): void
@@ -120,7 +126,7 @@ final class SamsungBuilderPayloadTest extends TestCase
         $this->expectException(MissingRequiredFieldException::class);
         $this->expectExceptionMessage('providerName');
 
-        WalletPass::giftCard($this->context(null), '1')->build();
+        WalletPass::giftCard($this->context(null), '1')->build()->samsung();
     }
 
     public function testMissingAppLinkThrows(): void
@@ -128,7 +134,7 @@ final class SamsungBuilderPayloadTest extends TestCase
         $this->expectException(MissingRequiredFieldException::class);
         $this->expectExceptionMessage('appLinkLogo');
 
-        WalletPass::giftCard((new WalletPlatformContext())->withSamsung(refId: 'r', providerName: 'P'), '1')->build();
+        WalletPass::giftCard((new WalletPlatformContext())->withSamsung(refId: 'r', providerName: 'P'), '1')->build()->samsung();
     }
 
     public function testBarcodeMappingSetsPresentationFormats(): void
@@ -217,7 +223,7 @@ final class SamsungBuilderPayloadTest extends TestCase
             ->withSamsungMainImage(self::MAIN_IMG)
             ->withSamsungLogo(self::LOGO)
             ->withSamsungNotice('Notice')
-            ->build();
+            ->build()->samsung();
     }
 
     public function testEventTicketWithoutStartThrows(): void
@@ -230,7 +236,58 @@ final class SamsungBuilderPayloadTest extends TestCase
             ->withSamsungMainImage(self::MAIN_IMG)
             ->withSamsungLogo(self::LOGO)
             ->withSamsungNotice('Notice')
+            ->build()->samsung();
+    }
+
+    public function testEventTicketIssueDateAndSubType(): void
+    {
+        $issued = new \DateTimeImmutable('2026-05-01T09:00:00+02:00');
+
+        $built = $this->eventTicket()
+            ->withIssueDate($issued)
+            ->withSamsungSubType(CardSubTypeEnum::SPORTS)
             ->build();
+
+        $card = $built->samsung();
+        self::assertSame(CardSubTypeEnum::SPORTS, $card->subType);
+        $attrs = $this->attributes($card, 'ticket');
+        self::assertSame($issued->getTimestamp() * 1000, $attrs['issueDate']);
+    }
+
+    public function testEventTicketIssueDateFallsBackToValidityStart(): void
+    {
+        $built = $this->eventTicket()
+            ->withGoogleValidityWindow('2026-04-01T00:00:00Z', null)
+            ->build();
+
+        $card = $built->samsung();
+        self::assertSame(CardSubTypeEnum::PERFORMANCES, $card->subType);
+        self::assertSame(strtotime('2026-04-01T00:00:00Z') * 1000, $this->attributes($card, 'ticket')['issueDate']);
+    }
+
+    public function testEventTicketRejectsNonTicketSubType(): void
+    {
+        $this->expectException(InvalidPayloadException::class);
+
+        $this->eventTicket()->withSamsungSubType(CardSubTypeEnum::AIRLINES);
+    }
+
+    public function testEventTicketWithoutLogoThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('logoImage');
+
+        $this->eventTicket()->withSamsungLogo(null)->build()->samsung();
+    }
+
+    private function eventTicket(): \Jolicode\WalletKit\Builder\EventTicket\EventTicketWalletBuilder
+    {
+        return WalletPass::eventTicket($this->context(), 'Big Concert')
+            ->withEventDateTime(new \DateTimeImmutable('2026-07-20T20:00:00+02:00'))
+            ->withTicketNumber('T-1')
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungLogo(self::LOGO)
+            ->withSamsungNotice('Notice');
     }
 
     public function testCouponHasRequiredFlagsAndValidityExpiry(): void
@@ -255,7 +312,7 @@ final class SamsungBuilderPayloadTest extends TestCase
 
         WalletPass::offer($this->context(), 'Summer sale', 'Shop', RedemptionChannelEnum::BOTH)
             ->withSamsungMainImage(self::MAIN_IMG)
-            ->build();
+            ->build()->samsung();
     }
 
     public function testFlightMapsSeatingAndAirports(): void
@@ -281,12 +338,69 @@ final class SamsungBuilderPayloadTest extends TestCase
         self::assertArrayNotHasKey('gate', $attrs);
     }
 
+    public function testFlightMapsDatesWithUtcOffsets(): void
+    {
+        $paris = new \DateTimeZone('Europe/Paris');
+        $newYork = new \DateTimeZone('America/New_York');
+        $departure = new \DateTimeImmutable('2026-07-01 10:30', $paris);
+        $arrival = new \DateTimeImmutable('2026-07-01 13:05', $newYork);
+        $boarding = new \DateTimeImmutable('2026-07-01 09:50', $paris);
+        $gateClosing = new \DateTimeImmutable('2026-07-01 10:10', $paris);
+
+        $built = $this->flight($this->context())
+            ->withLocalScheduledDepartureDateTime($departure)
+            ->withArrivalDateTime($arrival)
+            ->withBoardingDateTime($boarding)
+            ->withGateClosingDateTime($gateClosing)
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withSamsungLogo(self::LOGO)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame($departure->getTimestamp() * 1000, $attrs['estimatedOrActualStartDate']);
+        self::assertSame('UTC+02:00', $attrs['estimatedOrActualStartDate.utcOffset']);
+        self::assertSame($arrival->getTimestamp() * 1000, $attrs['estimatedOrActualEndDate']);
+        self::assertSame('UTC-04:00', $attrs['estimatedOrActualEndDate.utcOffset']);
+        self::assertSame($boarding->getTimestamp() * 1000, $attrs['boardingTime']);
+        self::assertSame('UTC+02:00', $attrs['boardingTime.utcOffset']);
+        self::assertSame($gateClosing->getTimestamp() * 1000, $attrs['gateClosingTime']);
+        self::assertSame('UTC+02:00', $attrs['gateClosingTime.utcOffset']);
+    }
+
+    public function testFlightDepartureFallsBackToValidityStart(): void
+    {
+        $built = $this->flight($this->context())
+            ->withLocalScheduledDepartureDateTime(null)
+            ->withGoogleValidityWindow('2026-07-01T10:30:00+09:00', null)
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withSamsungLogo(self::LOGO)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame(strtotime('2026-07-01T10:30:00+09:00') * 1000, $attrs['estimatedOrActualStartDate']);
+        self::assertSame('UTC+09:00', $attrs['estimatedOrActualStartDate.utcOffset']);
+        self::assertArrayNotHasKey('estimatedOrActualEndDate', $attrs);
+        self::assertArrayNotHasKey('boardingTime.utcOffset', $attrs);
+    }
+
+    public function testFlightWithoutDepartureThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('estimatedOrActualStartDate');
+
+        $this->flight($this->context())
+            ->withLocalScheduledDepartureDateTime(null)
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withSamsungLogo(self::LOGO)
+            ->build()->samsung();
+    }
+
     public function testFlightWithoutSeatThrows(): void
     {
         $this->expectException(MissingRequiredFieldException::class);
         $this->expectExceptionMessage('seatNumber');
 
-        $this->flight($this->context())->withSamsungLogo(self::LOGO)->build();
+        $this->flight($this->context())->withSamsungLogo(self::LOGO)->build()->samsung();
     }
 
     public function testTransitMapsTitleRouteSeatAndLogo(): void
@@ -305,6 +419,84 @@ final class SamsungBuilderPayloadTest extends TestCase
         self::assertSame('Lyon Part-Dieu', $attrs['arriveName']);
         self::assertSame('12', $attrs['seatNumber']);
         self::assertSame(self::LOGO, $attrs['providerLogo']);
+        self::assertArrayNotHasKey('estimatedOrActualStartDate', $attrs);
+    }
+
+    public function testTransitMapsDatesWithUtcOffsets(): void
+    {
+        $tokyo = new \DateTimeZone('Asia/Tokyo');
+        $departure = new \DateTimeImmutable('2026-03-10 08:00', $tokyo);
+        $arrival = new \DateTimeImmutable('2026-03-10 10:15', $tokyo);
+        $boarding = new \DateTimeImmutable('2026-03-10 07:45', $tokyo);
+
+        $built = WalletPass::transit($this->context(), TransitTypeEnum::RAIL, TripTypeEnum::ONE_WAY)
+            ->withRoute('Tokyo', 'Osaka')
+            ->withSeatNumber('5D')
+            ->withTicketNumber('SHK-1')
+            ->withLogo(self::LOGO)
+            ->withDepartureDateTime($departure)
+            ->withArrivalDateTime($arrival)
+            ->withBoardingDateTime($boarding)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame($departure->getTimestamp() * 1000, $attrs['estimatedOrActualStartDate']);
+        self::assertSame('UTC+09:00', $attrs['estimatedOrActualStartDate.utcOffset']);
+        self::assertSame($arrival->getTimestamp() * 1000, $attrs['estimatedOrActualEndDate']);
+        self::assertSame('UTC+09:00', $attrs['estimatedOrActualEndDate.utcOffset']);
+        self::assertSame($boarding->getTimestamp() * 1000, $attrs['boardingTime']);
+        self::assertSame('UTC+09:00', $attrs['boardingTime.utcOffset']);
+    }
+
+    /**
+     * @param \Closure(GenericWalletBuilder): GenericWalletBuilder $configure
+     */
+    #[DataProvider('cardStateProvider')]
+    public function testCardStateMapping(\Closure $configure, ?CardStateEnum $expected): void
+    {
+        $builder = WalletPass::generic($this->context())
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungNotice('Notice');
+
+        $card = $configure($builder)->build()->samsung();
+        self::assertSame($expected, $card->data[0]->state);
+
+        $json = $this->serializer->normalize($card);
+        self::assertIsArray($json);
+        if (null === $expected) {
+            self::assertArrayNotHasKey('state', $json['card']['data'][0]);
+        } else {
+            self::assertSame($expected->value, $json['card']['data'][0]['state']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(GenericWalletBuilder): GenericWalletBuilder, ?CardStateEnum}>
+     */
+    public static function cardStateProvider(): iterable
+    {
+        yield 'nothing set' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b, null];
+        yield 'google completed' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withGoogleObjectState(StateEnum::COMPLETED), CardStateEnum::REDEEMED];
+        yield 'google expired' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withGoogleObjectState(StateEnum::EXPIRED), CardStateEnum::EXPIRED];
+        yield 'google inactive' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withGoogleObjectState(StateEnum::INACTIVE), CardStateEnum::CANCELED];
+        yield 'google active' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withGoogleObjectState(StateEnum::ACTIVE), null];
+        yield 'google state wins over apple voided' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withAppleExpiration(null, true)->withGoogleObjectState(StateEnum::ACTIVE), null];
+        yield 'apple voided' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withAppleExpiration(null, true), CardStateEnum::CANCELED];
+        yield 'apple expired' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withAppleExpiration('2020-01-01T00:00:00Z'), CardStateEnum::EXPIRED];
+        yield 'apple expiration in the future' => [static fn (GenericWalletBuilder $b): GenericWalletBuilder => $b->withAppleExpiration('2999-01-01T00:00:00Z'), null];
+    }
+
+    public function testGenericWithoutAppLinksOmitsThem(): void
+    {
+        $built = WalletPass::generic((new WalletPlatformContext())->withSamsung(refId: 'ref-1', providerName: 'P'))
+            ->withSamsungMainImage(self::MAIN_IMG)
+            ->withSamsungNotice('Notice')
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'generic');
+        self::assertArrayNotHasKey('appLinkLogo', $attrs);
+        self::assertArrayNotHasKey('appLinkName', $attrs);
+        self::assertArrayNotHasKey('appLinkData', $attrs);
     }
 
     public function testGenericUsesValidityStartAndNotice(): void
@@ -327,7 +519,7 @@ final class SamsungBuilderPayloadTest extends TestCase
         $this->expectException(MissingRequiredFieldException::class);
         $this->expectExceptionMessage('noticeDesc');
 
-        WalletPass::generic($this->context())->withSamsungMainImage(self::MAIN_IMG)->build();
+        WalletPass::generic($this->context())->withSamsungMainImage(self::MAIN_IMG)->build()->samsung();
     }
 
     public function testMutateSamsungRunsBeforeValidation(): void

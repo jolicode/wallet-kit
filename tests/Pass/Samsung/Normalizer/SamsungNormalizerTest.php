@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Pass\Samsung\Normalizer;
 
 use Jolicode\WalletKit\Common\Color;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
@@ -120,6 +121,46 @@ final class SamsungNormalizerTest extends TestCase
         self::assertArrayNotHasKey('providerLogo', $attrs);
     }
 
+    public function testBoardingPassDateWithoutUtcOffsetThrows(): void
+    {
+        $attributes = $this->boardingPass();
+        $attributes->boardingTime = 1612660039000;
+
+        $this->expectException(InvalidPayloadException::class);
+        $this->expectExceptionMessage('boardingTime.utcOffset');
+
+        $this->serializer->normalize(new Card(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, [new CardData('ref', 1, 1, 'en', $attributes)]));
+    }
+
+    public function testCardTakesAtMostSixDataEntries(): void
+    {
+        $entries = fn (int $count): array => array_map(
+            fn (int $i): CardData => new CardData('ref-' . $i, 1, 1, 'en', $this->boardingPass()),
+            range(1, $count),
+        );
+
+        $data = $this->serializer->normalize(new Card(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $entries(CardNormalizer::MAX_DATA)));
+        self::assertCount(6, $data['card']['data']);
+
+        $this->expectException(InvalidPayloadException::class);
+        $this->serializer->normalize(new Card(CardTypeEnum::BOARDING_PASS, CardSubTypeEnum::AIRLINES, $entries(CardNormalizer::MAX_DATA + 1)));
+    }
+
+    private function boardingPass(): BoardingPassAttributes
+    {
+        return new BoardingPassAttributes(
+            title: 'Flight',
+            providerName: 'Airline',
+            bgColor: Color::fromHex('#000000'),
+            appLinkLogo: 'https://example.com/logo.png',
+            appLinkName: 'Airline',
+            appLinkData: 'https://example.com',
+            providerLogo: new SamsungImage('https://example.com/dark.png', 'https://example.com/light.png'),
+            seatNumber: '1A',
+            reservationNumber: 'R',
+        );
+    }
+
     public function testEventTicketCard(): void
     {
         $attributes = new EventTicketAttributes(
@@ -132,6 +173,8 @@ final class SamsungNormalizerTest extends TestCase
             appLinkLogo: 'https://example.com/logo.png',
             appLinkName: 'Festival App',
             appLinkData: 'https://example.com',
+            mainImg: 'https://example.com/main.png',
+            logoImage: new SamsungImage('https://example.com/dark.png', 'https://example.com/light.png', 'https://example.com/logo.png'),
             holderName: 'Sam Rivera',
             bgColor: Color::fromHex('#FF6B35'),
             locations: [new Location('123 Rue Example', 'Venue', 48.8566, 2.3522)],
@@ -173,12 +216,13 @@ final class SamsungNormalizerTest extends TestCase
             appLinkData: 'https://example.com',
             issueDate: 1612660039000,
             expiry: 1712660039000,
-            brandName: 'Example Coffee',
-            barcode: new SamsungBarcode(SerialTypeEnum::BARCODE, 'PROMO-2026'),
+            mainImg: 'https://example.com/main.png',
             editable: false,
             deletable: true,
             displayRedeemButton: true,
             notification: true,
+            brandName: 'Example Coffee',
+            barcode: new SamsungBarcode(SerialTypeEnum::BARCODE, 'PROMO-2026'),
         );
 
         $data = $this->serializer->normalize(
@@ -252,6 +296,7 @@ final class SamsungNormalizerTest extends TestCase
             providerName: 'Gym Corp',
             startDate: 1612660039000,
             noticeDesc: 'Valid for 1 year',
+            mainImg: 'https://example.com/main.png',
             appLinkLogo: 'https://example.com/logo.png',
             appLinkName: 'Gym App',
             appLinkData: 'https://example.com',
@@ -282,9 +327,7 @@ final class SamsungNormalizerTest extends TestCase
             providerName: 'Gym',
             startDate: 1612660039000,
             noticeDesc: 'Valid',
-            appLinkLogo: '',
-            appLinkName: '',
-            appLinkData: '',
+            mainImg: 'https://example.com/main.png',
         );
 
         $frAttributes = new GenericAttributes(
@@ -292,9 +335,7 @@ final class SamsungNormalizerTest extends TestCase
             providerName: 'Gym',
             startDate: 1612660039000,
             noticeDesc: 'Valide',
-            appLinkLogo: '',
-            appLinkName: '',
-            appLinkData: '',
+            mainImg: 'https://example.com/main.png',
         );
 
         $card = new Card(

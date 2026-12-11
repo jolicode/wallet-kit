@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Samsung\Normalizer\BoardingPass;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Samsung\Model\BoardingPass\BoardingPassAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungFlatKeys;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
@@ -34,9 +35,9 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
             'appLinkData' => $object->appLinkData,
         ];
 
-        if (null !== $object->providerLogo) {
-            $data += SamsungFlatKeys::prefix('providerLogo', $this->normalizer->normalize($object->providerLogo, $format, $context));
-        }
+        $data += SamsungFlatKeys::prefix('providerLogo', $this->normalizer->normalize($object->providerLogo, $format, $context));
+        $data['seatNumber'] = $object->seatNumber;
+        $data['reservationNumber'] = $object->reservationNumber;
 
         if (null !== $object->user) {
             $data['user'] = $object->user;
@@ -48,14 +49,6 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
 
         if (null !== $object->seatClass) {
             $data['seatClass'] = $object->seatClass;
-        }
-
-        if (null !== $object->seatNumber) {
-            $data['seatNumber'] = $object->seatNumber;
-        }
-
-        if (null !== $object->reservationNumber) {
-            $data['reservationNumber'] = $object->reservationNumber;
         }
 
         if (null !== $object->departName) {
@@ -82,21 +75,10 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
             $data['arriveTerminal'] = $object->arriveTerminal;
         }
 
-        if (null !== $object->estimatedOrActualStartDate) {
-            $data['estimatedOrActualStartDate'] = $object->estimatedOrActualStartDate;
-        }
-
-        if (null !== $object->estimatedOrActualEndDate) {
-            $data['estimatedOrActualEndDate'] = $object->estimatedOrActualEndDate;
-        }
-
-        if (null !== $object->boardingTime) {
-            $data['boardingTime'] = $object->boardingTime;
-        }
-
-        if (null !== $object->gateClosingTime) {
-            $data['gateClosingTime'] = $object->gateClosingTime;
-        }
+        $data += self::dateWithUtcOffset('estimatedOrActualStartDate', $object->estimatedOrActualStartDate, $object->estimatedOrActualStartDateUtcOffset);
+        $data += self::dateWithUtcOffset('estimatedOrActualEndDate', $object->estimatedOrActualEndDate, $object->estimatedOrActualEndDateUtcOffset);
+        $data += self::dateWithUtcOffset('boardingTime', $object->boardingTime, $object->boardingTimeUtcOffset);
+        $data += self::dateWithUtcOffset('gateClosingTime', $object->gateClosingTime, $object->gateClosingTimeUtcOffset);
 
         if (null !== $object->departGate) {
             $data['departGate'] = $object->departGate;
@@ -223,6 +205,23 @@ class BoardingPassAttributesNormalizer implements NormalizerInterface, Normalize
         }
 
         return $data;
+    }
+
+    /**
+     * Samsung requires "<key>.utcOffset" whenever "<key>" is sent.
+     *
+     * @return array<string, int|string>
+     */
+    private static function dateWithUtcOffset(string $key, ?int $date, ?string $utcOffset): array
+    {
+        if (null === $date) {
+            return [];
+        }
+        if (null === $utcOffset || '' === $utcOffset) {
+            throw new InvalidPayloadException(\sprintf('Samsung Wallet boarding passes require "%1$s.utcOffset" when "%1$s" is set.', $key));
+        }
+
+        return [$key => $date, $key . '.utcOffset' => $utcOffset];
     }
 
     /**

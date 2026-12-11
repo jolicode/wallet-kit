@@ -23,7 +23,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Flight\ReservationInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 
 /**
  * Entry point for fluent wallet builders: cross-platform verticals, and the
@@ -98,9 +97,9 @@ final class WalletPass
     /**
      * Samsung-only pay-as-you-go card ("payasyougo"). Requires a Samsung context.
      */
-    public static function samsungPayAsYouGo(WalletPlatformContext $context, string $title, SamsungBarcode $barcode): PayAsYouGoWalletBuilder
+    public static function samsungPayAsYouGo(WalletPlatformContext $context, string $title): PayAsYouGoWalletBuilder
     {
-        return new PayAsYouGoWalletBuilder($context, $title, $barcode);
+        return new PayAsYouGoWalletBuilder($context, $title);
     }
 
     /**

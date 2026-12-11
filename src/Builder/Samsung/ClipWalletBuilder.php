@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder\Samsung;
 
-use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Samsung\Model\Clip\ClipAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
@@ -67,11 +66,11 @@ final class ClipWalletBuilder extends AbstractSamsungOnlyWalletBuilder
         return $this;
     }
 
-    public function build(): BuiltWalletPass
+    protected function samsungAttributes(): object
     {
         $appLink = $this->samsungAppLink();
 
-        return $this->buildSamsungOnly(new ClipAttributes(
+        return new ClipAttributes(
             title: $this->title,
             appLinkLogo: $appLink['appLinkLogo'] ?? '',
             appLinkName: $appLink['appLinkName'] ?? '',
@@ -89,7 +88,7 @@ final class ClipWalletBuilder extends AbstractSamsungOnlyWalletBuilder
             endDateZoneId: $this->endDateZoneId ?? $this->zoneId,
             country: $this->country,
             city: $this->city,
-        ));
+        );
     }
 
     protected function validateSamsungAttributes(object $attributes): void

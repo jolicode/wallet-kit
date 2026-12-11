@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Builder\Samsung;
 
-use Jolicode\WalletKit\Builder\BuiltWalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Samsung\Model\PayAsYouGo\PayAsYouGoAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
-use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
 
 /**
@@ -27,7 +25,6 @@ final class PayAsYouGoWalletBuilder extends AbstractSamsungOnlyWalletBuilder
     public function __construct(
         WalletPlatformContext $context,
         private readonly string $title,
-        private readonly SamsungBarcode $barcode,
     ) {
         parent::__construct($context);
     }
@@ -63,18 +60,17 @@ final class PayAsYouGoWalletBuilder extends AbstractSamsungOnlyWalletBuilder
         return $this;
     }
 
-    public function build(): BuiltWalletPass
+    protected function samsungAttributes(): object
     {
         $appLink = $this->samsungAppLink();
         $providerName = $this->resolvedSamsungProviderName();
 
-        return $this->buildSamsungOnly(new PayAsYouGoAttributes(
+        return new PayAsYouGoAttributes(
             title: $this->title,
             noticeDesc: $this->resolvedSamsungNotice() ?? '',
             appLinkLogo: $appLink['appLinkLogo'] ?? '',
             appLinkName: $appLink['appLinkName'] ?? '',
             appLinkData: $appLink['appLinkData'] ?? '',
-            barcode: $this->barcode,
             logoImage: $this->resolvedSamsungLogo(),
             providerName: '' !== $providerName ? $providerName : null,
             bgColor: $this->resolvedBackgroundColor(),
@@ -82,7 +78,7 @@ final class PayAsYouGoWalletBuilder extends AbstractSamsungOnlyWalletBuilder
             identifier: $this->identifier,
             grade: $this->grade,
             provision: $this->provision,
-        ));
+        );
     }
 
     protected function validateSamsungAttributes(object $attributes): void
