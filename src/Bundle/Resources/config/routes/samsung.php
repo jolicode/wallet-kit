@@ -21,4 +21,9 @@ return static function (RoutingConfigurator $routes): void {
         ->controller([SamsungCallbackController::class, 'getCardData'])
         ->methods(['GET'])
     ;
+
+    $routes->add('wallet_kit_samsung_request_action', $prefix . '/samsung/cards/{cardId}/{refId}/requestAction')
+        ->controller([SamsungCallbackController::class, 'requestAction'])
+        ->methods(['POST'])
+    ;
 };

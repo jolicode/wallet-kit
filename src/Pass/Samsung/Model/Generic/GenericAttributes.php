@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungDateDetails;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
@@ -70,12 +71,27 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     text11?: string,
  *     text12?: string,
  *     image1?: string,
+ *     'image1.darkUrl'?: string,
+ *     'image1.lightUrl'?: string,
+ *     'image1.status'?: string,
+ *     'startDate.zoneId'?: string,
+ *     'startDate.literalValue'?: string,
+ *     'startDate.address'?: string,
+ *     'startDate.relativeNotiTime'?: string,
+ *     'endDate.zoneId'?: string,
+ *     'endDate.literalValue'?: string,
+ *     'endDate.address'?: string,
+ *     'endDate.relativeNotiTime'?: string,
  * }
  */
 class GenericAttributes
 {
     /**
-     * @param list<Location>|null $locations
+     * @param list<Location>|null      $locations
+     * @param string|SamsungImage|null $image1           image URL, or a SamsungImage with dark/light variants
+     * @param string|null              $image1Status     "image1.status"
+     * @param SamsungDateDetails|null  $startDateDetails "startDate.zoneId", "startDate.literalValue", "startDate.address", "startDate.relativeNotiTime"
+     * @param SamsungDateDetails|null  $endDateDetails   "endDate.zoneId", "endDate.literalValue", "endDate.address", "endDate.relativeNotiTime"
      */
     public function __construct(
         public string $title,
@@ -117,7 +133,10 @@ class GenericAttributes
         public ?string $text10 = null,
         public ?string $text11 = null,
         public ?string $text12 = null,
-        public ?string $image1 = null,
+        public string|SamsungImage|null $image1 = null,
+        public ?string $image1Status = null,
+        public ?SamsungDateDetails $startDateDetails = null,
+        public ?SamsungDateDetails $endDateDetails = null,
     ) {
     }
 }

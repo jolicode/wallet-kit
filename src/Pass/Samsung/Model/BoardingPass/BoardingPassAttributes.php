@@ -78,6 +78,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     boardingStatus?: string,
  *     withInfantYn?: string,
  *     itineraryInformation?: string,
+ *     'barcode.antiFraudAnimationYn'?: string,
  * }
  */
 class BoardingPassAttributes

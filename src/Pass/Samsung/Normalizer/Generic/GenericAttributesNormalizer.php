@@ -171,8 +171,22 @@ class GenericAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             $data['text12'] = $object->text12;
         }
 
-        if (null !== $object->image1) {
+        if (\is_string($object->image1)) {
             $data['image1'] = $object->image1;
+        } elseif (null !== $object->image1) {
+            $data += SamsungFlatKeys::prefix('image1', $this->normalizer->normalize($object->image1, $format, $context));
+        }
+
+        if (null !== $object->image1Status) {
+            $data['image1.status'] = $object->image1Status;
+        }
+
+        if (null !== $object->startDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('startDate', $this->normalizer->normalize($object->startDateDetails, $format, $context), SamsungFlatKeys::GENERIC_DATE_DETAILS);
+        }
+
+        if (null !== $object->endDateDetails) {
+            $data += SamsungFlatKeys::dateDetails('endDate', $this->normalizer->normalize($object->endDateDetails, $format, $context), SamsungFlatKeys::GENERIC_DATE_DETAILS);
         }
 
         return $data;

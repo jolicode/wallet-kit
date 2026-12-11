@@ -67,6 +67,13 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     merchantName?: string,
  *     balance?: string,
  *     summaryUrl?: string,
+ *     'barcode.generationType'?: string,
+ *     'barcode.interval'?: string,
+ *     'barcode.secretKey'?: string,
+ *     'barcode.secretKeyEncoding'?: string,
+ *     'barcode.totpAlgorithm'?: string,
+ *     'barcode.totpDigits'?: int,
+ *     'barcode.totpPeriodMillis'?: int,
  * }
  */
 class TransitCardAttributes

@@ -61,6 +61,8 @@ WalletPass::{vertical}(WalletPlatformContext, ...)
 
 Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — each in `src/Builder/{Vertical}/`.
 
+Samsung-only card types (idcard, payasyougo, digitalkey, reservation, transitcard, clip): `WalletPass::samsung{Type}()` → builders in `src/Builder/Samsung/` (extending `AbstractSamsungOnlyWalletBuilder`); they require a Samsung context and build a `BuiltWalletPass` with only `->samsung()`.
+
 `WalletPlatformContext`: immutable, built via `->withApple|withGoogle|withSamsung`. Unconfigured platforms throw typed exceptions.
 
 ### Namespaces
@@ -70,6 +72,7 @@ Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — e
 | `Builder\` | WalletPass entry point, platform contexts, BuiltWalletPass |
 | `Builder\Internal\` | CommonWalletState, barcode mappers, helpers |
 | `Builder\{Vertical}\` | Vertical-specific builders |
+| `Builder\Samsung\` | Samsung-only builders (IdCard, PayAsYouGo, DigitalKey, Reservation, TransitCard, Clip) |
 | `Pass\Apple\Model\` | Apple Pass models (Pass, PassStructure, Field, Barcode, enums) |
 | `Pass\Apple\Normalizer\` | Symfony Serializer normalizers for Apple |
 | `Pass\Android\Model\` | Google Wallet class/object models by vertical |
@@ -80,8 +83,8 @@ Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — e
 | `Api\Auth\` | TokenInterface, CachedToken, OAuth2/JWT authenticators (Google, Samsung, Apple APNS), ApnsAuthenticatorInterface + Apple APNs JWT / certificate (mTLS) authenticators |
 | `Api\Apple\` | ApplePassPackager (.pkpass signing+ZIP), ApplePassBundler (.pkpasses), ApplePassImages / ApplePassImageEnum, ApplePushNotifier (APNs HTTP/2), ApnsPushOptions, ApnsPushResponse |
 | `Api\Google\` | GoogleWalletClient (REST CRUD), GoogleSaveLinkGenerator (offline save links), GoogleApiResponse |
-| `Api\Samsung\` | SamsungWalletClient (Partner API CRUD+push), SamsungApiResponse |
-| `Api\` | IssuanceHelper (Add to Wallet URLs for all 3 platforms) |
+| `Api\Samsung\` | SamsungWalletClient (Partner API CRUD+push), SamsungApiResponse, SamsungWebButton + SamsungButtonTracking (Add to Wallet button settings) |
+| `Api\` | IssuanceHelper (Add to Wallet URLs for all 3 platforms, Samsung Data Transmit / Fetch / Action links) |
 | `Bundle\` | WalletKitBundle, WalletContextFactory, DI configuration |
 | `Bundle\Controller\` | Apple Web Service, Google/Samsung callback controllers |
 | `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces (+ optional PushTokenLookupRepositoryInterface) + Doctrine implementations |
@@ -92,7 +95,7 @@ Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — e
 | `Bundle\DependencyInjection\Compiler\` | PendingOperationProcessorPass (validates processor tags) |
 | `Bundle\Push\` | ThrottledPushDispatcher (Apple) |
 | `Bundle\Google\` | ThrottledGoogleDispatcher, GoogleCallbackHandlerInterface |
-| `Bundle\Samsung\` | ThrottledSamsungDispatcher, SamsungCallbackHandlerInterface |
+| `Bundle\Samsung\` | ThrottledSamsungDispatcher, SamsungCallbackHandlerInterface, SamsungCardDataProviderInterface, SamsungActionHandlerInterface (Request Action) |
 | `Common\` | Shared value objects (Color) |
 | `Exception\` | Typed exceptions implementing WalletKitException |
 | `Exception\Api\` | API/packaging exceptions (AuthenticationException, HttpRequestException, ApiResponseException, RateLimitException, PackagingException, MissingExtensionException) |

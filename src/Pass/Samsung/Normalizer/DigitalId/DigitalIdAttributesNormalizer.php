@@ -134,8 +134,10 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
             $data['placeOfLocation'] = $object->placeOfLocation;
         }
 
-        if (null !== $object->idPhoto) {
+        if (\is_string($object->idPhoto)) {
             $data['idPhoto'] = $object->idPhoto;
+        } elseif (null !== $object->idPhoto) {
+            $data += SamsungFlatKeys::prefix('idPhoto', $this->normalizer->normalize($object->idPhoto, $format, $context), 'data');
         }
 
         if (null !== $object->contacts) {
@@ -156,6 +158,18 @@ class DigitalIdAttributesNormalizer implements NormalizerInterface, NormalizerAw
 
         if (null !== $object->authentication) {
             $data['authentication'] = $object->authentication;
+        }
+
+        if (null !== $object->documents) {
+            $documents = [];
+            foreach ($object->documents as $document) {
+                $documents[] = $this->normalizer->normalize($document, $format, $context);
+            }
+            $data += SamsungFlatKeys::indexed('document', $documents, DigitalIdAttributes::MAX_DOCUMENTS, 'data');
+        }
+
+        if (null !== $object->provision) {
+            $data += SamsungFlatKeys::prefix('provision', $this->normalizer->normalize($object->provision, $format, $context));
         }
 
         return $data;

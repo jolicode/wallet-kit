@@ -133,12 +133,18 @@ class LoyaltyAttributesNormalizer implements NormalizerInterface, NormalizerAwar
             $data['level'] = $object->level;
         }
 
-        if (null !== $object->idPhoto) {
+        if (\is_string($object->idPhoto)) {
             $data['idPhoto'] = $object->idPhoto;
+        } elseif (null !== $object->idPhoto) {
+            $data += SamsungFlatKeys::prefix('idPhoto', $this->normalizer->normalize($object->idPhoto, $format, $context), 'data');
         }
 
         if (null !== $object->selectorId) {
             $data['selectorId'] = $object->selectorId;
+        }
+
+        if (null !== $object->provision) {
+            $data += SamsungFlatKeys::prefix('provision', $this->normalizer->normalize($object->provision, $format, $context));
         }
 
         return $data;

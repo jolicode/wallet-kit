@@ -9,6 +9,7 @@ use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
@@ -97,6 +98,7 @@ return static function (ContainerConfigurator $container): void {
             param('wallet_kit.samsung.callback.card_data_format'),
             param('wallet_kit.samsung.callback.replay_window'),
             service('logger')->nullOnInvalid(),
+            service(SamsungActionHandlerInterface::class)->nullOnInvalid(),
         ])
         ->tag('controller.service_arguments')
     ;

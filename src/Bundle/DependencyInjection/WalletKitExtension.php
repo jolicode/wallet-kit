@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 
 use Jolicode\WalletKit\Api\Apple\ApplePassPackager;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Api\Samsung\SamsungButtonTracking;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Console\Command\Command;
@@ -123,6 +124,8 @@ final class WalletKitExtension extends Extension
 
             $loader->load('samsung.php');
 
+            $this->registerSamsungButtonTracking($container, $samsungConfig['button']);
+
             $batchConfig['samsung'] = [
                 'apiBatchSize' => $samsungConfig['apiBatchSize'],
                 'apiBatchInterval' => $samsungConfig['apiBatchInterval'],
@@ -193,6 +196,38 @@ final class WalletKitExtension extends Extension
             'wallet_kit.apple.apns_authenticator',
             'jwt' === $mode ? 'wallet_kit.auth.apple_apns_jwt_authenticator' : 'wallet_kit.auth.apple_apns_certificate',
         );
+    }
+
+    /**
+     * Registers the "Add to Samsung Wallet" button tracking when the partner code
+     * and both tracking URLs are configured (Samsung requires both events).
+     *
+     * @param array{partnerCode: ?string, rdClickUrl: ?string, rdImpressionUrl: ?string} $button
+     */
+    private function registerSamsungButtonTracking(ContainerBuilder $container, array $button): void
+    {
+        $set = array_filter($button, static fn (mixed $value): bool => null !== $value && '' !== $value);
+
+        if ([] === $set) {
+            return;
+        }
+
+        if (3 !== \count($set)) {
+            throw new InvalidConfigurationException('The Samsung "button" settings "partnerCode", "rdClickUrl" and "rdImpressionUrl" must be set together: Samsung requires both impression and click tracking.');
+        }
+
+        foreach (['rdClickUrl', 'rdImpressionUrl'] as $key) {
+            if (!str_starts_with((string) $button[$key], 'https://')) {
+                throw new InvalidConfigurationException(\sprintf('The Samsung "button.%s" must be an HTTPS URL.', $key));
+            }
+        }
+
+        $container->setDefinition('wallet_kit.samsung.button_tracking', new Definition(SamsungButtonTracking::class, [
+            (string) $button['partnerCode'],
+            (string) $button['rdClickUrl'],
+            (string) $button['rdImpressionUrl'],
+        ]));
+        $container->setAlias(SamsungButtonTracking::class, 'wallet_kit.samsung.button_tracking');
     }
 
     /**

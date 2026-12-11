@@ -11,6 +11,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\PtSubFormatEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungBarcode;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungImage;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
 
 /**
@@ -51,6 +52,8 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SerialTypeEnum;
  *     authentication?: string,
  *     userVerificationValue?: string,
  *     transactions?: string,
+ *     'provision.data'?: string,
+ *     'provision.interval'?: string,
  * }
  */
 class PayAsYouGoAttributes
@@ -84,6 +87,7 @@ class PayAsYouGoAttributes
         public ?string $authentication = null,
         public ?string $userVerificationValue = null,
         public ?string $transactions = null,
+        public ?SamsungProvision $provision = null,
     ) {
     }
 }

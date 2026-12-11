@@ -9,6 +9,9 @@ use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionRequest;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionResult;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
@@ -27,6 +30,8 @@ final class SamsungCallbackControllerTest extends TestCase
     private const NORMALIZED_CARD = ['card' => ['type' => 'generic', 'data' => [['refId' => 'ref-1'], ['refId' => 'ref-2', 'state' => 'EXPIRED']]]];
     // A missing data[].state defaults to ACTIVE; a state set by the provider is kept.
     private const EXPECTED_CARD = ['card' => ['type' => 'generic', 'data' => [['refId' => 'ref-1', 'state' => 'ACTIVE'], ['refId' => 'ref-2', 'state' => 'EXPIRED']]]];
+    private const ACTION_URI = '/x/cards/card-1/ref-1/requestAction';
+    private const ACTION_BODY = '{"actionType":"GET_REFUND_FEE","actionPayload":{"actionDetails":{"timestamp":1765400000000,"event":"REFUND","reason":"USER","level":"CARD","source":"WALLET","actionInstanceId":"inst-1"},"ticketCount":2}}';
 
     private static ?SamsungJwsSigner $signer = null;
     private static ?string $partnerKeyPath = null;
@@ -60,6 +65,7 @@ final class SamsungCallbackControllerTest extends TestCase
         ?SamsungRequestIdStore $requestIdStore = null,
         string $cardDataFormat = 'auto',
         bool $tokenizerCanEncrypt = true,
+        ?SamsungActionHandlerInterface $actionHandler = null,
     ): SamsungCallbackController {
         return new SamsungCallbackController(
             new SamsungNotificationVerifier(self::$signer->certificatePath, SamsungJwsSigner::PARTNER_ID, acceptRelativePath: $acceptRelativePath),
@@ -75,6 +81,7 @@ final class SamsungCallbackControllerTest extends TestCase
             $this->normalizer,
             $requestIdStore,
             $cardDataFormat,
+            actionHandler: $actionHandler,
         );
     }
 
@@ -239,6 +246,174 @@ final class SamsungCallbackControllerTest extends TestCase
 
         self::assertSame(401, $this->controller->getCardData($request, 'card-1', 'ref-1')->getStatusCode());
         self::assertSame([], $this->provider->calls);
+    }
+
+    public function testRequestActionDispatchesToHandler(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok(['actionDetails' => ['code' => 'SUCCESS', 'message' => 'ok'], 'refundFee' => '1.50']));
+        $request = self::request('POST', self::ACTION_URI, self::ACTION_BODY);
+
+        $response = $this->controller(actionHandler: $handler)->requestAction($request, 'card-1', 'ref-1');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([
+            'actionType' => 'GET_REFUND_FEE',
+            'refId' => 'ref-1',
+            'actionPayload' => ['actionDetails' => ['code' => 'SUCCESS', 'message' => 'ok'], 'refundFee' => '1.50'],
+        ], json_decode($response->getContent() ?: '', true));
+
+        self::assertCount(1, $handler->requests);
+        $received = $handler->requests[0];
+        self::assertSame('card-1', $received->cardId);
+        self::assertSame('ref-1', $received->refId);
+        self::assertSame('GET_REFUND_FEE', $received->actionType);
+        self::assertSame(2, $received->actionPayload['ticketCount']);
+        self::assertSame('REFUND', $received->actionDetails['event']);
+        self::assertSame('inst-1', $received->actionInstanceId);
+        self::assertSame($request->headers->get('x-request-id'), $received->requestId);
+    }
+
+    public function testRequestActionWithoutHandlerReturns204(): void
+    {
+        $response = $this->controller->requestAction(self::request('POST', self::ACTION_URI, self::ACTION_BODY), 'card-1', 'ref-1');
+
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+    }
+
+    public function testRequestActionNoContentResultHasEmptyBody(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::noContent());
+        $response = $this->controller(actionHandler: $handler)->requestAction(self::request('POST', self::ACTION_URI, self::ACTION_BODY), 'card-1', 'ref-1');
+
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+    }
+
+    public function testRequestActionConflictIsPassedThrough(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::conflict('STATE_CONFLICT', 'Already refunded'));
+        $response = $this->controller(actionHandler: $handler)->requestAction(self::request('POST', self::ACTION_URI, self::ACTION_BODY), 'card-1', 'ref-1');
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame([
+            'actionType' => 'GET_REFUND_FEE',
+            'refId' => 'ref-1',
+            'actionPayload' => ['actionDetails' => ['code' => 'STATE_CONFLICT', 'message' => 'Already refunded']],
+        ], json_decode($response->getContent() ?: '', true));
+    }
+
+    public function testRequestActionBadRequestResult(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::badRequest('INVALID', 'Unknown ticket', ['actionDetails' => ['event' => 'REFUND']]));
+        $response = $this->controller(actionHandler: $handler)->requestAction(self::request('POST', self::ACTION_URI, self::ACTION_BODY), 'card-1', 'ref-1');
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame(
+            ['actionDetails' => ['event' => 'REFUND', 'code' => 'INVALID', 'message' => 'Unknown ticket']],
+            json_decode($response->getContent() ?: '', true)['actionPayload'],
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function invalidActionBodies(): iterable
+    {
+        yield 'missing body' => [null];
+        yield 'not json' => ['{'];
+        yield 'not an object' => ['"x"'];
+        yield 'missing actionType' => ['{"actionPayload":{}}'];
+        yield 'empty actionType' => ['{"actionType":"","actionPayload":{}}'];
+        yield 'non-string actionType' => ['{"actionType":12,"actionPayload":{}}'];
+        yield 'too long actionType' => ['{"actionType":"' . str_repeat('A', 33) . '","actionPayload":{}}'];
+        yield 'missing actionPayload' => ['{"actionType":"REFUND_CARD"}'];
+        yield 'list actionPayload' => ['{"actionType":"REFUND_CARD","actionPayload":[1]}'];
+        yield 'scalar actionPayload' => ['{"actionType":"REFUND_CARD","actionPayload":"x"}'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidActionBodies')]
+    public function testRequestActionInvalidBodyReturns400(?string $body): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $response = $this->controller(actionHandler: $handler)->requestAction(self::request('POST', self::ACTION_URI, $body), 'card-1', 'ref-1');
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame([], $handler->requests);
+    }
+
+    public function testRequestActionEmptyPayloadObjectIsAccepted(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $response = $this->controller(actionHandler: $handler)->requestAction(
+            self::request('POST', self::ACTION_URI, '{"actionType":"CHECK_ELIGIBILITY","actionPayload":{}}'),
+            'card-1',
+            'ref-1',
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('{"actionType":"CHECK_ELIGIBILITY","refId":"ref-1","actionPayload":{}}', $response->getContent());
+        self::assertNull($handler->requests[0]->actionInstanceId);
+    }
+
+    public function testRequestActionWithBadSignatureReturns401(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $controller = $this->controller(actionHandler: $handler);
+
+        foreach ([
+            'forged' => ['HTTP_AUTHORIZATION' => 'Bearer x.y.z'],
+            'card state path' => self::$signer->server('POST', '/x/cards/card-1/ref-1'),
+            'other refId path' => self::$signer->server('POST', '/x/cards/card-1/ref-2/requestAction'),
+            'other method' => self::$signer->server('GET', self::ACTION_URI),
+            'other refId claim' => self::$signer->server('POST', self::ACTION_URI, payloadExtra: ['refId' => 'ref-2']),
+        ] as $case => $server) {
+            $request = self::request('POST', self::ACTION_URI, self::ACTION_BODY, $server);
+
+            self::assertSame(401, $controller->requestAction($request, 'card-1', 'ref-1')->getStatusCode(), $case);
+        }
+
+        self::assertSame([], $handler->requests);
+    }
+
+    public function testRequestActionRelativePathIsAcceptedWhenEnabled(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $request = self::request('POST', self::ACTION_URI, self::ACTION_BODY, self::$signer->server('POST', '/cards/card-1/ref-1/requestAction'));
+
+        self::assertSame(200, $this->controller(acceptRelativePath: true, actionHandler: $handler)->requestAction($request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertCount(1, $handler->requests);
+    }
+
+    public function testDuplicateRequestActionRequestIdReturns401(): void
+    {
+        $handler = new StubSamsungActionHandler(SamsungActionResult::ok());
+        $controller = $this->controller(requestIdStore: new SamsungRequestIdStore(new ArrayAdapter()), actionHandler: $handler);
+        $request = self::request('POST', self::ACTION_URI, self::ACTION_BODY);
+
+        self::assertSame(200, $controller->requestAction($request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertSame(401, $controller->requestAction(clone $request, 'card-1', 'ref-1')->getStatusCode());
+        self::assertCount(1, $handler->requests);
+    }
+}
+
+/**
+ * @internal
+ */
+final class StubSamsungActionHandler implements SamsungActionHandlerInterface
+{
+    /** @var list<SamsungActionRequest> */
+    public array $requests = [];
+
+    public function __construct(private readonly SamsungActionResult $result)
+    {
+    }
+
+    public function handleAction(SamsungActionRequest $request): SamsungActionResult
+    {
+        $this->requests[] = $request;
+
+        return $this->result;
     }
 }
 

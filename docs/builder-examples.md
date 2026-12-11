@@ -11,6 +11,7 @@
 - [5. Flight (boarding pass)](#5-flight-boarding-pass)
 - [6. Transit (bus, rail, ferry, …)](#6-transit-bus-rail-ferry-)
 - [7. Gift card](#7-gift-card)
+- [Samsung-only card types](#samsung-only-card-types)
 - [Portable options (all builders)](#portable-options-all-builders)
   - [Google-specific options](#google-specific-options)
 - [Limitations](#limitations)
@@ -432,6 +433,63 @@ Without an Apple barcode, the Samsung card shows the card number as a serial num
 
 ---
 
+## Samsung-only card types
+
+Samsung Wallet card types with no Apple or Google counterpart have their own builders under [`Builder\Samsung`](../src/Builder/Samsung/). They require a context with a Samsung slice (otherwise the constructor throws [`SamsungPlatformContextRequiredException`](../src/Exception/SamsungPlatformContextRequiredException.php)), and the built pass only holds the Samsung card: `$built->apple()` and `$built->google()` throw.
+
+| Entry point | Card type | Required arguments | Main options | Sub-types |
+|---|---|---|---|---|
+| `WalletPass::samsungIdCard()` | `idcard` | title, holder name, identifier, issue date, `csInfo` | `withIdPhoto()`, `withDocument()` (up to 5), `withProvision()`, `withExpiry()` | employees, nationals, students, drivers, guests, others |
+| `WalletPass::samsungPayAsYouGo()` | `payasyougo` | title, barcode | `withProvision()`, `withIdentifier()`, `withGrade()` | evcharges, others |
+| `WalletPass::samsungDigitalKey()` | `digitalkey` | title, issue date, `csInfo` | `withKeyId()`, `withKeyStatus()`, `withHolderName()`, `withProvision()`, `withExpiry()` | doors, hotels, cars, others |
+| `WalletPass::samsungReservation()` | `reservation` | title, reservation number, full/first/last name, phone number, main image | `withStartDateDetails()`, `withEndDateDetails()`, `withArrival()` | rentalcars, restaurants, accommodations, etickets, taxis, activities, others |
+| `WalletPass::samsungTransitCard()` | `transitcard` | title | `withTrips()`, `withBalance()`, `withTotpBarcode()` | others |
+| `WalletPass::samsungClip()` | `clip` | title, main image, start date, time zone | `withEndDate()`, `withDestination()` | businesstrips, trips, others |
+
+Every Samsung-only builder also has `withSubType()` (default `others`; a sub-type Samsung does not allow for the card type throws `InvalidPayloadException`), `withSamsungBarcode()` (defaults to the first `addAppleBarcode()`), `withSamsungLogo()`, `withSamsungNotice()`, `withBackgroundColor()`, `withForegroundColor()` (font color) and `mutateSamsung()` for any other attribute. Dates accept a `\DateTimeInterface` or epoch milliseconds. The provider name comes from the Samsung context (`providerName`), then the Apple organization name, then the Google issuer name; `appLinkLogo` / `appLinkName` / `appLinkData` come from the Samsung context (required by pay-as-you-go, reservation, transit and clip cards).
+
+```php
+use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungDateDetails;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungFile;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\SamsungProvision;
+
+$context = (new WalletPlatformContext())->withSamsung(
+    refId: 'ref-123',
+    appLinkLogo: 'https://example.com/app-logo.png',
+    appLinkName: 'Example',
+    appLinkData: 'https://example.com/app',
+    providerName: 'Example Corp',
+);
+
+// Employee ID card with a photo and a provisioning payload.
+$card = WalletPass::samsungIdCard($context, 'Employee ID', 'Alex Martin', 'EMP-001', new \DateTimeImmutable('2026-01-05'), '{"call":"+33100000000"}')
+    ->withSubType(CardSubTypeEnum::EMPLOYEES)
+    ->withIdPhoto(new SamsungFile(base64_encode($photo), 'jpeg'))
+    ->withProvision(new SamsungProvision($accessData))
+    ->withSamsungLogo('https://example.com/logo.png')
+    ->build()
+    ->samsung();
+
+// Restaurant reservation with local start time and an arrival.
+$card = WalletPass::samsungReservation($context, 'Dinner', 'R-42', 'Alex Martin', 'Alex', 'Martin', '+33600000000', 'https://example.com/restaurant.png')
+    ->withSubType(CardSubTypeEnum::RESTAURANTS)
+    ->withStartDateDetails(new \DateTimeImmutable('2026-12-20 20:00', new \DateTimeZone('Europe/Paris')), new SamsungDateDetails(zoneId: 'Europe/Paris'))
+    ->build()
+    ->samsung();
+
+// Transit card whose QR code the device regenerates with TOTP.
+$card = WalletPass::samsungTransitCard($context, 'City Pass')
+    ->withTrips(totalTrips: 10, remainingTrips: 7)
+    ->withTotpBarcode($totpSecret, 'BASE32')
+    ->build()
+    ->samsung();
+```
+
+---
+
 ## Portable options (all builders)
 
 These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWalletBuilderTrait.php) and are available on every vertical builder:
@@ -532,4 +590,4 @@ $built = WalletPass::loyalty($context, programName: 'Gold Rewards')
 - The builder only produces models: signing `.pkpass` bundles, calling the Google Wallet REST API, and tokenizing Samsung payloads are done by the API layer (see [apple.md](apple.md), [google.md](google.md), [samsung.md](samsung.md)).
 - Apple, Google, and Samsung models differ: not every field exists on all sides. Use `mutateApple`, `mutateGoogle`, or `mutateSamsung` for platform-specific details.
 - A [`WalletPlatformContext`](../src/Builder/WalletPlatformContext.php) with **no** platform slice will produce a `BuiltWalletPass` where all accessors throw. Google contexts without an `issuerName` must have an Apple context to fall back on (via `organizationName`).
-- Samsung **Digital ID**, **Pay As You Go**, **Digital Key**, **Reservation**, **Transit Card** and **Clip** card types have no Apple/Google equivalent and are not exposed through `WalletPass` factory methods. Build them directly via the Samsung model classes under `src/Pass/Samsung/Model/`.
+- Samsung **Digital ID**, **Pay As You Go**, **Digital Key**, **Reservation**, **Transit Card** and **Clip** card types have no Apple/Google equivalent: they are built by the Samsung-only builders (see [Samsung-only card types](#samsung-only-card-types)) and cannot be combined with an Apple or Google pass.

@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Bundle\DependencyInjection;
 use Doctrine\ORM\EntityManagerInterface;
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Api\Samsung\SamsungButtonTracking;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Command\ListFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Command\PurgeFailedPendingOperationsCommand;
@@ -18,6 +19,7 @@ use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
 use Jolicode\WalletKit\Bundle\DependencyInjection\Compiler\PendingOperationProcessorPass;
 use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsHandler;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
 use Jolicode\WalletKit\Bundle\WalletKitBundle;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
@@ -213,6 +215,79 @@ final class WalletKitExtensionTest extends TestCase
         self::assertSame('wallet_kit.samsung.request_id_store', (string) $controller->getArgument(5));
         self::assertSame('%wallet_kit.samsung.callback.card_data_format%', (string) $controller->getArgument(6));
         self::assertSame('%wallet_kit.samsung.callback.replay_window%', (string) $controller->getArgument(7));
+
+        $actionHandlerArgument = $controller->getArgument(9);
+        self::assertInstanceOf(Reference::class, $actionHandlerArgument);
+        self::assertSame(SamsungActionHandlerInterface::class, (string) $actionHandlerArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $actionHandlerArgument->getInvalidBehavior());
+    }
+
+    public function testSamsungButtonTrackingIsRegisteredWhenConfigured(): void
+    {
+        $container = $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'button' => ['partnerCode' => 'code-1', 'rdClickUrl' => 'https://t.example/c', 'rdImpressionUrl' => 'https://t.example/i'],
+            ],
+        ]);
+
+        $definition = $container->getDefinition('wallet_kit.samsung.button_tracking');
+        self::assertSame(SamsungButtonTracking::class, $definition->getClass());
+        self::assertSame(['code-1', 'https://t.example/c', 'https://t.example/i'], $definition->getArguments());
+        self::assertSame('wallet_kit.samsung.button_tracking', (string) $container->getAlias(SamsungButtonTracking::class));
+    }
+
+    public function testSamsungButtonTrackingIsSkippedByDefault(): void
+    {
+        $container = $this->createProcessedContainer([
+            'samsung' => ['partnerId' => 'partner-1', 'privateKeyPath' => '/key.pem', 'certificateId' => 'YMtt'],
+        ]);
+
+        self::assertFalse($container->hasDefinition('wallet_kit.samsung.button_tracking'));
+    }
+
+    public function testSamsungButtonTrackingRequiresEverySetting(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('must be set together');
+
+        $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'button' => ['partnerCode' => 'code-1', 'rdClickUrl' => 'https://t.example/c'],
+            ],
+        ]);
+    }
+
+    public function testSamsungButtonTrackingRequiresHttps(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('rdImpressionUrl');
+
+        $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'button' => ['partnerCode' => 'code-1', 'rdClickUrl' => 'https://t.example/c', 'rdImpressionUrl' => 'http://t.example/i'],
+            ],
+        ]);
+    }
+
+    public function testSamsungRoutesIncludeRequestAction(): void
+    {
+        $loader = new \Symfony\Component\Routing\Loader\PhpFileLoader(new FileLocator(\dirname(__DIR__, 3) . '/src/Bundle/Resources/config/routes'));
+        $routes = $loader->load('samsung.php');
+
+        $route = $routes->get('wallet_kit_samsung_request_action');
+        self::assertNotNull($route);
+        self::assertSame('/%wallet_kit.route_prefix%/samsung/cards/{cardId}/{refId}/requestAction', $route->getPath());
+        self::assertSame(['POST'], $route->getMethods());
+        self::assertSame([SamsungCallbackController::class, 'requestAction'], $route->getDefault('_controller'));
     }
 
     public function testSamsungCallbackIsConfigurable(): void
