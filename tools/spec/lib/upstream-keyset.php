@@ -16,9 +16,21 @@ declare(strict_types=1);
  *   check     — compare live upstream to the model and to the snapshot
  *   baseline  — overwrite the upstream snapshot JSON with the live keyset
  *
+ * Besides key names, `check` compares the metadata upstream publishes per key
+ * (`meta`: required, coarse JSON type, allowed values) with the shapes:
+ *   - required upstream, optional (`key?:`) in the shape        → actionable
+ *   - upstream allowed value missing from the shape's literal union → actionable
+ *   - JSON type mismatch (string / number / bool / array / object)  → actionable
+ *   - optional upstream but required in the shape, upstream enumerating values
+ *     for an open `string`, model-only literal values, unknown types and
+ *     Samsung length limits are informational.
+ * A key listed under `'@meta'` in the allowlist skips these metadata checks.
+ *
  * `check` exit codes:
- *   0 — upstream unchanged since the snapshot and every upstream key is modeled, deprecated or allowlisted
- *   1 — upstream changed since the snapshot, or a current upstream key is neither modeled nor allowlisted
+ *   0 — upstream unchanged since the snapshot (keys and metadata), every upstream key is modeled,
+ *       deprecated or allowlisted, and no actionable metadata mismatch
+ *   1 — upstream changed since the snapshot, a current upstream key is neither modeled nor
+ *       allowlisted, or an actionable metadata mismatch
  *   2 — runtime error (fetch/parse failure, missing snapshot, page or table gone)
  */
 
@@ -26,6 +38,8 @@ require_once __DIR__ . '/phpstan-shape.php';
 
 /**
  * @phpstan-type Keyset array<string, list<string>>
+ * @phpstan-type UpstreamMeta array{required: bool|null, type: string|null, allowedValues: list<string>|null, rawType?: string, maxLength?: int|null}
+ * @phpstan-type MetaSet array<string, array<string, UpstreamMeta>>
  * @phpstan-type Config array{
  *     label: string,
  *     script: string,
@@ -34,7 +48,7 @@ require_once __DIR__ . '/phpstan-shape.php';
  *     modelEntities: array<string, array{0: string, 1: string, 2?: list<string>}>,
  *     snapshotPath: string,
  *     allowlistPath: string,
- *     fetchUpstream: callable(): array{sources: Keyset, entities: Keyset, deprecated: Keyset},
+ *     fetchUpstream: callable(): array{sources: Keyset, entities: Keyset, deprecated: Keyset, meta: MetaSet},
  * }
  *
  * @param Config       $config
@@ -50,7 +64,10 @@ function runUpstreamKeysetCommand(array $config, array $argv): never
 
     try {
         if ('model' === $cmd) {
-            echo encodeKeysetJson(['entities' => buildModelKeyset($config['modelDir'], $config['modelEntities'])]);
+            echo encodeKeysetJson([
+                'entities' => buildModelKeyset($config['modelDir'], $config['modelEntities']),
+                'meta' => buildModelMeta($config['modelDir'], $config['modelEntities']),
+            ]);
             exit(0);
         }
 
@@ -64,6 +81,7 @@ function runUpstreamKeysetCommand(array $config, array $argv): never
             'sources' => sortKeyset($upstream['sources']),
             'entities' => sortKeyset(array_map(normalizeUpstreamKeys(...), $upstream['entities'])),
             'deprecated' => sortKeyset(array_filter(array_map(normalizeUpstreamKeys(...), $upstream['deprecated']))),
+            'meta' => normalizeUpstreamMeta($upstream['meta']),
         ];
 
         if ('upstream' === $cmd) {
@@ -80,6 +98,7 @@ function runUpstreamKeysetCommand(array $config, array $argv): never
         }
 
         $model = buildModelKeyset($config['modelDir'], $config['modelEntities']);
+        $modelMeta = buildModelMeta($config['modelDir'], $config['modelEntities']);
         $baseline = loadSnapshot($config['snapshotPath'], $config['baselineTask']);
         $allowlist = loadAllowlist($config['allowlistPath']);
     } catch (Throwable $e) {
@@ -87,7 +106,52 @@ function runUpstreamKeysetCommand(array $config, array $argv): never
         exit(2);
     }
 
-    exit(reportUpstreamDrift($config['label'], $config['baselineTask'], $snapshot['entities'], $snapshot['deprecated'], $baseline, $model, $allowlist));
+    exit(reportUpstreamDrift(
+        $config['label'],
+        $config['baselineTask'],
+        $snapshot['entities'],
+        $snapshot['deprecated'],
+        $baseline['entities'],
+        $model,
+        $allowlist,
+        $snapshot['meta'],
+        $baseline['meta'],
+        $modelMeta,
+    ));
+}
+
+/**
+ * Keep the comparable metadata fields, strip `[]` from keys, sort.
+ *
+ * @param array<string, array<string, array<string, mixed>>> $meta
+ *
+ * @return array<string, array<string, array{required: bool|null, type: string|null, allowedValues: list<string>|null, maxLength?: int|null}>>
+ */
+function normalizeUpstreamMeta(array $meta): array
+{
+    $out = [];
+    foreach ($meta as $entity => $keys) {
+        $out[$entity] = [];
+        foreach ($keys as $key => $m) {
+            $entry = [
+                'required' => \is_bool($m['required'] ?? null) ? $m['required'] : null,
+                'type' => \is_string($m['type'] ?? null) ? $m['type'] : null,
+                'allowedValues' => \is_array($m['allowedValues'] ?? null) ? array_values($m['allowedValues']) : null,
+            ];
+            // `membership[]`, `data[]`: the key holds a list of what the row describes.
+            if (str_ends_with((string) $key, '[]') && null !== $entry['type']) {
+                $entry['type'] = 'array';
+            }
+            if (\array_key_exists('maxLength', $m)) {
+                $entry['maxLength'] = \is_int($m['maxLength']) ? $m['maxLength'] : null;
+            }
+            $out[$entity][preg_replace('/\[\]$/', '', (string) $key) ?? (string) $key] = $entry;
+        }
+        ksort($out[$entity], \SORT_STRING);
+    }
+    ksort($out);
+
+    return $out;
 }
 
 /**
@@ -116,8 +180,7 @@ function compareKeys(array $upstreamKeys, array $modelKeys): array
     $missing = [];
     $covered = [];
     foreach ($upstreamKeys as $key) {
-        $pattern = '/^' . str_replace('\\{i\\}', '\\d+', preg_quote($key, '/')) . '$/';
-        $matches = preg_grep($pattern, $modelKeys);
+        $matches = modelKeysFor($key, $modelKeys);
         if ([] === $matches) {
             $missing[] = $key;
         }
@@ -148,7 +211,35 @@ function buildModelKeyset(string $modelDir, array $entities): array
 }
 
 /**
- * @return array<string, list<string>>
+ * Optional marker, JSON type category and literal values of every model key.
+ *
+ * @param array<string, array{0: string, 1: string, 2?: list<string>}> $entities
+ *
+ * @return array<string, array<string, array{optional: bool, type: string|null, values: list<string>|null, raw: string}>>
+ */
+function buildModelMeta(string $modelDir, array $entities): array
+{
+    $aliases = collectPhpStanAliases($modelDir);
+    $out = [];
+    foreach ($entities as $name => $spec) {
+        $path = $modelDir . '/' . $spec[0];
+        $content = is_file($path) ? file_get_contents($path) : false;
+        if (false === $content) {
+            throw new RuntimeException("Could not read model file: {$path}");
+        }
+        $out[$name] = [];
+        foreach (extractPhpStanShapeEntries($content, $spec[1], $spec[2] ?? []) as $key => $entry) {
+            $resolved = resolvePhpStanType($entry['type'], $aliases);
+            $out[$name][$key] = ['optional' => $entry['optional'], 'type' => $resolved['type'], 'values' => $resolved['values'], 'raw' => $entry['type']];
+        }
+    }
+    ksort($out);
+
+    return $out;
+}
+
+/**
+ * @return array{entities: array<string, list<string>>, meta: array<string, array<string, array<string, mixed>>>|null}
  */
 function loadSnapshot(string $path, string $baselineTask): array
 {
@@ -165,44 +256,184 @@ function loadSnapshot(string $path, string $baselineTask): array
         $out[(string) $entity] = array_values(array_filter((array) $keys, 'is_string'));
     }
 
-    return sortKeyset($out);
+    $meta = \array_key_exists('meta', $data) && \is_array($data['meta']) ? $data['meta'] : null;
+
+    return ['entities' => sortKeyset($out), 'meta' => $meta];
 }
 
 /**
- * Allowlist file: `return ['entity' => ['key' => 'why it is not modeled', ...], ...];`
+ * Allowlist file:
  *
- * @return array<string, array<string, string>>
+ *     return ['entity' => [
+ *         'key' => 'why it is not modeled',
+ *         '@meta' => ['key' => 'why its required/type/values differ from upstream'],
+ *     ]];
+ *
+ * @return array{keys: array<string, array<string, string>>, meta: array<string, array<string, string>>}
  */
 function loadAllowlist(string $path): array
 {
     if (!is_file($path)) {
-        return [];
+        return ['keys' => [], 'meta' => []];
     }
     $data = require $path;
     if (!\is_array($data)) {
         throw new RuntimeException("Allowlist {$path} must return an array.");
     }
 
-    return $data;
+    $keys = [];
+    $meta = [];
+    foreach ($data as $entity => $entries) {
+        if (!\is_array($entries)) {
+            throw new RuntimeException("Allowlist {$path}: entry '{$entity}' must be an array.");
+        }
+        $meta[$entity] = \is_array($entries['@meta'] ?? null) ? $entries['@meta'] : [];
+        unset($entries['@meta']);
+        $keys[$entity] = $entries;
+    }
+
+    return ['keys' => $keys, 'meta' => $meta];
 }
 
 /**
- * @param array<string, list<string>>          $upstream
- * @param array<string, list<string>>          $deprecated
- * @param array<string, list<string>>          $baseline
- * @param array<string, list<string>>          $model
- * @param array<string, array<string, string>> $allowlist
+ * Model keys an upstream key covers (`text{i}` covers `text1`, `text2`…).
+ *
+ * @param list<string> $modelKeys
+ *
+ * @return list<string>
  */
-function reportUpstreamDrift(string $label, string $baselineTask, array $upstream, array $deprecated, array $baseline, array $model, array $allowlist): int
+function modelKeysFor(string $upstreamKey, array $modelKeys): array
 {
+    $pattern = '/^' . str_replace('\\{i\\}', '\\d+', preg_quote($upstreamKey, '/')) . '$/';
+
+    return array_values(preg_grep($pattern, $modelKeys) ?: []);
+}
+
+/**
+ * Compare what upstream publishes per key with the shape.
+ *
+ * @param array<string, array<string, mixed>>                                                         $upstreamMeta key => {required, type, allowedValues, maxLength?}
+ * @param array<string, array{optional: bool, type: string|null, values: list<string>|null, raw: string}> $modelMeta
+ * @param list<string>                                                                                $skip         upstream keys whose metadata is allowlisted
+ *
+ * @return array{actionable: array<string, list<string>>, info: array<string, list<string>>}
+ */
+function compareMeta(array $upstreamMeta, array $modelMeta, array $skip = []): array
+{
+    $actionable = ['Required upstream, optional in model' => [], 'Allowed values missing in model' => [], 'Type mismatch' => []];
+    $info = ['Optional upstream, required in model' => [], 'Upstream enumerates values, model accepts any' => [], 'Values only in model' => [], 'Type not compared' => []];
+
+    $modelKeys = array_map('strval', array_keys($modelMeta));
+    foreach ($upstreamMeta as $upstreamKey => $up) {
+        $upstreamKey = (string) $upstreamKey;
+        if (\in_array($upstreamKey, $skip, true)) {
+            continue;
+        }
+        foreach (modelKeysFor($upstreamKey, $modelKeys) as $key) {
+            $model = $modelMeta[$key];
+
+            if (true === ($up['required'] ?? null) && $model['optional']) {
+                $actionable['Required upstream, optional in model'][] = $key;
+            } elseif (false === ($up['required'] ?? null) && !$model['optional']) {
+                $info['Optional upstream, required in model'][] = $key;
+            }
+
+            $upType = $up['type'] ?? null;
+            if (null !== $upType && null !== $model['type'] && $upType !== $model['type']) {
+                $actionable['Type mismatch'][] = "{$key} (upstream {$upType}, model {$model['type']})";
+            } elseif (null !== $upType && null === $model['type']) {
+                $info['Type not compared'][] = "{$key} ({$model['raw']})";
+            }
+
+            $allowed = $up['allowedValues'] ?? null;
+            if (\is_array($allowed) && [] !== $allowed) {
+                if (null === $model['values']) {
+                    $info['Upstream enumerates values, model accepts any'][] = $key . ' (' . implode('|', $allowed) . ')';
+                } else {
+                    $missing = array_values(array_diff($allowed, $model['values']));
+                    $extra = array_values(array_diff($model['values'], $allowed));
+                    if ([] !== $missing) {
+                        $actionable['Allowed values missing in model'][] = $key . ' (' . implode('|', $missing) . ')';
+                    }
+                    if ([] !== $extra) {
+                        $info['Values only in model'][] = $key . ' (' . implode('|', $extra) . ')';
+                    }
+                }
+            }
+        }
+    }
+
+    return ['actionable' => array_filter($actionable), 'info' => array_filter($info)];
+}
+
+/**
+ * Metadata fields that changed between the snapshot and the live spec. A change
+ * of Samsung's documented length (`maxLength`) is informational.
+ *
+ * @param array<string, array<string, mixed>> $live
+ * @param array<string, array<string, mixed>> $snapshot
+ *
+ * @return array{actionable: list<string>, info: list<string>}
+ */
+function diffMetaSnapshot(array $live, array $snapshot): array
+{
+    $actionable = [];
+    $info = [];
+    foreach ($live as $key => $now) {
+        if (!\array_key_exists($key, $snapshot)) {
+            continue; // reported as "Added upstream since snapshot"
+        }
+        $before = $snapshot[$key];
+        foreach (['required', 'type', 'allowedValues'] as $field) {
+            if (($now[$field] ?? null) !== ($before[$field] ?? null)) {
+                $actionable[] = "{$key}.{$field} (" . json_encode($before[$field] ?? null) . ' → ' . json_encode($now[$field] ?? null) . ')';
+            }
+        }
+        if (\array_key_exists('maxLength', $now) && ($now['maxLength'] ?? null) !== ($before['maxLength'] ?? null)) {
+            $info[] = "{$key}.maxLength (" . json_encode($before['maxLength'] ?? null) . ' → ' . json_encode($now['maxLength']) . ')';
+        }
+    }
+
+    return ['actionable' => $actionable, 'info' => $info];
+}
+
+/**
+ * @param array<string, list<string>>                                                                                       $upstream
+ * @param array<string, list<string>>                                                                                       $deprecated
+ * @param array<string, list<string>>                                                                                       $baseline
+ * @param array<string, list<string>>                                                                                       $model
+ * @param array{keys: array<string, array<string, string>>, meta: array<string, array<string, string>>}                    $allowlist
+ * @param array<string, array<string, array<string, mixed>>>                                                                $upstreamMeta
+ * @param array<string, array<string, array<string, mixed>>>|null                                                           $baselineMeta null: the snapshot predates metadata
+ * @param array<string, array<string, array{optional: bool, type: string|null, values: list<string>|null, raw: string}>>   $modelMeta
+ */
+function reportUpstreamDrift(
+    string $label,
+    string $baselineTask,
+    array $upstream,
+    array $deprecated,
+    array $baseline,
+    array $model,
+    array $allowlist,
+    array $upstreamMeta,
+    ?array $baselineMeta,
+    array $modelMeta,
+): int {
     $actionable = false;
     $entities = array_unique([...array_keys($upstream), ...array_keys($baseline)]);
     sort($entities);
 
+    if (null === $baselineMeta && [] !== $upstreamMeta) {
+        echo "\nThe snapshot has no per-key metadata (required, type, allowed values).\n";
+        $actionable = true;
+        $baselineMeta = [];
+    }
+
     foreach ($entities as $entity) {
         $live = $upstream[$entity] ?? [];
         $snap = $baseline[$entity] ?? [];
-        $allowed = array_keys($allowlist[$entity] ?? []);
+        $allowed = array_keys($allowlist['keys'][$entity] ?? []);
+        $allowedMeta = array_map('strval', array_keys($allowlist['meta'][$entity] ?? []));
         ['missing' => $missing, 'extra' => $extraInModel] = compareKeys($live, $model[$entity] ?? []);
 
         $addedUpstream = array_values(array_diff($live, $snap));
@@ -211,38 +442,50 @@ function reportUpstreamDrift(string $label, string $baselineTask, array $upstrea
         $missingInModel = array_values(array_diff($missing, $allowed, $missingDeprecated));
         $staleAllowlist = array_values(array_diff($allowed, $missing));
 
-        if ([] === $addedUpstream && [] === $removedUpstream && [] === $missingInModel && [] === $missingDeprecated && [] === $extraInModel && [] === $staleAllowlist) {
+        $meta = compareMeta($upstreamMeta[$entity] ?? [], $modelMeta[$entity] ?? [], $allowedMeta);
+        $metaSnapshot = diffMetaSnapshot($upstreamMeta[$entity] ?? [], $baselineMeta[$entity] ?? []);
+        $staleMetaAllowlist = array_values(array_diff($allowedMeta, array_keys($upstreamMeta[$entity] ?? [])));
+
+        $lines = [
+            'Added upstream since snapshot' => $addedUpstream,
+            'Removed upstream since snapshot' => $removedUpstream,
+            'Metadata changed upstream since snapshot' => $metaSnapshot['actionable'],
+            'Missing in model' => $missingInModel,
+            ...$meta['actionable'],
+            '(info) Deprecated upstream, not modeled' => $missingDeprecated,
+            '(info) Extra in model' => $extraInModel,
+            '(info) Stale allowlist entries' => $staleAllowlist,
+            '(info) Stale @meta allowlist entries' => $staleMetaAllowlist,
+            '(info) Length changed upstream since snapshot' => $metaSnapshot['info'],
+        ];
+        foreach ($meta['info'] as $title => $keys) {
+            $lines['(info) ' . $title] = $keys;
+        }
+
+        if ([] === array_filter($lines)) {
             continue;
         }
 
         echo "\n[{$entity}]\n";
-        $lines = [
-            'Added upstream since snapshot' => $addedUpstream,
-            'Removed upstream since snapshot' => $removedUpstream,
-            'Missing in model' => $missingInModel,
-            '(info) Deprecated upstream, not modeled' => $missingDeprecated,
-            '(info) Extra in model' => $extraInModel,
-            '(info) Stale allowlist entries' => $staleAllowlist,
-        ];
         foreach ($lines as $title => $keys) {
             if ([] !== $keys) {
-                echo '  ' . str_pad($title . ':', 42) . implode(', ', $keys) . "\n";
+                echo '  ' . str_pad($title . ':', 48) . implode(', ', $keys) . "\n";
             }
         }
 
-        if ([] !== $addedUpstream || [] !== $removedUpstream || [] !== $missingInModel) {
+        if ([] !== $addedUpstream || [] !== $removedUpstream || [] !== $missingInModel || [] !== $metaSnapshot['actionable'] || [] !== $meta['actionable']) {
             $actionable = true;
         }
     }
 
     echo "\n";
     if (!$actionable) {
-        echo "OK: {$label} upstream matches the snapshot and every upstream key is modeled, deprecated or allowlisted.\n";
+        echo "OK: {$label} upstream matches the snapshot, every upstream key is modeled, deprecated or allowlisted, and its required/type/allowed values agree with the model.\n";
 
         return 0;
     }
 
-    echo "{$label}: drift found. Model or allowlist the missing keys; once upstream changes are reviewed, refresh the snapshot with `castor {$baselineTask}`.\n";
+    echo "{$label}: drift found. Fix the model or allowlist the key (`'@meta'` for required/type/value differences); once upstream changes are reviewed, refresh the snapshot with `castor {$baselineTask}`.\n";
 
     return 1;
 }

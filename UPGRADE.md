@@ -56,6 +56,10 @@ New setters: `FlightWalletBuilder::withArrivalDateTime()`, `withBoardingDateTime
 
 Custom `PassRegistrationRepositoryInterface` implementations keep working. Implement the new optional `PushTokenLookupRepositoryInterface` to use `dispatchUpdateNotificationsForPassType()` (it throws a `\LogicException` without it) and to look up several serial numbers in one query.
 
+## Contributors: Castor tooling (unreleased)
+
+`castor-php/php-qa` is now pinned to `^0.3.4` and needs Castor ≥ 1.8 (CI uses 1.9.1). If `castor qa:phpstan` or `qa:cs:check` crashes with `ArgumentCountError` in `Castor\Import\Remote\ComposerApplication::__construct`, your `.castor/vendor` predates the pin: run `rm -rf .castor/vendor` and any `castor` command reinstalls it.
+
 ## Apple payload and builder mapping fixes (unreleased)
 
 | Before | After |

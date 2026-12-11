@@ -7,6 +7,7 @@ namespace Jolicode\WalletKit\Tests\Api\Auth;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 
 final class AppleApnsJwtProviderTest extends TestCase
@@ -15,13 +16,7 @@ final class AppleApnsJwtProviderTest extends TestCase
 
     protected function setUp(): void
     {
-        // Generate an EC P-256 key (used by Apple APNS)
-        $key = openssl_pkey_new([
-            'curve_name' => 'prime256v1',
-            'private_key_type' => \OPENSSL_KEYTYPE_EC,
-        ]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::ecP256PrivateKeyPem();
 
         $this->p8KeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_apns_p8_') ?: '';
         file_put_contents($this->p8KeyPath, $privatePem);

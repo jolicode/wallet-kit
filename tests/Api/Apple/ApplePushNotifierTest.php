@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Api\Auth\ApnsAuthenticatorInterface;
 use Jolicode\WalletKit\Api\Auth\AppleApnsCertificateAuthenticator;
 use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
@@ -22,12 +23,7 @@ final class ApplePushNotifierTest extends TestCase
 
     protected function setUp(): void
     {
-        $key = openssl_pkey_new([
-            'curve_name' => 'prime256v1',
-            'private_key_type' => \OPENSSL_KEYTYPE_EC,
-        ]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::ecP256PrivateKeyPem();
 
         $this->p8KeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_apns_p8_') ?: '';
         file_put_contents($this->p8KeyPath, $privatePem);

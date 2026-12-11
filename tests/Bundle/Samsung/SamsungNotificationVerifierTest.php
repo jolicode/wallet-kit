@@ -186,7 +186,7 @@ final class SamsungNotificationVerifierTest extends TestCase
 
     public function testForeignSignatureIsRejected(): void
     {
-        $token = (new SamsungJwsSigner())->token('POST', self::PATH);
+        $token = (new SamsungJwsSigner('samsung-jws-foreign'))->token('POST', self::PATH);
 
         self::assertFalse($this->verifier->verify(self::request($token), 'POST'));
     }

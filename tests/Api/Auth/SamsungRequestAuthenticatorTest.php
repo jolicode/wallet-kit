@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungRegionEnum;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 
 final class SamsungRequestAuthenticatorTest extends TestCase
@@ -16,9 +17,7 @@ final class SamsungRequestAuthenticatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
+        $privatePem = TestKeys::rsaPrivateKeyPem();
 
         $this->privateKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_sams_auth_') ?: '';
         file_put_contents($this->privateKeyPath, $privatePem);

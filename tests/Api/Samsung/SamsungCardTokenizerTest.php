@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Api\Auth\Jwt;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 use Jolicode\WalletKit\Exception\Api\AuthenticationException;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 
 final class SamsungCardTokenizerTest extends TestCase
@@ -19,15 +20,13 @@ final class SamsungCardTokenizerTest extends TestCase
 
     protected function setUp(): void
     {
-        $partnerKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($partnerKey);
+        $partnerKey = TestKeys::rsa();
         openssl_pkey_export($partnerKey, $partnerPem);
         $this->partnerPublicPem = openssl_pkey_get_details($partnerKey)['key'];
         $this->partnerKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_partner_') ?: '';
         file_put_contents($this->partnerKeyPath, $partnerPem);
 
-        $samsungKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($samsungKey);
+        $samsungKey = TestKeys::rsa('second');
         $this->samsungPrivateKey = $samsungKey;
         $this->samsungPublicKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_pub_') ?: '';
         file_put_contents($this->samsungPublicKeyPath, openssl_pkey_get_details($samsungKey)['key']);

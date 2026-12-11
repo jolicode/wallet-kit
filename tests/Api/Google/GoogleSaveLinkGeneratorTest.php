@@ -17,6 +17,7 @@ use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyObject;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -30,12 +31,8 @@ final class GoogleSaveLinkGeneratorTest extends TestCase
 
     protected function setUp(): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $privatePem);
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        $this->publicKeyPem = $details['key'];
+        $privatePem = TestKeys::rsaPrivateKeyPem();
+        $this->publicKeyPem = TestKeys::rsaPublicKeyPem();
 
         $this->serviceAccountPath = tempnam(sys_get_temp_dir(), 'wallet_kit_sa_') ?: '';
         file_put_contents($this->serviceAccountPath, json_encode([

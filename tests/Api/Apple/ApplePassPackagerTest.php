@@ -17,6 +17,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -27,32 +28,10 @@ final class ApplePassPackagerTest extends TestCase
 
     protected function setUp(): void
     {
-        // Generate a self-signed CA (acting as WWDR)
-        $caKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($caKey);
-        $caCsr = openssl_csr_new(['CN' => 'Test WWDR CA'], $caKey);
-        self::assertNotFalse($caCsr);
-        $caCert = openssl_csr_sign($caCsr, null, $caKey, 365);
-        self::assertNotFalse($caCert);
-
-        // Export CA cert to PEM, then convert to DER for the WWDR path
-        $caPem = '';
-        openssl_x509_export($caCert, $caPem);
+        // A self-signed CA (acting as WWDR) and a leaf certificate it signed, exported to P12.
         $this->wwdrPath = tempnam(sys_get_temp_dir(), 'wallet_kit_wwdr_') ?: '';
-        // Write PEM format (openssl_pkcs7_sign accepts PEM CA certs)
-        file_put_contents($this->wwdrPath, $caPem);
-
-        // Generate a leaf certificate signed by the CA
-        $leafKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($leafKey);
-        $leafCsr = openssl_csr_new(['CN' => 'Pass Type ID: pass.com.example'], $leafKey);
-        self::assertNotFalse($leafCsr);
-        $leafCert = openssl_csr_sign($leafCsr, $caCert, $caKey, 365);
-        self::assertNotFalse($leafCert);
-
-        // Export to P12
         $this->p12Path = tempnam(sys_get_temp_dir(), 'wallet_kit_p12_') ?: '';
-        openssl_pkcs12_export_to_file($leafCert, $this->p12Path, $leafKey, 'test');
+        TestKeys::writeAppleCredentialFiles($this->p12Path, $this->wwdrPath);
     }
 
     protected function tearDown(): void

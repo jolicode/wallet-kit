@@ -22,12 +22,16 @@ castor spec:baseline:{google|apple|samsung} # refresh upstream snapshot
 
 CI: cs-check, spec-check (non-blocking, network), phpstan, tests (PHP 8.3/8.4/8.5).
 
+Castor ≥ 1.8, tested with 1.9.1 (pinned in `.github/workflows/ci.yml`). `castor-php/php-qa` is pinned to `^0.3.4` in `castor.composer.json`; after a Castor upgrade, `rm -rf .castor/vendor` (a stale plugin install crashes with `ArgumentCountError` in `ComposerApplication::__construct`). Tool versions (php-cs-fixer, phpstan) live in `castor.php`.
+
+Tests generate key material once per process through `tests/Support/TestKeys.php`; don't call `openssl_pkey_new()` in `setUp()` (RSA generation used to dominate the suite's run time). PHPUnit runs in random order.
+
 ### Spec checks
 
-- **Google**: `check` compares the discovery `revision` to `google-wallet-baseline.json`; `diff --properties` compares discovery schemas to the `@phpstan-type` shapes.
-- **Apple / Samsung**: `check` fetches upstream (Apple DocC JSON, Samsung `DesignYourCard/CardSpecifications/*.html`), compares keys with the `@phpstan-type` shapes in `src/Pass/{Apple,Samsung}/Model`, and with the snapshot in `tools/spec/*-keyset.json`. `baseline` rewrites that snapshot from upstream, never from the models.
-- Exit codes: `0` clean, `1` upstream key missing in the model (or upstream changed since the snapshot), `2` fetch/parse failure. Deprecated upstream keys and keys only in the model are informational.
-- Keys we deliberately don't model go in `tools/spec/allowlist/{apple,google,samsung}.php` (`entity => [key => reason]`); edit those by hand. Shape parsing is shared in `tools/spec/lib/`.
+- **Google**: `check` compares the discovery `revision` to `google-wallet-baseline.json`; `diff --properties` compares every `@phpstan-type <Name>Type array{…}` shape under `src/Pass/Android/Model` (sub-models included) with the discovery schema `<Name>` (exceptions in `GOOGLE_SCHEMA_ALIAS_OVERRIDES`). Missing keys, keys only in PHP ("Extra in PHP") and stale allowlist entries all exit `1`.
+- **Apple / Samsung**: `check` fetches upstream (Apple DocC JSON, Samsung `DesignYourCard/CardSpecifications/*.html`), compares keys **and their metadata** (required, coarse JSON type, allowed values) with the `@phpstan-type` shapes in `src/Pass/{Apple,Samsung}/Model`, and with the snapshot in `tools/spec/*-keyset.json`. `baseline` rewrites that snapshot from upstream, never from the models.
+- Exit codes: `0` clean, `1` upstream key missing in the model, upstream required but `key?` in the shape, an upstream allowed value missing from the shape's literals, a type mismatch, or upstream keys/metadata changed since the snapshot; `2` fetch/parse failure. Deprecated upstream keys, Apple/Samsung keys only in the model and Samsung length limits are informational.
+- Hand-edited allowlists in `tools/spec/allowlist/`: `{apple,google,samsung}.php` (`entity => [key => reason]`) for upstream keys we don't model, `google-extra.php` for Google model keys absent from discovery, and `'@meta' => [key => reason]` (Apple/Samsung) for keys whose required/type/values differ on purpose. Parsing is shared in `tools/spec/lib/` and tested offline in `tests/Tools/`.
 
 ## Agent workflows
 

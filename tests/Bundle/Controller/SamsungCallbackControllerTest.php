@@ -20,6 +20,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Jolicode\WalletKit\Tests\Bundle\Samsung\SamsungJwsSigner;
+use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpFoundation\Request;
@@ -47,8 +48,7 @@ final class SamsungCallbackControllerTest extends TestCase
         $this->provider = new StubSamsungCardDataProvider();
 
         if (null === self::$partnerKeyPath) {
-            $partnerKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
-            openssl_pkey_export($partnerKey, $partnerPem);
+            $partnerPem = TestKeys::rsaPrivateKeyPem();
             self::$partnerKeyPath = sys_get_temp_dir() . '/samsung-partner-' . bin2hex(random_bytes(4)) . '.pem';
             file_put_contents(self::$partnerKeyPath, $partnerPem);
         }

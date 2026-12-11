@@ -671,5 +671,3487 @@
             "itineraryInformation",
             "startDate.utcOffset"
         ]
+    },
+    "meta": {
+        "boardingPassAttributes": {
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "arriveCode": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "arriveGate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "arriveName": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "arriveTerminal": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "baggageAllowance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "barcode.antiFraudAnimationYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "boardingGroup": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "boardingPriority": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "boardingSeqNo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "boardingStatus": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "boardingTime": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "boardingTime.utcOffset": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "coachNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "departCode": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "departGate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "departName": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "departTerminal": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "displayTSAPreCheckYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "estimatedOrActualEndDate": {
+                "required": null,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "estimatedOrActualEndDate.utcOffset": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "estimatedOrActualStartDate": {
+                "required": null,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "estimatedOrActualStartDate.utcOffset": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "extraInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "gateClosingTime": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "gateClosingTime.utcOffset": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "itineraryInformation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "membershipNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "membershipStatusLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "membershipStatusText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "providerLogo.darkUrl": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "providerLogo.lightUrl": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "reservationNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "seatClass": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "seatFacing": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "seatNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "transitClass": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "transitFare": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "transitOperator": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "transitType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "tsaPreCheckType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "user": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "userType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "vehicleNumber": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "withInfantYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            }
+        },
+        "card": {
+            "data": {
+                "required": true,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": null
+            },
+            "subType": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "type": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            }
+        },
+        "cardData": {
+            "attributes": {
+                "required": true,
+                "type": "object",
+                "allowedValues": null,
+                "maxLength": null
+            },
+            "createdAt": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "language": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "localization": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": null
+            },
+            "refId": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 128
+            },
+            "updatedAt": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            }
+        },
+        "clipAttributes": {
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "city": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "country": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "endDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "endDate.zoneId": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "mainImg": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "noNetworkSupportYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "noticeDesc": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "startDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "startDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "startDate.zoneId": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "subtitle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            }
+        },
+        "couponAttributes": {
+            "addressInputDeadline": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "balance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 50
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "barcode.value2": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "brandName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "deletableYn": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "displayRedeemButtonYn": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "editableYn": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "expiry": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "extendedFields": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "issueDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "lastUpdatedAt": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "mainImg": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "notificationYn": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "redeemDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "redeemUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "redeemYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "sender": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "storeInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "subtitle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "userMessage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            }
+        },
+        "digitalIdAttributes": {
+            "address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkData": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "authentication": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.interval": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 11
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "birthdate": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "classification": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "contacts": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "coverImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "csInfo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "document.format": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "document.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "document{i}.format": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "document{i}.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "expiry": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "extraInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "gender": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "holderName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "idNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "idPhoto.format": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "idPhoto.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "identifier": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "issueDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "issuerName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "organization": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "placeOfLocation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "position": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "privacyModeYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "provision.data": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "provision.interval": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "secondHolderName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            }
+        },
+        "digitalKeyAttributes": {
+            "address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkData": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "authentication": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.interval": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 11
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "coverImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "csInfo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "expiry": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "extraInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "holderName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "identifier": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "issueDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "issuerName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "keyId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "keyInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "keyStatus": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoText": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "privacyModeYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "provision.data": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "provision.interval": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "userGroup": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            }
+        },
+        "eventTicketAttributes": {
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.interval": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 11
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "barcode.visibleFrom": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "category": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "certification": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "classification": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "displayRedeemButtonYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "endDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "endDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "endDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "endDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "entrance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "eventId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "extendedFields": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "grade": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "groupInfo1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "groupInfo2": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "groupInfo3": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "holderName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "idPhoto.format": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "idPhoto.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "issueDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "mainImg": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "noNetworkSupportYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "noticeDesc": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "person1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "privacyModeYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "providerViewLink": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "provision.data": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "provision.interval": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "reactivatableYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "relCoupon{i}.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "relCoupon{i}.imageFileSrc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "relCoupon{i}.noticeDescription": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "relCoupon{i}.notificationTime": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "relCoupon{i}.providerName": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.ptFormat": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.ptSubFormat": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.serialType": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.subtitle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.title": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "relCoupon{i}.value": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "reservationNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "seatClass": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "seatLayoutImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "seatNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "selectorId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "startDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "startDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "startDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "startDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "startDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "subtitle1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "user": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "wideImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            }
+        },
+        "genericAttributes": {
+            "appLinkData": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "endDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "endDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "endDate.relativeNotiTime": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "endDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "eventId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "extendedFields": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "image1.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "image1.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "image1.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "mainImg": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "noNetworkSupportYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "noticeDesc": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "privacyModeYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "providerViewLink": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "serial{i}.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "serial{i}.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "serial{i}.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "serial{i}.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "serial{i}.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "startDate": {
+                "required": true,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "startDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "startDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "startDate.relativeNotiTime": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "startDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "text{i}": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            }
+        },
+        "giftCardAttributes": {
+            "amount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "balance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.pin": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "eventId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "mainImg": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "merchantId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "merchantName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "startDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "subtitle1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "user": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            }
+        },
+        "localization": {
+            "language": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            }
+        },
+        "loyaltyAttributes": {
+            "amount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "balance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "eventId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "extendedFields": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "idPhoto.format": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "idPhoto.status": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "level": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "merchantId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "merchantName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "provision.data": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "provision.interval": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "selectorId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "startDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "subtitle1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "user": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            }
+        },
+        "payAsYouGoAttributes": {
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "authentication": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "grade": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "holderName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "identifier": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "noticeDesc": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 3000
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "provision.data": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "provision.interval": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "startDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "subtitle1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "transactions": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "userVerificationValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            }
+        },
+        "reservationAttributes": {
+            "agentContactNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "agentName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "airport": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "arrival.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "arrival.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "arrival.time": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "arrival.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.interval": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 11
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "carModel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "carSize": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "driverContactNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "driverName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "dropOff": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "email": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "endDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "endDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "endDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "endDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "extraInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "firstName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": [
+                    "dark",
+                    "light"
+                ],
+                "maxLength": 8
+            },
+            "fullName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "inclusion": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "issuranceStatus": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "itinerary": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "itineraryInformation": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "itineraryInformationList": {
+                "required": null,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": null
+            },
+            "lastName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "linkingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "linkingOrder": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "luggageCount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "mainImg": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "membership": {
+                "required": false,
+                "type": "array",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "noNetworkSupportYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderMenu": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 128
+            },
+            "organization": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "parentRefId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "partySize": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "passengerNameRecord": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "paymentInformation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "paymentType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "phoneNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "pickup": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "preventCaptureYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "privacyModeYn": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1
+            },
+            "providerName": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "reservationAmount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "reservationNumber": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "roomType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "startDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "startDate.address": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "startDate.literalValue": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "startDate.utcOffset": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "startDate.zoneId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "subtitle": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "vehicleNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "vehicleType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            }
+        },
+        "transitCardAttributes": {
+            "appLinkData": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkLogo": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "appLinkName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "arrivalName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "balance": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.errorCorrectionLevel": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4
+            },
+            "barcode.generationType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "barcode.interval": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 11
+            },
+            "barcode.ptFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.ptSubFormat": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.secretKey": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 512
+            },
+            "barcode.secretKeyEncoding": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "barcode.serialType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.totpAlgorithm": {
+                "required": null,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "barcode.totpDigits": {
+                "required": null,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": null
+            },
+            "barcode.totpPeriodMillis": {
+                "required": null,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "barcode.value": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "bgColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "bgImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "blinkColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "csInfo": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "departureName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "endDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "fontColor": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "groupingId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "identifier": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "issueDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "locations": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 1024
+            },
+            "logoImage": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.darkUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "logoImage.lightUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "merchantId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "merchantName": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "noticeDesc": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 5000
+            },
+            "orderId": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 36
+            },
+            "passengerCount": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "providerName": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "remainingTrips": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "routeInformation": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "seatNumber": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 16
+            },
+            "startDate": {
+                "required": false,
+                "type": "number",
+                "allowedValues": null,
+                "maxLength": 13
+            },
+            "subtitle1": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "summaryUrl": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 256
+            },
+            "title": {
+                "required": true,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "totalTrips": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 8
+            },
+            "transactions": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 4096
+            },
+            "transitClass": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "transitFare": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            },
+            "user": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 64
+            },
+            "userType": {
+                "required": false,
+                "type": "string",
+                "allowedValues": null,
+                "maxLength": 32
+            }
+        }
     }
 }

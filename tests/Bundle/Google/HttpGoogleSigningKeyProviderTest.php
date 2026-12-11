@@ -33,9 +33,12 @@ final class HttpGoogleSigningKeyProviderTest extends TestCase
         $cache = new ArrayAdapter();
         $expected = [['keyValue' => 'valid', 'keyExpiration' => (int) $future]];
 
-        self::assertSame($expected, (new HttpGoogleSigningKeyProvider($client, cache: $cache))->getRootKeys());
+        $fetched = (new HttpGoogleSigningKeyProvider($client, cache: $cache))->getRootKeys();
         // A fresh instance reads from the shared cache, not from Google again.
-        self::assertSame($expected, (new HttpGoogleSigningKeyProvider($client, cache: $cache))->getRootKeys());
+        $fromCache = (new HttpGoogleSigningKeyProvider($client, cache: $cache))->getRootKeys();
+
+        self::assertSame($expected, $fetched);
+        self::assertSame($expected, $fromCache);
         self::assertSame(1, $calls);
     }
 
@@ -68,16 +71,18 @@ final class HttpGoogleSigningKeyProviderTest extends TestCase
         $calls = 0;
         $client = new MockHttpClient(function () use (&$calls) {
             ++$calls;
-            // First response: a key that expires right away; later ones: a valid key.
-            $expiration = 1 === $calls ? (int) (microtime(true) * 1000) + 1 : (time() + 3600) * 1000;
 
-            return self::keysResponse([['keyValue' => 'key-' . $calls, 'keyExpiration' => (string) $expiration]]);
+            return self::keysResponse([['keyValue' => 'key-' . $calls, 'keyExpiration' => (string) ((time() + 3600) * 1000)]]);
         });
 
         $provider = new HttpGoogleSigningKeyProvider($client);
 
         self::assertNotSame([], $provider->getRootKeys());
-        usleep(5_000);
+
+        // Age the memoized key instead of sleeping until it expires.
+        (new \ReflectionProperty($provider, 'memoized'))->setValue($provider, [
+            ['keyValue' => 'key-1', 'keyExpiration' => (int) (microtime(true) * 1000) - 1],
+        ]);
 
         // The only known key expired, but a refetch happened less than a minute ago: no new request.
         self::assertSame([], $provider->getRootKeys());
@@ -102,8 +107,11 @@ final class HttpGoogleSigningKeyProviderTest extends TestCase
         $cache = new ArrayAdapter();
         $provider = new HttpGoogleSigningKeyProvider($client, cache: $cache);
 
-        self::assertSame([], $provider->getRootKeys());
-        self::assertSame([], $provider->getRootKeys());
+        $first = $provider->getRootKeys();
+        $second = $provider->getRootKeys();
+
+        self::assertSame([], $first);
+        self::assertSame([], $second);
         self::assertSame(1, $calls);
         // Expired keys are not worth caching.
         self::assertFalse($cache->getItem(self::cacheKey())->isHit());

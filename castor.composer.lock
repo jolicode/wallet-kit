@@ -4,11 +4,11 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "479c7801fbcdbd1db912711e9ffb616d",
+    "content-hash": "6c4243c8902c4316f49428df7b19ea75",
     "packages": [
         {
             "name": "castor-php/php-qa",
-            "version": "dev-main",
+            "version": "0.3.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/castor-php/php-qa.git",
@@ -23,7 +23,6 @@
             "require-dev": {
                 "jolicode/castor": "^0.22.1"
             },
-            "default-branch": true,
             "type": "castor-plugin",
             "autoload": {
                 "files": [
@@ -46,7 +45,7 @@
             "description": "PHP Quality tools functions for castor",
             "support": {
                 "issues": "https://github.com/castor-php/php-qa/issues",
-                "source": "https://github.com/castor-php/php-qa/tree/main"
+                "source": "https://github.com/castor-php/php-qa/tree/0.3.4"
             },
             "time": "2026-09-18T13:08:29+00:00"
         }
@@ -54,9 +53,7 @@
     "packages-dev": [],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "castor-php/php-qa": 20
-    },
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {},
