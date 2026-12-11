@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer\SemanticTagType;
 
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\SemanticLocation;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\AppleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type SemanticLocationType from SemanticLocation
  */
-class SemanticLocationNormalizer implements NormalizerInterface
+class SemanticLocationNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param SemanticLocation     $object
      * @param array<string, mixed> $context

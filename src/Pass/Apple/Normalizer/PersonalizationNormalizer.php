@@ -6,13 +6,17 @@ namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\Personalization;
 use Jolicode\WalletKit\Pass\Apple\Model\PersonalizationFieldEnum;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type PersonalizationType from Personalization
  */
-class PersonalizationNormalizer implements NormalizerInterface
+class PersonalizationNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param Personalization      $object
      * @param array<string, mixed> $context
@@ -31,6 +35,11 @@ class PersonalizationNormalizer implements NormalizerInterface
         }
 
         return $data;
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return ['requiredPersonalizationFields' => PersonalizationFieldEnum::class];
     }
 
     /**

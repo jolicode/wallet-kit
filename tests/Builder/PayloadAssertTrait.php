@@ -146,6 +146,8 @@ trait PayloadAssertTrait
             'eventTicket' => ['PassStructure', false],
             'generic' => ['PassStructure', false],
             'storeCard' => ['PassStructure', false],
+            'posterGeneric' => ['PassStructure', false],
+            'featuredActions' => ['FeaturedAction', true],
         ],
         'PassStructure' => [
             'headerFields' => ['Field', true],
@@ -154,6 +156,7 @@ trait PayloadAssertTrait
             'auxiliaryFields' => ['Field', true],
             'backFields' => ['Field', true],
             'additionalInfoFields' => ['Field', true],
+            'footerFields' => ['Field', true],
         ],
         'Field' => [
             'semantics' => ['SemanticTags', false],

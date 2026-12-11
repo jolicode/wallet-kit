@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Pizza Place",
+  "description": "Pizza Place coupon",
+  "backgroundColor": "rgb(200,30,30)",
+  "foregroundColor": "#ffffff",
+  "expirationDate": "2027-12-31T23:59:59+01:00",
+  "barcodes": [
+    {
+      "format": "PKBarcodeFormatCode128",
+      "message": "PIZZA-0000",
+      "messageEncoding": "iso-8859-1"
+    }
+  ],
+  "coupon": {
+    "primaryFields": [
+      {
+        "key": "offer",
+        "label": "OFFER",
+        "value": "20% off any pizza"
+      }
+    ],
+    "auxiliaryFields": [
+      {
+        "key": "expires",
+        "label": "EXPIRES",
+        "value": "2027-12-31T23:59:59+01:00",
+        "dateStyle": "PKDateStyleShort"
+      }
+    ],
+    "backFields": [
+      {
+        "key": "terms",
+        "label": "Terms",
+        "value": "One coupon per order."
+      }
+    ]
+  }
+}

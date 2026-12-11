@@ -4,7 +4,17 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
+use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Jolicode\WalletKit\Pass\Apple\Model\Beacon;
+use Jolicode\WalletKit\Pass\Apple\Model\FeaturedAction;
+use Jolicode\WalletKit\Pass\Apple\Model\Location;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\PassTypeEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\RelevantDate;
+use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformationEntry;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +22,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type PassType from Pass
  */
-class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     private const array PLAIN_STRING_KEYS = [
@@ -206,7 +217,63 @@ class PassNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['upcomingPassInformation'] = $entries;
         }
 
+        if (null !== $object->stripColor) {
+            $data['stripColor'] = $object->stripColor->rgb();
+        }
+
+        if (null !== $object->logoSymbolName) {
+            $data['logoSymbolName'] = $object->logoSymbolName;
+        }
+
+        if (null !== $object->featuredActions) {
+            $actions = [];
+            foreach ($object->featuredActions as $action) {
+                $actions[] = $this->normalizer->normalize($action, $format, $context);
+            }
+            $data['featuredActions'] = $actions;
+        }
+
         return $data;
+    }
+
+    /**
+     * Reads a pass.json: the style key (generic, storeCard, …) becomes the pass type and
+     * structure, and a lone legacy "barcode" dictionary is used when "barcodes" is absent.
+     *
+     * @param array<string, mixed> $context
+     */
+    public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Pass
+    {
+        if (!\is_array($data)) {
+            throw new InvalidPayloadException(\sprintf('Apple Wallet pass data must be a dictionary, %s given.', get_debug_type($data)));
+        }
+
+        $styles = array_values(array_filter(PassTypeEnum::cases(), static fn (PassTypeEnum $style): bool => \array_key_exists($style->value, $data)));
+        if (1 !== \count($styles)) {
+            throw new InvalidPayloadException(\sprintf('An Apple Wallet pass needs exactly one style key (%s), %s found.', implode(', ', array_map(static fn (PassTypeEnum $style): string => $style->value, PassTypeEnum::cases())), [] === $styles ? 'none' : implode(' and ', array_map(static fn (PassTypeEnum $style): string => $style->value, $styles))));
+        }
+
+        $data['passType'] = $styles[0]->value;
+        // A style without fields is an empty dictionary, decoded by json_decode() as an empty list.
+        $data['structure'] = $data[$styles[0]->value] ?: [];
+
+        if (!\array_key_exists('barcodes', $data) && \array_key_exists('barcode', $data) && \is_array($data['barcode'])) {
+            $data['barcodes'] = [$data['barcode']];
+        }
+
+        return $this->denormalizeModel($data, Pass::class, $format, $context);
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return [
+            'barcodes' => Barcode::class,
+            'locations' => Location::class,
+            'beacons' => Beacon::class,
+            'relevantDates' => RelevantDate::class,
+            'upcomingPassInformation' => UpcomingPassInformationEntry::class,
+            'featuredActions' => FeaturedAction::class,
+        ];
     }
 
     /**

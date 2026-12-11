@@ -16,6 +16,7 @@ namespace Jolicode\WalletKit\Pass\Apple\Model;
  *     auxiliaryFields?: list<FieldType>,
  *     backFields?: list<FieldType>,
  *     additionalInfoFields?: list<FieldType>,
+ *     footerFields?: list<FieldType>,
  * }
  */
 class PassStructure
@@ -27,6 +28,7 @@ class PassStructure
      * @param Field[] $auxiliaryFields
      * @param Field[] $backFields
      * @param Field[] $additionalInfoFields
+     * @param Field[] $footerFields         poster generic passes (iOS 27+)
      */
     public function __construct(
         public array $headerFields = [],
@@ -36,6 +38,7 @@ class PassStructure
         public array $backFields = [],
         public array $additionalInfoFields = [],
         public ?TransitTypeEnum $transitType = null,
+        public array $footerFields = [],
     ) {
     }
 }

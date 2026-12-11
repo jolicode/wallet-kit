@@ -102,6 +102,7 @@ use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitClassNormalizer;
 use Jolicode\WalletKit\Pass\Android\Normalizer\Transit\TransitObjectNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\BarcodeNormalizer as AppleBarcodeNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\BeaconNormalizer;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\FeaturedActionNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\FieldNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\LocationNormalizer;
 use Jolicode\WalletKit\Pass\Apple\Normalizer\NfcNormalizer;
@@ -171,6 +172,7 @@ final class WalletSerializerFactory
             new UpcomingPassImagesNormalizer(),
             new UpcomingPassImageNormalizer(),
             new UpcomingPassImageUrlEntryNormalizer(),
+            new FeaturedActionNormalizer(),
             new TranslatedStringNormalizer(),
             new LocalizedStringNormalizer(),
             new ImageUriNormalizer(),

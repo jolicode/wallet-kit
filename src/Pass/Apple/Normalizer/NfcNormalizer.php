@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer;
 
 use Jolicode\WalletKit\Pass\Apple\Model\Nfc;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * @phpstan-import-type NfcType from Nfc
  */
-class NfcNormalizer implements NormalizerInterface
+class NfcNormalizer implements NormalizerInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
+
     /**
      * @param Nfc                  $object
      * @param array<string, mixed> $context

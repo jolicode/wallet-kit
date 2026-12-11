@@ -51,7 +51,7 @@ $pkpass = $packager->package($pass, [
 ]);
 ```
 
-The `$images` array maps filenames inside the `.pkpass` to local file paths. Remote URLs are intentionally not supported (SSRF safety): download remote assets yourself first. `icon.png` is mandatory.
+The `$images` array maps filenames inside the `.pkpass` to local file paths. Remote URLs are intentionally not supported (SSRF safety): download remote assets yourself first. An icon is mandatory: `icon.png`, `icon@2x.png` or `icon@3x.png` (Pass Designer templates only ship the @2x and @3x versions).
 
 [`ApplePassImages`](../src/Api/Apple/ApplePassImages.php) builds the same array from an image name ([`ApplePassImageEnum`](../src/Api/Apple/ApplePassImageEnum.php)), a scale and an optional locale, so you never spell `fr.lproj/logo@2x.png` by hand. `package()` accepts either form:
 

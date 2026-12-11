@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Rail Co.",
+  "description": "Train ticket",
+  "barcodes": [
+    {
+      "format": "PKBarcodeFormatQR",
+      "message": "RAIL-0000",
+      "messageEncoding": "iso-8859-1"
+    }
+  ],
+  "semantics": {
+    "originalDepartureDate": "2027-03-01T08:00:00+01:00",
+    "seats": [
+      {
+        "seatNumber": "42"
+      }
+    ]
+  },
+  "boardingPass": {
+    "transitType": "PKTransitTypeTrain",
+    "primaryFields": [
+      {
+        "key": "from",
+        "label": "FROM",
+        "value": "Paris"
+      },
+      {
+        "key": "to",
+        "label": "TO",
+        "value": "Lyon"
+      }
+    ],
+    "secondaryFields": [
+      {
+        "key": "coach",
+        "label": "COACH",
+        "value": "7"
+      }
+    ]
+  }
+}

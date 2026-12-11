@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Pass\Apple\Normalizer\UpcomingPassInformation;
 
 use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformation\UpcomingPassImage;
+use Jolicode\WalletKit\Pass\Apple\Model\UpcomingPassInformation\UpcomingPassImageUrlEntry;
+use Jolicode\WalletKit\Pass\Apple\Normalizer\AppleDenormalizerTrait;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -12,8 +16,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * @phpstan-import-type UpcomingPassImageType from UpcomingPassImage
  */
-class UpcomingPassImageNormalizer implements NormalizerInterface, NormalizerAwareInterface
+class UpcomingPassImageNormalizer implements NormalizerInterface, NormalizerAwareInterface, DenormalizerInterface, DenormalizerAwareInterface
 {
+    use AppleDenormalizerTrait;
     use NormalizerAwareTrait;
 
     /**
@@ -39,6 +44,16 @@ class UpcomingPassImageNormalizer implements NormalizerInterface, NormalizerAwar
         }
 
         return $data;
+    }
+
+    protected function denormalizationListTypes(): array
+    {
+        return ['urls' => UpcomingPassImageUrlEntry::class];
+    }
+
+    protected function denormalizationKeys(): array
+    {
+        return ['urls' => 'URLs'];
     }
 
     /**

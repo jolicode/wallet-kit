@@ -1,0 +1,60 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Stacey's Doggy Day Care",
+  "description": "Doggy day care membership",
+  "foregroundColor": "rgb(255,255,255)",
+  "backgroundColor": "rgb(40,84,140)",
+  "labelColor": "rgb(255,214,102)",
+  "logoSymbolName": "pawprint.fill",
+  "barcodes": [
+    {
+      "format": "PKBarcodeFormatPDF417",
+      "message": "MEMBER-0000",
+      "messageEncoding": "iso-8859-1",
+      "altText": "MEMBER-0000"
+    }
+  ],
+  "featuredActions": [
+    {
+      "identifier": "action-1",
+      "type": "viewMembership",
+      "url": "https://example.com/membership"
+    }
+  ],
+  "posterGeneric": {
+    "headerFields": [
+      {
+        "key": "DOG_ID",
+        "label": "MEMBER_ID_LABEL",
+        "value": "0000"
+      }
+    ],
+    "primaryFields": [
+      {
+        "key": "DOG_NAME",
+        "value": "Dog name"
+      },
+      {
+        "key": "LOVES",
+        "label": "LOVES_LABEL",
+        "value": "Favorite toy"
+      }
+    ],
+    "footerFields": [
+      {
+        "key": "footer",
+        "value": "Stacey's Doggy Day Care"
+      }
+    ],
+    "backFields": [
+      {
+        "key": "hours",
+        "label": "Opening hours",
+        "value": "Mon–Fri, 7am–7pm"
+      }
+    ]
+  }
+}

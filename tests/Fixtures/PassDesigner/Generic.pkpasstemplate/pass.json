@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.example.walletkit",
+  "teamIdentifier": "ABCDE12345",
+  "serialNumber": "TEMPLATE-0000",
+  "organizationName": "Gym Club",
+  "description": "Gym membership",
+  "logoText": "Gym Club",
+  "barcode": {
+    "format": "PKBarcodeFormatQR",
+    "message": "GYM-0000",
+    "messageEncoding": "iso-8859-1"
+  },
+  "generic": {
+    "primaryFields": [
+      {
+        "key": "name",
+        "label": "MEMBER",
+        "value": "Member name"
+      }
+    ],
+    "secondaryFields": [
+      {
+        "key": "since",
+        "label": "SINCE",
+        "value": "2026"
+      }
+    ],
+    "backFields": [
+      {
+        "key": "rules",
+        "label": "Rules",
+        "value": "Bring a towel."
+      }
+    ]
+  }
+}

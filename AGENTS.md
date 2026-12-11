@@ -65,6 +65,8 @@ WalletPass::{vertical}(WalletPlatformContext, ...)
 
 Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — each in `src/Builder/{Vertical}/`.
 
+Pass Designer templates: `PassDesignerTemplate::load($path)->withFieldValue(…)->toBuilder($context, $imageUrlResolver)` → the vertical builder for the template's style (generic/posterGeneric → Generic, storeCard → Loyalty, coupon → Offer, eventTicket → EventTicket, air boardingPass → Flight, other boardingPass → Transit; `as:` overrides). The Apple pass is the template overlaid by a first `mutateApple()` hook; `mutate*()` hooks stack in call order.
+
 Samsung-only card types (idcard, payasyougo, digitalkey, reservation, transitcard, clip): `WalletPass::samsung{Type}()` → builders in `src/Builder/Samsung/` (extending `AbstractSamsungOnlyWalletBuilder`); they require a Samsung context and build a `BuiltWalletPass` with only `->samsung()`.
 
 `WalletPlatformContext`: immutable, built via `->withApple|withGoogle|withSamsung`. Unconfigured platforms throw typed exceptions.
@@ -77,8 +79,9 @@ Samsung-only card types (idcard, payasyougo, digitalkey, reservation, transitcar
 | `Builder\Internal\` | CommonWalletState, barcode mappers, helpers |
 | `Builder\{Vertical}\` | Vertical-specific builders |
 | `Builder\Samsung\` | Samsung-only builders (IdCard, PayAsYouGo, DigitalKey, Reservation, TransitCard, Clip) |
+| `Builder\PassDesigner\` | `PassDesignerTemplate` (Apple Pass Designer `.pkpasstemplate` → personalized vertical builder), `PassDesignerVerticalEnum`, image URL resolvers; `Internal\` reader, `.strings` parser, mapper |
 | `Pass\Apple\Model\` | Apple Pass models (Pass, PassStructure, Field, Barcode, enums) |
-| `Pass\Apple\Normalizer\` | Symfony Serializer normalizers for Apple |
+| `Pass\Apple\Normalizer\` | Symfony Serializer normalizers and denormalizers for Apple (`AppleDenormalizerTrait`: constructor-based, unknown keys ignored) |
 | `Pass\Android\Model\` | Google Wallet class/object models by vertical |
 | `Pass\Android\Model\Issuer\` | Google issuer, Smart Tap and permissions resources (with denormalizers, for `GoogleApiResponse::toModel()`) |
 | `Pass\Android\Normalizer\` | Google normalizers |
@@ -139,3 +142,4 @@ All JSON via Symfony Serializer normalizers (100+). Tests wire the stack via `Bu
 - `docs/samsung.md` — API client, card state management, standalone usage
 - `docs/bundle.md` — Symfony Bundle: config, DI, Apple Web Service, callbacks, throttled operations
 - `docs/builder-examples.md` — Builder cookbook with examples for all 7 verticals
+- `docs/pass-designer.md` — Pass Designer templates: loading, personalization, style → vertical mapping, images, localization
