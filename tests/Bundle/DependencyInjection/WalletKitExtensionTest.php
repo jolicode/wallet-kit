@@ -169,13 +169,74 @@ final class WalletKitExtensionTest extends TestCase
         self::assertTrue($container->hasDefinition('wallet_kit.samsung.card_tokenizer'));
 
         self::assertSame(
-            ['%wallet_kit.samsung.public_key_path%', '%wallet_kit.samsung.partner_id%', '%wallet_kit.samsung.certificate_id%'],
-            array_map('strval', \array_slice($container->getDefinition('wallet_kit.samsung.notification_verifier')->getArguments(), 0, 3)),
+            [
+                '%wallet_kit.samsung.public_key_path%',
+                '%wallet_kit.samsung.partner_id%',
+                '%wallet_kit.samsung.callback.certificate_id%',
+                '%wallet_kit.samsung.callback.max_clock_skew%',
+                '%wallet_kit.samsung.callback.accept_relative_path%',
+            ],
+            array_map('strval', \array_slice($container->getDefinition('wallet_kit.samsung.notification_verifier')->getArguments(), 0, 5)),
         );
 
-        $providerArgument = $container->getDefinition('wallet_kit.controller.samsung_callback')->getArgument(2);
+        // Callback defaults.
+        self::assertNull($container->getParameter('wallet_kit.samsung.callback.certificate_id'));
+        self::assertFalse($container->getParameter('wallet_kit.samsung.callback.accept_relative_path'));
+        self::assertSame(30, $container->getParameter('wallet_kit.samsung.callback.max_clock_skew'));
+        self::assertSame(60, $container->getParameter('wallet_kit.samsung.callback.replay_window'));
+        self::assertSame('auto', $container->getParameter('wallet_kit.samsung.callback.card_data_format'));
+
+        $cacheArgument = $container->getDefinition('wallet_kit.samsung.request_id_store')->getArgument(0);
+        self::assertInstanceOf(Reference::class, $cacheArgument);
+        self::assertSame('cache.app', (string) $cacheArgument);
+        self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $cacheArgument->getInvalidBehavior());
+
+        $controller = $container->getDefinition('wallet_kit.controller.samsung_callback');
+        $providerArgument = $controller->getArgument(2);
         self::assertInstanceOf(Reference::class, $providerArgument);
         self::assertSame(ContainerBuilder::NULL_ON_INVALID_REFERENCE, $providerArgument->getInvalidBehavior());
+        self::assertSame('wallet_kit.samsung.request_id_store', (string) $controller->getArgument(5));
+        self::assertSame('%wallet_kit.samsung.callback.card_data_format%', (string) $controller->getArgument(6));
+        self::assertSame('%wallet_kit.samsung.callback.replay_window%', (string) $controller->getArgument(7));
+    }
+
+    public function testSamsungCallbackIsConfigurable(): void
+    {
+        $container = $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'publicKeyPath' => '/samsung.crt',
+                'callback' => [
+                    'certificateId' => 'samsung-cert',
+                    'acceptRelativePath' => true,
+                    'maxClockSkew' => 45,
+                    'cardDataFormat' => 'cdata',
+                ],
+            ],
+        ]);
+
+        self::assertSame('samsung-cert', $container->getParameter('wallet_kit.samsung.callback.certificate_id'));
+        self::assertTrue($container->getParameter('wallet_kit.samsung.callback.accept_relative_path'));
+        self::assertSame(45, $container->getParameter('wallet_kit.samsung.callback.max_clock_skew'));
+        self::assertSame(90, $container->getParameter('wallet_kit.samsung.callback.replay_window'));
+        self::assertSame('cdata', $container->getParameter('wallet_kit.samsung.callback.card_data_format'));
+    }
+
+    public function testSamsungCdataFormatRequiresPublicKeyPath(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('publicKeyPath');
+
+        $this->createProcessedContainer([
+            'samsung' => [
+                'partnerId' => 'partner-1',
+                'privateKeyPath' => '/key.pem',
+                'certificateId' => 'YMtt',
+                'callback' => ['cardDataFormat' => 'cdata'],
+            ],
+        ]);
     }
 
     public function testBatchConfigAggregatesPlatformSettings(): void

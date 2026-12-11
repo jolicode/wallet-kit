@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCallbackHandlerInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungCardDataProviderInterface;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungNotificationVerifier;
+use Jolicode\WalletKit\Bundle\Samsung\SamsungRequestIdStore;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
@@ -64,7 +65,16 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             param('wallet_kit.samsung.public_key_path'),
             param('wallet_kit.samsung.partner_id'),
-            param('wallet_kit.samsung.certificate_id'),
+            param('wallet_kit.samsung.callback.certificate_id'),
+            param('wallet_kit.samsung.callback.max_clock_skew'),
+            param('wallet_kit.samsung.callback.accept_relative_path'),
+            service('logger')->nullOnInvalid(),
+        ])
+    ;
+
+    $services->set('wallet_kit.samsung.request_id_store', SamsungRequestIdStore::class)
+        ->args([
+            service('cache.app')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
         ])
     ;
@@ -83,6 +93,10 @@ return static function (ContainerConfigurator $container): void {
             service(SamsungCardDataProviderInterface::class)->nullOnInvalid(),
             service('wallet_kit.samsung.card_tokenizer'),
             service('wallet_kit.serializer'),
+            service('wallet_kit.samsung.request_id_store'),
+            param('wallet_kit.samsung.callback.card_data_format'),
+            param('wallet_kit.samsung.callback.replay_window'),
+            service('logger')->nullOnInvalid(),
         ])
         ->tag('controller.service_arguments')
     ;

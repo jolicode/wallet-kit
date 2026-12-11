@@ -87,6 +87,12 @@ final class SamsungCardTokenizerTest extends TestCase
         $tokenizer->tokenize('CARD', ['card' => []]);
     }
 
+    public function testCanEncryptOnlyWithSamsungPublicKey(): void
+    {
+        self::assertTrue((new SamsungCardTokenizer($this->credentials($this->samsungPublicKeyPath)))->canEncrypt());
+        self::assertFalse((new SamsungCardTokenizer($this->credentials(null)))->canEncrypt());
+    }
+
     public function testUnreadableSamsungPublicKeyThrows(): void
     {
         $this->expectException(AuthenticationException::class);

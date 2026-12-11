@@ -57,6 +57,14 @@ final class SamsungCardTokenizer
     }
 
     /**
+     * Whether Samsung's public certificate is configured, which tokenize() requires.
+     */
+    public function canEncrypt(): bool
+    {
+        return null !== $this->samsungPublicKey;
+    }
+
+    /**
      * Encrypts then signs a complete payload. Callers choose the wrapping keys
      * exactly as their card flow expects (e.g. {"card": …}, {"cardTemplate": …}).
      *
