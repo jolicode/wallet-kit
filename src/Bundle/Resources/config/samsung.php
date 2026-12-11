@@ -58,7 +58,7 @@ return static function (ContainerConfigurator $container): void {
             service('wallet_kit.serializer'),
             service('logger')->nullOnInvalid(),
         ])
-        ->tag('wallet_kit.pending_operation_processor')
+        ->tag('wallet_kit.pending_operation_processor', ['platform' => 'samsung'])
     ;
 
     $services->set('wallet_kit.samsung.notification_verifier', SamsungNotificationVerifier::class)

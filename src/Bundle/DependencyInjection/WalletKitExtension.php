@@ -26,6 +26,8 @@ final class WalletKitExtension extends Extension
         $container->setParameter('wallet_kit.route_prefix', $config['route_prefix']);
         // Read by the always-loaded context factory, overridden below when Apple is configured.
         $container->setParameter('wallet_kit.apple.web_service_url', null);
+        $container->setParameter('wallet_kit.google.defaults', null);
+        $container->setParameter('wallet_kit.samsung.defaults', null);
 
         $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
 
@@ -65,6 +67,11 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.google.callback_keys_url', $googleConfig['callbackKeysUrl']);
             $container->setParameter('wallet_kit.google.save_link_origins', array_values($googleConfig['saveLinkOrigins']));
             $container->setParameter('wallet_kit.google.save_link_ttl', $googleConfig['saveLinkTtl']);
+            $container->setParameter('wallet_kit.google.defaults', [
+                'issuerName' => $googleConfig['issuerName'],
+                'defaultReviewStatus' => $googleConfig['defaultReviewStatus'],
+                'defaultObjectState' => $googleConfig['defaultObjectState'],
+            ]);
 
             $loader->load('google.php');
 
@@ -87,6 +94,13 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.samsung.certificate_id', $samsungConfig['certificateId']);
             $container->setParameter('wallet_kit.samsung.public_key_path', $samsungConfig['publicKeyPath']);
             $container->setParameter('wallet_kit.samsung.region', $samsungConfig['region']);
+            $container->setParameter('wallet_kit.samsung.defaults', [
+                'language' => $samsungConfig['language'],
+                'providerName' => $samsungConfig['providerName'],
+                'appLinkLogo' => $samsungConfig['appLinkLogo'],
+                'appLinkName' => $samsungConfig['appLinkName'],
+                'appLinkData' => $samsungConfig['appLinkData'],
+            ]);
 
             $callbackConfig = $samsungConfig['callback'];
 

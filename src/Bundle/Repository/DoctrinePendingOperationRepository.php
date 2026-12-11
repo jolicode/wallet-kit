@@ -11,6 +11,7 @@ use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MariaDB1060Platform;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
@@ -26,13 +27,39 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
     ) {
     }
 
+    /**
+     * Inserts the rows with DBAL: an EntityManager::flush() would also write
+     * every other pending change of the caller's unit of work.
+     */
     public function enqueue(array $operations): void
     {
-        foreach ($operations as $operation) {
-            $this->entityManager->persist($operation);
+        if ([] === $operations) {
+            return;
         }
 
-        $this->entityManager->flush();
+        $connection = $this->entityManager->getConnection();
+
+        $connection->transactional(static function () use ($connection, $operations): void {
+            foreach ($operations as $operation) {
+                $connection->insert(self::TABLE, [
+                    'platform' => $operation->platform->value,
+                    'batch_group_id' => $operation->batchGroupId,
+                    'payload' => $operation->payload,
+                    'created_at' => $operation->createdAt,
+                    'status' => $operation->status->value,
+                    'attempts' => $operation->attempts,
+                    'last_error' => $operation->lastError,
+                    'processing_started_at' => $operation->processingStartedAt,
+                ], [
+                    'payload' => Types::JSON,
+                    'created_at' => Types::DATETIME_IMMUTABLE,
+                    'attempts' => ParameterType::INTEGER,
+                    'processing_started_at' => Types::DATETIME_IMMUTABLE,
+                ]);
+
+                $operation->id = (int) $connection->lastInsertId();
+            }
+        });
     }
 
     public function dequeue(string $batchGroupId, int $limit): array
@@ -231,6 +258,153 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
         }
 
         return $groups;
+    }
+
+    public function failPendingBatchGroup(string $batchGroupId, string $error): int
+    {
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            'UPDATE ' . self::TABLE
+            . ' SET status = :failed, last_error = :error, processing_started_at = NULL'
+            . ' WHERE batch_group_id = :batchGroupId AND status IN (:statuses)',
+            [
+                'failed' => PendingOperationStatusEnum::FAILED->value,
+                'error' => $error,
+                'batchGroupId' => $batchGroupId,
+                'statuses' => [PendingOperationStatusEnum::PENDING->value, PendingOperationStatusEnum::PROCESSING->value],
+            ],
+            ['statuses' => ArrayParameterType::STRING],
+        );
+    }
+
+    public function findFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, int $limit = 50, int $offset = 0): array
+    {
+        $queryBuilder = $this->entityManager->createQueryBuilder()
+            ->select('o')
+            ->from(PendingOperation::class, 'o')
+            ->where('o.status = :failed')
+            ->setParameter('failed', PendingOperationStatusEnum::FAILED)
+            ->orderBy('o.id', 'ASC')
+            ->setMaxResults($limit)
+            ->setFirstResult($offset);
+
+        if (null !== $platform) {
+            $queryBuilder->andWhere('o.platform = :platform')->setParameter('platform', $platform);
+        }
+
+        if (null !== $batchGroupId) {
+            $queryBuilder->andWhere('o.batchGroupId = :batchGroupId')->setParameter('batchGroupId', $batchGroupId);
+        }
+
+        /** @var list<PendingOperation> $operations */
+        $operations = $queryBuilder->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        return $operations;
+    }
+
+    public function countFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        [$where, $params, $types] = self::failedFilter($platform, $batchGroupId, $olderThan, $ids);
+
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(id) FROM ' . self::TABLE . ' WHERE ' . $where,
+            $params,
+            $types,
+        );
+    }
+
+    public function retryFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?array $ids = null): array
+    {
+        [$where, $params, $types] = self::failedFilter($platform, $batchGroupId, null, $ids);
+        $connection = $this->entityManager->getConnection();
+
+        return $connection->transactional(static function () use ($connection, $where, $params, $types): array {
+            $rows = $connection->fetchAllAssociative(
+                'SELECT platform, batch_group_id, COUNT(id) AS operation_count FROM ' . self::TABLE
+                . ' WHERE ' . $where . ' GROUP BY platform, batch_group_id ORDER BY batch_group_id ASC',
+                $params,
+                $types,
+            );
+
+            if ([] === $rows) {
+                return [];
+            }
+
+            $connection->executeStatement(
+                'UPDATE ' . self::TABLE
+                . ' SET status = :pending, attempts = 0, last_error = NULL, processing_started_at = NULL'
+                . ' WHERE ' . $where,
+                ['pending' => PendingOperationStatusEnum::PENDING->value] + $params,
+                $types,
+            );
+
+            $groups = [];
+            foreach ($rows as $row) {
+                $rowPlatform = WalletPlatformEnum::tryFrom((string) $row['platform']);
+
+                if (null !== $rowPlatform) {
+                    $groups[] = [
+                        'platform' => $rowPlatform,
+                        'batchGroupId' => (string) $row['batch_group_id'],
+                        'count' => (int) $row['operation_count'],
+                    ];
+                }
+            }
+
+            return $groups;
+        });
+    }
+
+    public function purgeFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        [$where, $params, $types] = self::failedFilter($platform, $batchGroupId, $olderThan, $ids);
+
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM ' . self::TABLE . ' WHERE ' . $where,
+            $params,
+            $types,
+        );
+    }
+
+    /**
+     * WHERE clause (and its parameters) selecting the "failed" rows matching every given filter.
+     *
+     * @param list<int>|null $ids
+     *
+     * @return array{string, array<string, mixed>, array<string, mixed>}
+     */
+    private static function failedFilter(?WalletPlatformEnum $platform, ?string $batchGroupId, ?\DateTimeImmutable $olderThan, ?array $ids): array
+    {
+        $conditions = ['status = :failed'];
+        $params = ['failed' => PendingOperationStatusEnum::FAILED->value];
+        $types = [];
+
+        if (null !== $platform) {
+            $conditions[] = 'platform = :platform';
+            $params['platform'] = $platform->value;
+        }
+
+        if (null !== $batchGroupId) {
+            $conditions[] = 'batch_group_id = :batchGroupId';
+            $params['batchGroupId'] = $batchGroupId;
+        }
+
+        if (null !== $olderThan) {
+            $conditions[] = 'created_at < :olderThan';
+            $params['olderThan'] = $olderThan;
+            $types['olderThan'] = Types::DATETIME_IMMUTABLE;
+        }
+
+        if (null !== $ids) {
+            // An empty id list matches nothing (IN () is not valid SQL everywhere).
+            $conditions[] = [] === $ids ? '1 = 0' : 'id IN (:ids)';
+
+            if ([] !== $ids) {
+                $params['ids'] = array_map('intval', $ids);
+                $types['ids'] = ArrayParameterType::INTEGER;
+            }
+        }
+
+        return [implode(' AND ', $conditions), $params, $types];
     }
 
     /**

@@ -24,6 +24,8 @@ return static function (ContainerConfigurator $container): void {
             service(SamsungCredentials::class)->nullOnInvalid(),
             param('wallet_kit.route_prefix'),
             param('wallet_kit.apple.web_service_url'),
+            param('wallet_kit.google.defaults'),
+            param('wallet_kit.samsung.defaults'),
         ])
     ;
 

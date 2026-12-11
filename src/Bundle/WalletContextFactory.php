@@ -8,15 +8,19 @@ use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class WalletContextFactory
 {
     /**
-     * @param ?UrlGeneratorInterface $urlGenerator       generates the Apple Web Service URL when $appleWebServiceUrl is null (optional: no router, no generated URL)
-     * @param string                 $routePrefix        Reserved for future route-prefix customization
-     * @param ?string                $appleWebServiceUrl explicit "webServiceURL" for Apple passes (wallet_kit.apple.webServiceUrl)
+     * @param ?UrlGeneratorInterface                                                                                                 $urlGenerator       generates the Apple Web Service URL when $appleWebServiceUrl is null (optional: no router, no generated URL)
+     * @param string                                                                                                                 $routePrefix        Reserved for future route-prefix customization
+     * @param ?string                                                                                                                $appleWebServiceUrl explicit "webServiceURL" for Apple passes (wallet_kit.apple.webServiceUrl)
+     * @param ?array{issuerName?: ?string, defaultReviewStatus?: string, defaultObjectState?: string}                                $googleDefaults     wallet_kit.google defaults, applied when Google is configured
+     * @param ?array{language?: string, providerName?: ?string, appLinkLogo?: ?string, appLinkName?: ?string, appLinkData?: ?string} $samsungDefaults    wallet_kit.samsung defaults, applied when Samsung is configured
      */
     public function __construct(
         private readonly ?UrlGeneratorInterface $urlGenerator,
@@ -25,6 +29,8 @@ final class WalletContextFactory
         private readonly ?SamsungCredentials $samsungCredentials = null,
         private readonly string $routePrefix = '/wallet-kit',
         private readonly ?string $appleWebServiceUrl = null,
+        private readonly ?array $googleDefaults = null,
+        private readonly ?array $samsungDefaults = null,
     ) {
     }
 
@@ -60,7 +66,39 @@ final class WalletContextFactory
             );
         }
 
+        // Google and Samsung ids are per pass: only the account-wide defaults are
+        // stored, picked up by the withGoogle() / withSamsung() calls of each pass.
+        if (null !== $this->googleCredentials && null !== $this->googleDefaults) {
+            $context = $context->withGoogleDefaults(
+                issuerName: self::stringOrNull($this->googleDefaults, 'issuerName'),
+                defaultReviewStatus: ReviewStatusEnum::from(self::stringOrNull($this->googleDefaults, 'defaultReviewStatus') ?? ReviewStatusEnum::UNDER_REVIEW->value),
+                defaultObjectState: StateEnum::from(self::stringOrNull($this->googleDefaults, 'defaultObjectState') ?? StateEnum::ACTIVE->value),
+            );
+        }
+
+        if (null !== $this->samsungCredentials && null !== $this->samsungDefaults) {
+            $context = $context->withSamsungDefaults(
+                language: self::stringOrNull($this->samsungDefaults, 'language') ?? 'en',
+                providerName: self::stringOrNull($this->samsungDefaults, 'providerName'),
+                appLinkLogo: self::stringOrNull($this->samsungDefaults, 'appLinkLogo'),
+                appLinkName: self::stringOrNull($this->samsungDefaults, 'appLinkName'),
+                appLinkData: self::stringOrNull($this->samsungDefaults, 'appLinkData'),
+            );
+        }
+
         return $context;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    private static function stringOrNull(array $values, string $key): ?string
+    {
+        if (!\array_key_exists($key, $values) || null === $values[$key] || '' === $values[$key]) {
+            return null;
+        }
+
+        return (string) $values[$key];
     }
 
     /**

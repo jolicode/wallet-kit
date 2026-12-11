@@ -6,6 +6,7 @@ namespace Jolicode\WalletKit\Tests\Bundle;
 
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
+use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 
 final class InMemoryPendingOperationRepository implements PendingOperationRepositoryInterface
 {
@@ -49,5 +50,30 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     public function findPendingBatchGroups(): array
     {
         return [];
+    }
+
+    public function failPendingBatchGroup(string $batchGroupId, string $error): int
+    {
+        return 0;
+    }
+
+    public function findFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, int $limit = 50, int $offset = 0): array
+    {
+        return [];
+    }
+
+    public function countFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
+    }
+
+    public function retryFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?array $ids = null): array
+    {
+        return [];
+    }
+
+    public function purgeFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
     }
 }

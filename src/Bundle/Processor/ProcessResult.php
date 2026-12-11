@@ -19,6 +19,9 @@ final class ProcessResult
     /** @var array<int, array{operation: PendingOperation, error: string}> */
     private array $failures = [];
 
+    /** @var array<int, true> spl_object_id of the operations that failed permanently */
+    private array $permanentFailures = [];
+
     /** @var PendingOperation[] operations the platform throttled, to retry later without burning attempts */
     private array $rateLimited = [];
 
@@ -29,9 +32,26 @@ final class ProcessResult
         $this->successes[] = $operation;
     }
 
-    public function addFailure(PendingOperation $operation, string $error): void
+    /**
+     * Records a failed operation. A permanent failure (the platform will never
+     * accept it: invalid payload, unknown resource…) is moved to "failed" at
+     * once instead of being retried until the attempts cap.
+     */
+    public function addFailure(PendingOperation $operation, string $error, bool $permanent = false): void
     {
         $this->failures[] = ['operation' => $operation, 'error' => $error];
+
+        if ($permanent) {
+            $this->permanentFailures[spl_object_id($operation)] = true;
+        }
+    }
+
+    /**
+     * Whether the operation was recorded with addFailure(..., permanent: true).
+     */
+    public function isPermanentFailure(PendingOperation $operation): bool
+    {
+        return \array_key_exists(spl_object_id($operation), $this->permanentFailures);
     }
 
     /**

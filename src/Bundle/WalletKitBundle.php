@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle;
 
+use Jolicode\WalletKit\Bundle\DependencyInjection\Compiler\PendingOperationProcessorPass;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Bundle\Bundle;
 
 /**
@@ -15,4 +18,11 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
  */
 final class WalletKitBundle extends Bundle
 {
+    public function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+
+        // Before the service locators are built from the processor tags.
+        $container->addCompilerPass(new PendingOperationProcessorPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
+    }
 }

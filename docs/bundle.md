@@ -70,6 +70,9 @@ return static function (WalletKitConfig $config): void {
         ->saveLinkTtl(null)                            // optional: seconds, adds an "exp" claim (default: none)
         ->apiBatchSize(50)
         ->apiBatchInterval(60)
+        ->issuerName('Example Inc.')           // optional: defaults for WalletContextFactory, see below
+        ->defaultReviewStatus('UNDER_REVIEW')
+        ->defaultObjectState('ACTIVE')
     ;
 
     $config->samsung()
@@ -80,6 +83,11 @@ return static function (WalletKitConfig $config): void {
         ->region('eu')        // us | eu | kr
         ->apiBatchSize(100)
         ->apiBatchInterval(30)
+        ->language('en')      // optional: defaults for WalletContextFactory, see below
+        ->providerName(null)
+        ->appLinkLogo(null)
+        ->appLinkName(null)
+        ->appLinkData(null)
     ;
     $config->samsung()->callback()       // Send Card State / Get Card Data endpoints
         ->certificateId(null)            // optional: expected "certificateId" of Samsung's JWS header
@@ -101,8 +109,12 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | `google` | `callbackKeysUrl` | `https://pay.google.com/gp/m/issuer/keys` |
 | `google` | `secretToken` | `null` (no `?token=` check) |
 | `google` | `saveLinkOrigins` / `saveLinkTtl` | `[]` / `null` |
+| `google` | `issuerName` | `null` (falls back to the Apple organization name) |
+| `google` | `defaultReviewStatus` / `defaultObjectState` | `UNDER_REVIEW` / `ACTIVE` |
 | `samsung` | `publicKeyPath` | `null` (signature verification disabled) |
 | `samsung` | `region` | `eu` (one of `us`, `eu`, `kr`) |
+| `samsung` | `language` | `en` |
+| `samsung` | `providerName`, `appLinkLogo`, `appLinkName`, `appLinkData` | `null` |
 | `samsung.callback` | `certificateId` | `null` (header `certificateId` not checked) |
 | `samsung.callback` | `acceptRelativePath` | `false` (the signed path must be the received request path) |
 | `samsung.callback` | `maxClockSkew` | `30` seconds |
@@ -143,7 +155,7 @@ Every bundle service that serializes wallet payloads (packagers, API clients, pr
 | `wallet_kit.credentials.apple.<passTypeIdentifier>` | `AppleCredentials` (one per `passTypes` entry, no class alias) |
 | `wallet_kit.apple.packager.<passTypeIdentifier>` | `ApplePassPackager` (one per `passTypes` entry, no class alias) |
 | `wallet_kit.apple.push_notifier` | `ApplePushNotifier` |
-| `wallet_kit.processor.apple_push` | `ApplePushProcessor` (tagged `wallet_kit.pending_operation_processor`) |
+| `wallet_kit.processor.apple_push` | `ApplePushProcessor` (tagged `wallet_kit.pending_operation_processor` with `platform: apple`) |
 | `wallet_kit.controller.apple_web_service` | `AppleWebServiceController` |
 
 The Apple Web Service controller and the push processor depend on two services the bundle does **not** define: you must register `PassRegistrationRepositoryInterface` and `ApplePassProviderInterface` (see [Apple Web Service](#apple-web-service)).
@@ -156,7 +168,7 @@ The Apple Web Service controller and the push processor depend on two services t
 | `wallet_kit.auth.google_oauth2` | `GoogleOAuth2Authenticator` |
 | `wallet_kit.google.client` | `GoogleWalletClient` |
 | `wallet_kit.google.save_link_generator` | `GoogleSaveLinkGenerator` |
-| `wallet_kit.processor.google_api` | `GoogleApiProcessor` (tagged `wallet_kit.pending_operation_processor`) |
+| `wallet_kit.processor.google_api` | `GoogleApiProcessor` (tagged `wallet_kit.pending_operation_processor` with `platform: google`) |
 | `wallet_kit.google.signing_key_provider` | `HttpGoogleSigningKeyProvider` (aliased as `GoogleSigningKeyProviderInterface`) |
 | `wallet_kit.google.callback_verifier` | `GoogleCallbackVerifier` (only when `issuerId` is set) |
 | `wallet_kit.google.callback_nonce_store` | `GoogleCallbackNonceStore` |
@@ -169,7 +181,7 @@ The Apple Web Service controller and the push processor depend on two services t
 | `wallet_kit.credentials.samsung` | `SamsungCredentials` |
 | `wallet_kit.auth.samsung_request` | `SamsungRequestAuthenticator` |
 | `wallet_kit.samsung.client` | `SamsungWalletClient` |
-| `wallet_kit.processor.samsung_api` | `SamsungApiProcessor` (tagged `wallet_kit.pending_operation_processor`) |
+| `wallet_kit.processor.samsung_api` | `SamsungApiProcessor` (tagged `wallet_kit.pending_operation_processor` with `platform: samsung`) |
 | `wallet_kit.samsung.card_tokenizer` | `SamsungCardTokenizer` |
 | `wallet_kit.samsung.notification_verifier` | `SamsungNotificationVerifier` |
 | `wallet_kit.controller.samsung_callback` | `SamsungCallbackController` |
@@ -184,8 +196,15 @@ The Apple Web Service controller and the push processor depend on two services t
 | `wallet_kit.google.throttled_dispatcher` | `ThrottledGoogleDispatcher` (only when `google` is configured) |
 | `wallet_kit.samsung.throttled_dispatcher` | `ThrottledSamsungDispatcher` (only when `samsung` is configured) |
 | `wallet_kit.command.recover_pending_operations` | `RecoverPendingOperationsCommand` (only when `symfony/console` is installed, see [Recovery](#recovery)) |
+| `wallet_kit.command.list_failed_pending_operations` | `ListFailedPendingOperationsCommand` (only when `symfony/console` is installed, see [Failed operations](#failed-operations)) |
+| `wallet_kit.command.retry_failed_pending_operations` | `RetryFailedPendingOperationsCommand` (same) |
+| `wallet_kit.command.purge_failed_pending_operations` | `PurgeFailedPendingOperationsCommand` (same) |
 
-The handler, the dispatchers and the command use the `messenger.default_bus` service. `ThrottledPushDispatcher` also needs your `PassRegistrationRepositoryInterface` service.
+The handler, the dispatchers and the recover and retry commands use the `messenger.default_bus` service. `ThrottledPushDispatcher` also needs your `PassRegistrationRepositoryInterface` service.
+
+The handler finds processors through a service locator indexed by the `platform` attribute of the `wallet_kit.pending_operation_processor` tag. A processor is only built when a batch of its platform is processed, so a platform whose processor can't be built (an unreadable key file, for example) doesn't stop the others. To use your own processor, tag it with a `platform` (`apple`, `google` or `samsung`) and remove or decorate the bundle's processor for that platform: [`PendingOperationProcessorPass`](../src/Bundle/DependencyInjection/Compiler/PendingOperationProcessorPass.php) rejects a tag without a valid `platform` and two processors for the same platform.
+
+> **Behaviour change:** the handler's third argument is now a PSR container of processors keyed by platform (it was an iterable of processors), and the processor tag requires a `platform` attribute.
 
 The public API services (credentials, authenticators, clients, packagers, push notifier, save link generator, card tokenizer, issuance helper, context factory, dispatchers, repositories) have class or interface aliases, so you can type-hint them directly for injection. The per-pass-type Apple services, processors, callback verifiers, nonce store and Messenger handler are only available by service ID. Controller aliases are public: the routes reference the controllers by class name.
 
@@ -195,7 +214,23 @@ Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php
 
 ## WalletContextFactory
 
-[`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) creates a `WalletPlatformContext` pre-filled with Apple defaults (team identifier, pass type identifier, web service URL) derived from your bundle configuration. It is only filled when both `teamIdentifier` and `passTypeIdentifier` are configured.
+[`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) creates a `WalletPlatformContext` pre-filled with defaults derived from your bundle configuration:
+
+- **Apple:** team identifier, pass type identifier, web service URL. Only filled when both `teamIdentifier` and `passTypeIdentifier` are configured.
+- **Google** (when `google` is configured): `issuerName`, `defaultReviewStatus` and `defaultObjectState`.
+- **Samsung** (when `samsung` is configured): `language`, `providerName`, `appLinkLogo`, `appLinkName` and `appLinkData`.
+
+Google class and object ids and the Samsung `refId` are per pass, so the Google and Samsung defaults don't enable those platforms on their own: they are stored in `WalletPlatformContext::$googleDefaults` / `$samsungDefaults` (see `withGoogleDefaults()` / `withSamsungDefaults()`) and fill every argument you leave out of `withGoogle()` / `withSamsung()`:
+
+```php
+$context = $this->contextFactory->createContext()
+    ->withGoogle('3388000000012345.loyalty_class', '3388000000012345.member_42') // issuer name, review status and state from the config
+    ->withSamsung('member-42');                                                   // language, provider name and app link from the config
+```
+
+Explicit arguments still win.
+
+> **Behaviour change:** the `defaultReviewStatus` / `defaultObjectState` arguments of `withGoogle()` and the `language` argument of `withSamsung()` are now nullable (`null` = the configured default, then `UNDER_REVIEW` / `ACTIVE` / `en`).
 
 ```php
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
@@ -755,12 +790,20 @@ $batchGroupId = $googleDispatcher->dispatchBulkMessage(
 
 Operation types handled by [`GoogleApiProcessor`](../src/Bundle/Processor/GoogleApiProcessor.php): `create_or_update`, `create_class`, `update_class`, `patch_class`, `create_object`, `update_object`, `patch_object`, `add_message`.
 
+`dispatchBulkOperation()` checks the operation before queuing anything, and throws an `\InvalidArgumentException` when:
+
+- the type is not one of `ThrottledGoogleDispatcher::OPERATION_TYPES` (`add_message` goes through `dispatchBulkMessage()`);
+- `$pairs` is empty;
+- a `patch_*` operation has no `fields`, or a field that is not a non-empty string;
+- `fields` are given to an operation that is not `patch_*`.
+
 Source: [`ThrottledGoogleDispatcher`](../src/Bundle/Google/ThrottledGoogleDispatcher.php)
 
 **ThrottledSamsungDispatcher** -- batches Samsung Wallet API calls:
 
 ```php
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Jolicode\WalletKit\Bundle\Samsung\ThrottledSamsungDispatcher;
 
 /** @var CardTemplate[] $templates */
@@ -778,9 +821,21 @@ $batchGroupId = $samsungDispatcher->dispatchBulkPush([
 $batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
     ['cardId' => 'card-id-123', 'cardData' => $cardData, 'account' => $account], // account is optional
 ]);
+
+// Cancel Notification (SamsungWalletClient::cancelNotification()): expires card instances
+$batchGroupId = $samsungDispatcher->dispatchBulkCancel([
+    ['cardId' => 'card-id-123', 'cardType' => CardTypeEnum::TICKET, 'entries' => [['eventId' => 'concert-2026']], 'cc2' => 'fr'], // state defaults to CANCELED
+]);
+
+// Send Notification (SamsungWalletClient::sendNotification()): a notification template to card holders
+$batchGroupId = $samsungDispatcher->dispatchBulkSendNotification([
+    ['cardId' => 'card-id-123', 'templateId' => 'tpl-1', 'refIds' => ['ticket-001'], 'variables' => ['seat' => 'B12'], 'callback' => $callbackDomain],
+]);
 ```
 
-Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), and `add_card_for_user`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
+Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, and `add_card_for_user`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
+
+`dispatchBulkCancel()` and `dispatchBulkSendNotification()` throw an `\InvalidArgumentException`, and queue nothing, when the list is empty, a required key is missing, `entries` / `refIds` is empty, or neither `cc2` nor `callback` is given.
 
 **Rate limiting.** Throttling never uses up an attempt, and operations that the platform already accepted are never sent again:
 
@@ -794,6 +849,16 @@ Source: [`ThrottledSamsungDispatcher`](../src/Bundle/Samsung/ThrottledSamsungDis
 ### Failure handling
 
 Each operation is accounted individually: successes are removed, failures go back to pending with their error until the attempts cap (5) marks them failed. A non-2xx Google or Samsung response is recorded as a **failure** (`ApiResponseException`).
+
+**Permanent failures** are marked failed at once, without using up the other attempts, because retrying them can never help:
+
+- Google: HTTP `400` and `404`, and `409` on `create_class` / `create_object` (the resource already exists);
+- Samsung: HTTP `400` and `404`;
+- corrupt payloads on both: unknown operation type, missing or invalid keys, values the serializer can't read.
+
+`401`, `403`, `5xx` and transport errors stay retryable: fixing credentials or waiting for the platform lets them through. A custom processor reports a permanent failure with `ProcessResult::addFailure($operation, $error, permanent: true)`, or throws [`PermanentOperationFailureException`](../src/Exception/Api/PermanentOperationFailureException.php) to fail its whole batch at once.
+
+**Platform without a processor.** When a processing message arrives for a platform no processor is registered for (the platform was removed from the configuration), its batch group is marked failed with the error `No processor is registered for platform "…"`, so it shows up in [`wallet-kit:pending-operations:list`](#failed-operations). When a processor exists but can't be built (an unreadable key, for example), nothing is claimed and the group is tried again 5 minutes later (or after the batch interval when longer): fixing the configuration loses nothing.
 
 > **Behaviour change:** single Google operations (`create_class`, `update_object`…) and all Samsung operations used to be recorded as successes whatever the HTTP status. Refused calls are now retried and eventually marked failed.
 
@@ -813,7 +878,11 @@ php bin/console wallet-kit:pending-operations:recover --older-than=30
 php bin/console wallet-kit:pending-operations:recover --dry-run     # lists the pending batch groups, changes nothing
 ```
 
-It puts the stale `processing` operations back to `pending` (the interrupted attempt stays counted), then dispatches one `ProcessPendingOperationsMessage` per batch group that still has pending operations. Dispatching a group that is already being processed is harmless: rows are claimed atomically. Schedule it with cron, or with the Symfony Scheduler:
+It puts the stale `processing` operations back to `pending` (the interrupted attempt stays counted), then dispatches one `ProcessPendingOperationsMessage` per batch group that still has pending operations. Dispatching a group that is already being processed is harmless: rows are claimed atomically.
+
+Batch groups of a platform with no processor are **skipped** and reported with a warning, not dispatched: a temporary configuration gap does not fail them. Add `--fail-unconfigured` to mark them failed instead, then list, retry or purge them below.
+
+Schedule it with cron, or with the Symfony Scheduler:
 
 ```php
 use Symfony\Component\Console\Messenger\RunCommandMessage;
@@ -823,6 +892,26 @@ RecurringMessage::every('10 minutes', new RunCommandMessage('wallet-kit:pending-
 ```
 
 The command is registered only when `symfony/console` is installed. Choose an `--older-than` longer than your longest batch.
+
+### Failed operations
+
+Operations that end up `failed` (attempts exhausted, permanent error, no processor) stay in the table with their last error until you retry or purge them:
+
+```bash
+# List them: id, platform, batch group, operation type, attempts, creation date and last error
+php bin/console wallet-kit:pending-operations:list
+php bin/console wallet-kit:pending-operations:list --platform=google --batch-group=<id> --limit=100 --offset=100
+
+# Put them back to "pending" (attempts reset, error cleared) and dispatch their batch groups
+php bin/console wallet-kit:pending-operations:retry --platform=google
+php bin/console wallet-kit:pending-operations:retry --id=42 --id=43
+
+# Delete them for good (asks for confirmation unless --force or --no-interaction)
+php bin/console wallet-kit:pending-operations:purge --older-than=30   # created more than 30 days ago
+php bin/console wallet-kit:pending-operations:purge --batch-group=<id> --dry-run
+```
+
+`--platform`, `--batch-group`, `--id` (repeatable) and `--older-than` (days, purge only) combine. `retry` refuses a platform with no processor, and without `--platform` it only retries the platforms that have one.
 
 ### Database locking
 
@@ -952,7 +1041,14 @@ $services->set(PassRegistrationRepositoryInterface::class, RedisPassRegistration
     ->args([/* ... */]);
 ```
 
-The same applies to [`PendingOperationRepositoryInterface`](../src/Bundle/Repository/PendingOperationRepositoryInterface.php) if you want to replace the default [`DoctrinePendingOperationRepository`](../src/Bundle/Repository/DoctrinePendingOperationRepository.php).
+The same applies to [`PendingOperationRepositoryInterface`](../src/Bundle/Repository/PendingOperationRepositoryInterface.php) if you want to replace the default [`DoctrinePendingOperationRepository`](../src/Bundle/Repository/DoctrinePendingOperationRepository.php). Besides the queue methods (`enqueue`, `dequeue`, `markSuccess`, `markFailed`, `release`, `resetStaleProcessing`, `countPending`, `findPendingBatchGroups`), it needs:
+
+- `failPendingBatchGroup()`: fails the `pending` and `processing` operations of a batch group (platform without a processor);
+- `findFailed()`, `countFailed()`, `retryFailed()` and `purgeFailed()`, used by the [failed operations](#failed-operations) commands.
+
+`enqueue()` must write only the operations it is given. The Doctrine implementation inserts them with DBAL and sets their `id`; it no longer calls `EntityManager::flush()`, so the application's pending changes are not written as a side effect.
+
+> **Behaviour change:** `PendingOperationRepositoryInterface` has five new methods, and the operations passed to `DoctrinePendingOperationRepository::enqueue()` are no longer managed by the entity manager.
 
 ---
 

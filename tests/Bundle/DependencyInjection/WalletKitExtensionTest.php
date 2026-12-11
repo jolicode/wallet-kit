@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Bundle\DependencyInjection;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\IssuanceHelper;
 use Jolicode\WalletKit\Builder\WalletSerializerFactory;
+use Jolicode\WalletKit\Bundle\Command\ListFailedPendingOperationsCommand;
+use Jolicode\WalletKit\Bundle\Command\PurgeFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Command\RecoverPendingOperationsCommand;
+use Jolicode\WalletKit\Bundle\Command\RetryFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Controller\Apple\AppleWebServiceController;
 use Jolicode\WalletKit\Bundle\Controller\Google\GoogleCallbackController;
 use Jolicode\WalletKit\Bundle\Controller\Samsung\SamsungCallbackController;
+use Jolicode\WalletKit\Bundle\DependencyInjection\Compiler\PendingOperationProcessorPass;
 use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
+use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsHandler;
+use Jolicode\WalletKit\Bundle\WalletKitBundle;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Contracts\Service\ServiceProviderInterface;
 
 final class WalletKitExtensionTest extends TestCase
 {
@@ -280,7 +289,7 @@ final class WalletKitExtensionTest extends TestCase
             'certificateId' => 'YMtt',
         ]]], $container);
 
-        $messengerAvailable = interface_exists(\Symfony\Component\Messenger\MessageBusInterface::class);
+        $messengerAvailable = interface_exists(MessageBusInterface::class);
         $doctrineBundleAvailable = class_exists(\Doctrine\Bundle\DoctrineBundle\DoctrineBundle::class);
 
         self::assertSame(
@@ -465,6 +474,119 @@ final class WalletKitExtensionTest extends TestCase
         $definition = $container->getDefinition('wallet_kit.command.recover_pending_operations');
         self::assertSame(RecoverPendingOperationsCommand::class, $definition->getClass());
         self::assertSame([['command' => 'wallet-kit:pending-operations:recover']], $definition->getTag('console.command'));
+    }
+
+    public function testFailedOperationCommandsAreRegisteredWithConsole(): void
+    {
+        $container = $this->createProcessedContainer(['google' => ['serviceAccountJsonPath' => '/sa.json']]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), true);
+
+        foreach ([
+            'wallet_kit.command.list_failed_pending_operations' => [ListFailedPendingOperationsCommand::class, 'wallet-kit:pending-operations:list'],
+            'wallet_kit.command.retry_failed_pending_operations' => [RetryFailedPendingOperationsCommand::class, 'wallet-kit:pending-operations:retry'],
+            'wallet_kit.command.purge_failed_pending_operations' => [PurgeFailedPendingOperationsCommand::class, 'wallet-kit:pending-operations:purge'],
+        ] as $serviceId => [$class, $name]) {
+            $definition = $container->getDefinition($serviceId);
+            self::assertSame($class, $definition->getClass());
+            self::assertSame([['command' => $name]], $definition->getTag('console.command'));
+        }
+    }
+
+    public function testProcessorsAreTaggedWithTheirPlatform(): void
+    {
+        $container = $this->createProcessedContainer([
+            'apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => ''],
+            'google' => ['serviceAccountJsonPath' => '/sa.json'],
+            'samsung' => ['partnerId' => 'p', 'privateKeyPath' => '/k.pem', 'certificateId' => 'YMtt'],
+        ]);
+
+        self::assertSame([['platform' => 'apple']], $container->getDefinition('wallet_kit.processor.apple_push')->getTag('wallet_kit.pending_operation_processor'));
+        self::assertSame([['platform' => 'google']], $container->getDefinition('wallet_kit.processor.google_api')->getTag('wallet_kit.pending_operation_processor'));
+        self::assertSame([['platform' => 'samsung']], $container->getDefinition('wallet_kit.processor.samsung_api')->getTag('wallet_kit.pending_operation_processor'));
+    }
+
+    public function testCompiledHandlerOnlyBuildsTheProcessorOfTheHandledPlatform(): void
+    {
+        $container = $this->createProcessedContainer(['google' => ['serviceAccountJsonPath' => '/sa.json']]);
+        $this->loadThrottling($container, $container->getParameter('wallet_kit.batch_config'), true);
+        $container->addCompilerPass(new PendingOperationProcessorPass());
+        $container->removeDefinition('logger');
+
+        $container->register('doctrine.orm.entity_manager', EntityManagerInterface::class)->setSynthetic(true);
+        $container->register('messenger.default_bus', MessageBusInterface::class)->setSynthetic(true);
+        foreach ($container->getDefinitions() as $definition) {
+            $definition->setPublic(true);
+        }
+
+        $container->compile();
+        $container->set('doctrine.orm.entity_manager', $this->createStub(EntityManagerInterface::class));
+        $container->set('messenger.default_bus', $this->createStub(MessageBusInterface::class));
+
+        $locator = (new \ReflectionProperty(ProcessPendingOperationsHandler::class, 'processors'))->getValue($container->get('wallet_kit.messenger.handler.process_pending_operations'));
+        self::assertInstanceOf(ServiceProviderInterface::class, $locator);
+        self::assertSame(['google'], array_keys($locator->getProvidedServices()));
+    }
+
+    public function testProcessorTagWithoutPlatformIsRejected(): void
+    {
+        $container = new ContainerBuilder();
+        $container->register('app.processor', \stdClass::class)->addTag('wallet_kit.pending_operation_processor');
+
+        $this->expectException(\Symfony\Component\DependencyInjection\Exception\InvalidArgumentException::class);
+        $this->expectExceptionMessage('needs a "platform" attribute');
+
+        (new PendingOperationProcessorPass())->process($container);
+    }
+
+    public function testTwoProcessorsForOnePlatformAreRejected(): void
+    {
+        $container = new ContainerBuilder();
+        $container->register('app.processor_a', \stdClass::class)->addTag('wallet_kit.pending_operation_processor', ['platform' => 'google']);
+        $container->register('app.processor_b', \stdClass::class)->addTag('wallet_kit.pending_operation_processor', ['platform' => 'google']);
+
+        $this->expectException(\Symfony\Component\DependencyInjection\Exception\InvalidArgumentException::class);
+        $this->expectExceptionMessage('only one processor per platform');
+
+        (new PendingOperationProcessorPass())->process($container);
+    }
+
+    public function testBundleRegistersTheProcessorPass(): void
+    {
+        $container = new ContainerBuilder();
+        (new WalletKitBundle())->build($container);
+
+        $passes = array_map(static fn (object $pass): string => $pass::class, $container->getCompilerPassConfig()->getBeforeOptimizationPasses());
+        self::assertContains(PendingOperationProcessorPass::class, $passes);
+    }
+
+    public function testGoogleAndSamsungContextDefaultsAreConfigurable(): void
+    {
+        $container = $this->createProcessedContainer([
+            'google' => ['serviceAccountJsonPath' => '/sa.json', 'issuerName' => 'ACME', 'defaultReviewStatus' => 'APPROVED'],
+            'samsung' => ['partnerId' => 'p', 'privateKeyPath' => '/k.pem', 'certificateId' => 'YMtt', 'language' => 'fr', 'appLinkName' => 'ACME'],
+        ]);
+
+        self::assertSame(['issuerName' => 'ACME', 'defaultReviewStatus' => 'APPROVED', 'defaultObjectState' => 'ACTIVE'], $container->getParameter('wallet_kit.google.defaults'));
+        self::assertSame(['language' => 'fr', 'providerName' => null, 'appLinkLogo' => null, 'appLinkName' => 'ACME', 'appLinkData' => null], $container->getParameter('wallet_kit.samsung.defaults'));
+
+        $arguments = $container->getDefinition('wallet_kit.context_factory')->getArguments();
+        self::assertSame('%wallet_kit.google.defaults%', (string) $arguments[6]);
+        self::assertSame('%wallet_kit.samsung.defaults%', (string) $arguments[7]);
+    }
+
+    public function testContextDefaultsAreNullWithoutTheirPlatform(): void
+    {
+        $container = $this->createProcessedContainer();
+
+        self::assertNull($container->getParameter('wallet_kit.google.defaults'));
+        self::assertNull($container->getParameter('wallet_kit.samsung.defaults'));
+    }
+
+    public function testGoogleDefaultReviewStatusMustBeKnown(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->createProcessedContainer(['google' => ['serviceAccountJsonPath' => '/sa.json', 'defaultReviewStatus' => 'MAYBE']]);
     }
 
     public function testContextFactoryDoesNotRequireARouter(): void

@@ -74,7 +74,7 @@ return static function (ContainerConfigurator $container): void {
             service(ApplePushNotifier::class),
             service(PassRegistrationRepositoryInterface::class),
         ])
-        ->tag('wallet_kit.pending_operation_processor')
+        ->tag('wallet_kit.pending_operation_processor', ['platform' => 'apple'])
     ;
 
     $services->set('wallet_kit.controller.apple_web_service', AppleWebServiceController::class)
