@@ -48,7 +48,6 @@ $client = new SamsungWalletClient(
 
 // === Card template ===
 $template = new CardTemplate(
-    templateRefId: (string) random_int(10 ** 17, \PHP_INT_MAX),
     title: 'WalletKit test coupon',
     countryCode: $countryCode,
     cardType: CardTypeEnum::COUPON,
@@ -60,14 +59,14 @@ echo "→ Creating Samsung card template...\n";
 $response = $client->createCardTemplate($template);
 
 if (!$response->isSuccessful()) {
-    echo "✗ API call failed: HTTP {$response->getStatusCode()}\n";
+    echo "✗ API call failed: HTTP {$response->getStatusCode()}, resultCode {$response->getResultCode()}\n";
     echo "  Body: {$response->getRawBody()}\n";
     exit(1);
 }
 
-$cardId = $response->getData()['cardId'] ?? null;
+$cardId = $response->getCardId();
 
-if (!is_string($cardId) || '' === $cardId) {
+if (null === $cardId || '' === $cardId) {
     echo "✗ API returned HTTP {$response->getStatusCode()} but no cardId was found in the body:\n";
     echo "  {$response->getRawBody()}\n";
     exit(1);

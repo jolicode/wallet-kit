@@ -54,31 +54,52 @@ The JWS header carries `cty: "AUTH"`, `ver: 3`, your `certificateId`, `partnerId
 
 ## CRUD operations
 
-[`SamsungWalletClient`](../src/Api/Samsung/SamsungWalletClient.php) wraps the Samsung Partner API. All methods return a [`SamsungApiResponse`](../src/Api/Samsung/SamsungApiResponse.php). Partner API calls go to the public service domain `https://tsapi-card.walletsvc.samsung.com` (every region).
+[`SamsungWalletClient`](../src/Api/Samsung/SamsungWalletClient.php) wraps the Samsung Partner API. All methods return a [`SamsungApiResponse`](../src/Api/Samsung/SamsungApiResponse.php). Partner API calls go to the public service domain `https://tsapi-card.walletsvc.samsung.com` (every region). With `SamsungRegionEnum::KR`, the server-initiated provisioning calls (`addCardForUser()`, `updateCardForUser()`) use the `/KR/atw/v1/…` path instead of `/atw/v1/…`.
 
 ### Card templates
 
-Card templates ("Template Management" API) are modelled by [`CardTemplate`](../src/Pass/Samsung/Model/CardTemplate.php), which is a different object from the per-user card data ([`Card`](../src/Pass/Samsung/Model/Card.php)). The client adds your partner ID (`prtnrId`), plus `cardId` when it updates a template.
+Card templates ([Template Management API](https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html)) are modelled by [`CardTemplate`](../src/Pass/Samsung/Model/CardTemplate.php), which is a different object from the per-user card data ([`Card`](../src/Pass/Samsung/Model/Card.php)). Your partner ID travels in the `x-smcs-partner-id` header and, on update, the template `cardId` in the path: neither is part of the template body.
 
 ```php
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\CardTemplateLayout;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\CardTemplateStateEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\HeaderPresetEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\LayoutEntry;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\LayoutHeader;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\LayoutPrimary;
+use Jolicode\WalletKit\Pass\Samsung\Model\Template\PrimaryPresetEnum;
 
 $template = new CardTemplate(
-    templateRefId: '1234567890123456789',   // your template ID (19 digits max)
-    title: 'Example coupon',
+    title: 'Example coupon',                // required on creation
     countryCode: 'FR',                      // required on creation
     cardType: CardTypeEnum::COUPON,         // required on creation
     subType: CardSubTypeEnum::OTHERS,       // required on creation
+    prtnrCardData: 'https://partner.example.com/cards',        // your "Get Card Data" endpoint
+    prtnrCardState: 'https://partner.example.com/cards/state', // your "Send Card State" endpoint
+    state: CardTemplateStateEnum::DRAFT,    // DRAFT (default) or VERIFYING
+    layout: new CardTemplateLayout(
+        header: new LayoutHeader(HeaderPresetEnum::LOGO_TEXT, [
+            new LayoutEntry('logo', 'logoImage'),
+            new LayoutEntry('text', 'providerName'),
+        ]),
+        primary: new LayoutPrimary(PrimaryPresetEnum::TEXT_ONLY, [
+            new LayoutEntry('title', 'title'),
+        ]),
+        // auxiliary defaults to an empty section without preset
+    ),
 );
 
 $response = $client->createCardTemplate($template);   // POST /partner/v1/card/template
-$cardId = $response->getData()['cardId'];
+$cardId = $response->getCardId();
 
-$template->title = 'Renamed coupon';
+$template = new CardTemplate(title: 'Renamed coupon', testingModeOff: true); // send only what changes
 $client->updateCardTemplate($template, $cardId);      // POST /partner/v1/card/template/{cardId}
 ```
+
+Each layout preset expects a set of `entryName` slots; see the tables in Samsung's Template Management API page. The `template` object returned by `getCardTemplate()` can be denormalized back into a `CardTemplate` (response-only keys such as `cardId` are ignored).
 
 ### Read templates
 
@@ -94,13 +115,19 @@ $response = $client->listCardTemplates(offset: 0, limit: 50);   // limit must be
 Add a card to a user's wallet from your server, then push new data to wallet cards already added (matched by `data[].refId`; requires administrator permission on the partner account):
 
 ```php
-$response = $client->addCardForUser('card-id-123', $cardData, $account); // $account is optional
-$response = $client->updateCardForUser('card-id-123', [
-    'type' => 'loyalty',
-    'subType' => 'others',
-    'data' => [/* normalized CardData entries */],
-]);
+use Jolicode\WalletKit\Api\Samsung\SamsungAccount;
+use Jolicode\WalletKit\Api\Samsung\SamsungAccountTypeEnum;
+
+$card = $built->samsung(); // a Jolicode\WalletKit\Pass\Samsung\Model\Card
+
+// POST [/KR]/atw/v1/cards/{cardId}; the account is optional
+$response = $client->addCardForUser('card-id-123', $card, new SamsungAccount(SamsungAccountTypeEnum::EMAIL, 'user@example.com'));
+
+// POST [/KR]/atw/v1/cards/{cardId}/updates
+$response = $client->updateCardForUser('card-id-123', $card);
 ```
+
+Both methods also accept arrays: the normalized `{"card": …}` envelope or the bare `card` object (`type`, `subType`, `data[]`); either way the body is wrapped in `card` exactly once. The account may be an array `['type' => 'phoneNumber', 'value' => '…']`; an unknown type throws a `\ValueError`, an empty value or one longer than 64 characters an `\InvalidArgumentException`.
 
 ### Card state
 
@@ -112,11 +139,16 @@ Card state transitions are driven through card data: set [`CardData::$state`](..
 
 ```php
 if ($response->isSuccessful()) {
-    $data = $response->getData(); // array<string, mixed>
+    $data = $response->getData();          // array<string, mixed>
+    $cardId = $response->getCardId();      // set when a template is created
 } else {
     $statusCode = $response->getStatusCode();
+    $resultCode = $response->getResultCode();       // Samsung "resultCode", null when the body has none
+    $message = $response->getResultMessage();
 }
 ```
+
+`isSuccessful()` requires a 2xx status **and**, when the body carries one, a `resultCode` of `"0"`. Bodiless answers (add / update card for user) count as successful on 2xx.
 
 A `429` status code throws a [`RateLimitException`](../src/Exception/Api/RateLimitException.php) with the `Retry-After` header value when available. Transport failures throw [`HttpRequestException`](../src/Exception/Api/HttpRequestException.php).
 
@@ -202,7 +234,7 @@ Samsung cards have a lifecycle driven by card data. Use `updateCardTemplate()` f
 | Scenario | Method | Push behavior |
 |----------|--------|---------------|
 | Change the card template (title, design, ...) | `updateCardTemplate(template, cardId)` | Implicit push |
-| Push new data to added cards | `updateCardForUser(cardId, cardData)` | Explicit push |
+| Push new data to added cards | `updateCardForUser(cardId, card)` | Explicit push |
 | Card instances changed (data or state) | `updateNotification(endpoint, cardId, type, data)` | Samsung calls Get Card Data |
 | Expire / cancel card instances | `cancelNotification(endpoint, cardId, type, data)` | Explicit |
 
@@ -292,7 +324,8 @@ use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 $helper = new IssuanceHelper();
 
 // Data Transmit Link — generate on click (e.g. in a controller that redirects).
-$cdata = (new SamsungCardTokenizer($credentials))->tokenize('CARD', ['card' => $normalizedCard]);
+// $serializer->normalize($card) already returns the {"card": …} envelope: do not wrap it again.
+$cdata = (new SamsungCardTokenizer($credentials))->tokenize('CARD', $serializer->normalize($card));
 $url = $helper->samsungAddToWalletUrl($cardId, $cdata);
 
 // Data Fetch Link — $refId must be unguessable (max 128 chars): anyone with the link can add the card.
@@ -304,7 +337,7 @@ $url = $helper->samsungDataActionUrl($cardId, $credentials->certificateId, Samsu
 
 Notes:
 
-- Samsung caps `cdata` at 2048 characters; keep the card payload small for Data Transmit Links.
+- Samsung caps `cdata` at 2048 characters: a longer token throws a [`SamsungCdataTooLongException`](../src/Exception/Api/SamsungCdataTooLongException.php) (a `\LengthException`). Keep the card payload small, or use a Data Fetch Link or `SamsungWalletClient::addCardForUser()` instead.
 - `SamsungCardTokenizer` produces a signed (JWS) token, not the JWE-in-JWS form of Samsung's full security spec. See its docblock.
 - Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `\ValueError`.
 - With the Symfony bundle, the Get Card Data endpoint behind Data Fetch Links is answered by your `SamsungCardDataProviderInterface` implementation (see [Google and Samsung callbacks](bundle.md#google-and-samsung-callbacks)).
@@ -417,7 +450,6 @@ $client = new SamsungWalletClient(
 
 // 2. Create the card template
 $response = $client->createCardTemplate(new CardTemplate(
-    templateRefId: '1234567890123456789',
     title: '15% off your next purchase',
     countryCode: 'FR',
     cardType: CardTypeEnum::COUPON,
@@ -425,10 +457,10 @@ $response = $client->createCardTemplate(new CardTemplate(
 ));
 
 if (!$response->isSuccessful()) {
-    throw new \RuntimeException('Failed to create card template: ' . $response->getStatusCode());
+    throw new \RuntimeException('Failed to create card template: ' . $response->getStatusCode() . ' / ' . $response->getResultCode());
 }
 
-$cardId = $response->getData()['cardId'];
+$cardId = $response->getCardId();
 
 // 3. Later, once a user added card "coupon-001" (Send Card State gave cc2 "fr"),
 //    notify Samsung that its content changed

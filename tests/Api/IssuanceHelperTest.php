@@ -10,6 +10,7 @@ use Jolicode\WalletKit\Api\IssuanceHelper;
 use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
+use Jolicode\WalletKit\Exception\Api\SamsungCdataTooLongException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -210,6 +211,25 @@ final class IssuanceHelperTest extends TestCase
         $this->expectException(\ValueError::class);
 
         (new IssuanceHelper())->samsungDataActionUrl($cardId, $certificateId, $action);
+    }
+
+    public function testSamsungAddToWalletUrlAcceptsCdataAtTheLimit(): void
+    {
+        $cdata = str_repeat('a', IssuanceHelper::SAMSUNG_CDATA_MAX_LENGTH);
+
+        self::assertStringEndsWith('#Clip?cdata=' . $cdata, (new IssuanceHelper())->samsungAddToWalletUrl('card-123', $cdata));
+    }
+
+    public function testSamsungAddToWalletUrlRejectsTooLongCdata(): void
+    {
+        try {
+            (new IssuanceHelper())->samsungAddToWalletUrl('card-123', str_repeat('a', 2049));
+            self::fail('SamsungCdataTooLongException expected.');
+        } catch (SamsungCdataTooLongException $e) {
+            self::assertSame(2049, $e->length);
+            self::assertSame(2048, $e->limit);
+            self::assertStringContainsString('samsungDataFetchUrl', $e->getMessage());
+        }
     }
 
     public function testAppleAddToWalletUrlRejectsNonHttps(): void

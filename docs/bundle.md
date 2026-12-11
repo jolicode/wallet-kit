@@ -1068,7 +1068,7 @@ $googleUrl = $helper->googleAddToWalletUrl($googleWalletPair);
 
 // Samsung "Data Transmit Link": card data in a short-lived "cdata" token (~30 s) — build it on click
 // ($tokenizer is the injected SamsungCardTokenizer, service wallet_kit.samsung.card_tokenizer)
-$cdata = $tokenizer->tokenize('CARD', ['card' => $normalizedCard]);
+$cdata = $tokenizer->tokenize('CARD', $serializer->normalize($samsungCard)); // already the {"card": …} envelope
 $samsungUrl = $helper->samsungAddToWalletUrl($cardTemplateId, $cdata);
 
 // Samsung "Data Fetch Link": Samsung Wallet fetches the card from the bundle's Get Card Data

@@ -8,9 +8,11 @@ use Jolicode\WalletKit\Api\Auth\SamsungRequestAuthenticator;
 use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Exception\Api\HttpRequestException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\CardTemplateNormalizer;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -55,11 +57,15 @@ final class SamsungWalletClient
 
     /**
      * Create a card template: POST /partner/v1/card/template with "ctemplate".
+     *
+     * The new template "cardId" is returned in the response (SamsungApiResponse::getCardId()).
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html
      */
     public function createCardTemplate(CardTemplate $template): SamsungApiResponse
     {
-        if (null === $template->countryCode || null === $template->cardType || null === $template->subType) {
-            throw new \InvalidArgumentException('Creating a Samsung card template requires "countryCode", "cardType" and "subType".');
+        if (null === $template->title || null === $template->countryCode || null === $template->cardType || null === $template->subType) {
+            throw new \InvalidArgumentException('Creating a Samsung card template requires "title", "countryCode", "cardType" and "subType".');
         }
 
         return $this->request('POST', '/partner/v1/card/template', 'CARD', 'ctemplate', $this->normalizeTemplate($template));
@@ -67,6 +73,8 @@ final class SamsungWalletClient
 
     /**
      * Update a card template: POST /partner/v1/card/template/{cardId} with "ctemplate".
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html
      */
     public function updateCardTemplate(CardTemplate $template, string $cardId): SamsungApiResponse
     {
@@ -75,26 +83,27 @@ final class SamsungWalletClient
             \sprintf('/partner/v1/card/template/%s', rawurlencode($cardId)),
             'CARD',
             'ctemplate',
-            $this->normalizeTemplate($template, $cardId),
+            $this->normalizeTemplate($template),
         );
     }
 
     /**
-     * Server-initiated "Add to Samsung Wallet": POST /atw/v1/cards/{cardId} with "cdata".
+     * Server-initiated "Add to Samsung Wallet": POST [/KR]/atw/v1/cards/{cardId} with "cdata".
+     *
+     * @param Card|array<string, mixed>                $card    a Card, its normalized {"card": …} envelope, or the bare "card" object
+     * @param SamsungAccount|array<string, mixed>|null $account target account; an array is {type, value}, an unknown type throws \ValueError
+     *
+     * @see https://developer.samsung.com/wallet/AdvancedIntegrations/ServerInitiatedCardProvisioning.html
      */
-    public function addCardForUser(string $cardId, array $cardData, ?array $account = null): SamsungApiResponse
+    public function addCardForUser(string $cardId, Card|array $card, SamsungAccount|array|null $account = null): SamsungApiResponse
     {
-        $path = \sprintf('/atw/v1/cards/%s', rawurlencode($cardId));
-
-        $cdata = [
-            'card' => $cardData,
-        ];
+        $cdata = $this->cardEnvelope($card);
 
         if (null !== $account) {
-            $cdata['account'] = $account;
+            $cdata['account'] = ($account instanceof SamsungAccount ? $account : SamsungAccount::fromArray($account))->toArray();
         }
 
-        return $this->request('POST', $path, 'CARD', 'cdata', $cdata);
+        return $this->request('POST', $this->atwPath(\sprintf('/atw/v1/cards/%s', rawurlencode($cardId))), 'CARD', 'cdata', $cdata);
     }
 
     /**
@@ -132,18 +141,18 @@ final class SamsungWalletClient
     }
 
     /**
-     * Pushed Updating Wallet Card: POST /atw/v1/cards/{cardId}/updates with "cdata".
+     * Pushed Updating Wallet Card: POST [/KR]/atw/v1/cards/{cardId}/updates with "cdata".
      *
      * Pushes new card data to wallet cards already added (matched by data[].refId).
      * Requires administrator permission on the partner account.
      *
-     * @param array<string, mixed> $cardData the "card" object (type, subType, data[])
+     * @param Card|array<string, mixed> $card a Card, its normalized {"card": …} envelope, or the bare "card" object (type, subType, data[])
      *
      * @see https://developer.samsung.com/wallet/AdvancedIntegrations/ServerInitiatedCardProvisioning.html
      */
-    public function updateCardForUser(string $cardId, array $cardData): SamsungApiResponse
+    public function updateCardForUser(string $cardId, Card|array $card): SamsungApiResponse
     {
-        return $this->request('POST', \sprintf('/atw/v1/cards/%s/updates', rawurlencode($cardId)), 'CARD', 'cdata', ['card' => $cardData]);
+        return $this->request('POST', $this->atwPath(\sprintf('/atw/v1/cards/%s/updates', rawurlencode($cardId))), 'CARD', 'cdata', $this->cardEnvelope($card));
     }
 
     /**
@@ -301,12 +310,9 @@ final class SamsungWalletClient
     /**
      * @return array<string, mixed>
      */
-    private function normalizeTemplate(CardTemplate $template, ?string $cardId = null): array
+    private function normalizeTemplate(CardTemplate $template): array
     {
-        $normalized = $this->normalizer->normalize($template, null, [
-            CardTemplateNormalizer::PARTNER_ID => $this->credentials->partnerId,
-            CardTemplateNormalizer::CARD_ID => $cardId,
-        ]);
+        $normalized = $this->normalizer->normalize($template);
 
         if (!\is_array($normalized) || !\array_key_exists('cardTemplate', $normalized)) {
             throw new \LogicException(\sprintf('The normalizer must turn %s into a {"cardTemplate": …} payload; register %s.', CardTemplate::class, CardTemplateNormalizer::class));
@@ -316,6 +322,34 @@ final class SamsungWalletClient
         $payload = $normalized;
 
         return $payload;
+    }
+
+    /**
+     * {"card": …} body of the add / update card calls, wrapped exactly once.
+     *
+     * @param Card|array<string, mixed> $card
+     *
+     * @return array{card: mixed}
+     */
+    private function cardEnvelope(Card|array $card): array
+    {
+        if ($card instanceof Card) {
+            $card = $this->normalizer->normalize($card);
+
+            if (!\is_array($card) || !\array_key_exists('card', $card)) {
+                throw new \LogicException(\sprintf('The normalizer must turn %s into a {"card": …} payload; register %s.', Card::class, CardNormalizer::class));
+            }
+        }
+
+        return ['card' => ['card'] === array_keys($card) ? $card['card'] : $card];
+    }
+
+    /**
+     * Prefixes a server-initiated provisioning path with the region prefix ("/KR" for Korea).
+     */
+    private function atwPath(string $path): string
+    {
+        return $this->credentials->region->getAtwPathPrefix() . $path;
     }
 
     /**
