@@ -13,6 +13,7 @@ use Jolicode\WalletKit\Bundle\Apple\ApplePersonalizationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Apple\AppleRegistrationHandlerInterface;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationOutcome;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
+use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
 use Jolicode\WalletKit\Exception\Api\UnknownPassTypeIdentifierException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -221,11 +222,30 @@ final class AppleWebServiceController
 
     /**
      * Receives the sign-up data of a personalizable pass and answers with the signed
-     * personalization token. Apple does not authenticate this request.
+     * personalization token. Apple does not authenticate this request, so the pass
+     * type certificate (which also signs manifest.json) must never act as a signing
+     * oracle: only an existing pass that still awaits personalization is accepted,
+     * and only an opaque token is signed.
      */
     public function personalizePass(Request $request, string $passTypeId, string $serialNumber): Response
     {
-        if (null === $this->personalizationHandler || !$this->packagers->has($passTypeId)) {
+        if (null === $this->personalizationHandler
+            || !$this->packagers->has($passTypeId)
+            || !$this->passProvider instanceof ApplePassPersonalizationProviderInterface
+        ) {
+            return new Response('', Response::HTTP_NOT_FOUND);
+        }
+
+        // Unknown pass, not personalizable, or already personalized: one answer for
+        // all three, so the endpoint does not reveal which serial numbers exist.
+        if (null === $this->passProvider->getAuthenticationToken($passTypeId, $serialNumber)
+            || null === $this->passProvider->getPassPersonalization($passTypeId, $serialNumber)
+        ) {
+            $this->logger->warning('Apple Wallet personalization refused: unknown or non-personalizable pass', [
+                'passTypeId' => $passTypeId,
+                'serialNumber' => $serialNumber,
+            ]);
+
             return new Response('', Response::HTTP_NOT_FOUND);
         }
 
@@ -235,7 +255,20 @@ final class AppleWebServiceController
             return new Response('', Response::HTTP_BAD_REQUEST);
         }
 
-        if (!\is_array($body) || !\array_key_exists('personalizationToken', $body) || !\is_string($body['personalizationToken']) || '' === $body['personalizationToken']) {
+        if (!\is_array($body) || !\array_key_exists('personalizationToken', $body) || !\is_string($body['personalizationToken'])) {
+            return new Response('', Response::HTTP_BAD_REQUEST);
+        }
+
+        // Sign first: the handler must never run for a request we refuse to answer.
+        try {
+            $signedToken = $this->packagers->get($passTypeId)->signPersonalizationToken($body['personalizationToken']);
+        } catch (InvalidPersonalizationTokenException) {
+            // Never log the token itself: it may be an attempt to get forged content signed.
+            $this->logger->warning('Apple Wallet personalization refused: malformed personalization token', [
+                'passTypeId' => $passTypeId,
+                'serialNumber' => $serialNumber,
+            ]);
+
             return new Response('', Response::HTTP_BAD_REQUEST);
         }
 
@@ -249,8 +282,6 @@ final class AppleWebServiceController
         }
 
         $this->personalizationHandler->onPassPersonalized($passTypeId, $serialNumber, $info);
-
-        $signedToken = $this->packagers->get($passTypeId)->signPersonalizationToken($body['personalizationToken']);
 
         return new Response($signedToken, Response::HTTP_OK, ['Content-Type' => 'application/octet-stream']);
     }

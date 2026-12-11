@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Api\Apple;
 
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Exception\Api\InvalidPersonalizationTokenException;
 use Jolicode\WalletKit\Exception\Api\MissingExtensionException;
 use Jolicode\WalletKit\Exception\Api\PackagingException;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -14,6 +15,12 @@ use Symfony\Component\Serializer\SerializerInterface;
 final class ApplePassPackager
 {
     private const RESERVED_FILENAMES = ['pass.json', 'manifest.json', 'signature', 'personalization.json'];
+
+    /**
+     * Opaque token alphabet (base64, base64url, hex, dotted tokens). It excludes "{", "}",
+     * '"', ":" and whitespace, so no JSON document — hence no manifest.json — can match.
+     */
+    private const PERSONALIZATION_TOKEN_PATTERN = '/^[A-Za-z0-9+\/=_.\-]{1,1024}$/D';
 
     private readonly string $wwdrCertificatePath;
 
@@ -196,11 +203,29 @@ final class ApplePassPackager
     }
 
     /**
+     * Whether signPersonalizationToken() accepts $personalizationToken (see PERSONALIZATION_TOKEN_PATTERN).
+     */
+    public static function isValidPersonalizationToken(string $personalizationToken): bool
+    {
+        return 1 === preg_match(self::PERSONALIZATION_TOKEN_PATTERN, $personalizationToken);
+    }
+
+    /**
      * Signs the personalization token Apple sends to the "personalize" web service
      * endpoint; the DER signature is the response body Apple expects.
+     *
+     * Only opaque tokens are signed, never JSON or manifest content: the same pass type
+     * certificate signs manifest.json, so signing arbitrary bytes would turn this method
+     * into a signing oracle able to forge a .pkpass.
+     *
+     * @throws InvalidPersonalizationTokenException when the token is not an opaque token
      */
     public function signPersonalizationToken(string $personalizationToken): string
     {
+        if (!self::isValidPersonalizationToken($personalizationToken)) {
+            throw new InvalidPersonalizationTokenException();
+        }
+
         return $this->signDetached($personalizationToken);
     }
 

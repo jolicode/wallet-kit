@@ -162,7 +162,100 @@ final class AppleWebServicePassServingTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('application/octet-stream', $response->headers->get('Content-Type'));
         self::assertNotSame('', $response->getContent());
+        $this->assertSignatureVerifies((string) $response->getContent(), 'token-xyz', self::PASS_TYPE);
         self::assertSame([[self::PASS_TYPE, 'SERIAL-001', ['emailAddress' => 'jane@example.com', 'fullName' => 'Jane Doe']]], $handler->calls);
+    }
+
+    public function testPersonalizeOfUnknownSerialIsNotFoundAndSignsNothing(): void
+    {
+        $handler = new SpyPersonalizationHandler();
+        $controller = $this->controller(new ServingPassProvider($this->iconPath), $this->packager(self::PASS_TYPE), $handler);
+
+        $response = $controller->personalizePass(self::personalizeRequest(self::forgedManifest()), self::PASS_TYPE, 'DOES-NOT-EXIST');
+
+        self::assertSame(404, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+        self::assertSame([], $handler->calls);
+    }
+
+    public function testPersonalizeRefusesToSignManifestContentForAPersonalizablePass(): void
+    {
+        $handler = new SpyPersonalizationHandler();
+        $controller = $this->controller(new ServingPassProvider($this->iconPath), $this->packager(self::PASS_TYPE), $handler);
+
+        $response = $controller->personalizePass(self::personalizeRequest(self::forgedManifest()), self::PASS_TYPE, 'SERIAL-001');
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+        self::assertSame([], $handler->calls);
+    }
+
+    public function testPersonalizeOfNonPersonalizablePassIsNotFound(): void
+    {
+        $handler = new SpyPersonalizationHandler();
+        $controller = $this->controller(new ServingPassProvider($this->iconPath, personalizable: false), $this->packager(self::PASS_TYPE), $handler);
+
+        $response = $controller->personalizePass(self::personalizeRequest('token-xyz'), self::PASS_TYPE, 'SERIAL-001');
+
+        self::assertSame(404, $response->getStatusCode());
+        self::assertSame([], $handler->calls);
+    }
+
+    public function testPersonalizeWithoutPersonalizationProviderIsNotFound(): void
+    {
+        $handler = new SpyPersonalizationHandler();
+        $controller = $this->controller(new NonPersonalizingPassProvider(), $this->packager(self::PASS_TYPE), $handler);
+
+        $response = $controller->personalizePass(self::personalizeRequest('token-xyz'), self::PASS_TYPE, 'SERIAL-001');
+
+        self::assertSame(404, $response->getStatusCode());
+        self::assertSame([], $handler->calls);
+    }
+
+    public function testPersonalizeOfUnknownPassTypeIsNotFound(): void
+    {
+        $handler = new SpyPersonalizationHandler();
+        $registry = new ApplePassPackagerRegistry([], $this->packager(self::PASS_TYPE), self::PASS_TYPE);
+        $controller = $this->controller(new ServingPassProvider($this->iconPath), $registry, $handler);
+
+        $response = $controller->personalizePass(self::personalizeRequest('token-xyz'), 'pass.com.other', 'SERIAL-001');
+
+        self::assertSame(404, $response->getStatusCode());
+        self::assertSame([], $handler->calls);
+    }
+
+    private function assertSignatureVerifies(string $signature, string $content, string $passTypeId): void
+    {
+        if (!\is_string(shell_exec('command -v openssl'))) {
+            return;
+        }
+
+        $contentFile = $this->dir . '/content';
+        $signatureFile = $this->dir . '/signature';
+        file_put_contents($contentFile, $content);
+        file_put_contents($signatureFile, $signature);
+
+        exec(\sprintf(
+            'openssl cms -verify -binary -inform DER -in %s -content %s -CAfile %s 2>&1',
+            escapeshellarg($signatureFile),
+            escapeshellarg($contentFile),
+            escapeshellarg($this->dir . '/wwdr-' . $passTypeId . '.pem'),
+        ), $outLines, $exitCode);
+
+        self::assertSame(0, $exitCode, implode("\n", $outLines));
+    }
+
+    private static function personalizeRequest(string $token): Request
+    {
+        return Request::create('/x', 'POST', content: json_encode([
+            'personalizationToken' => $token,
+            'requiredPersonalizationInfo' => ['fullName' => 'Mallory'],
+        ], \JSON_THROW_ON_ERROR));
+    }
+
+    private static function forgedManifest(): string
+    {
+        return json_encode(['pass.json' => sha1('forged'), 'icon.png' => sha1('icon')], \JSON_THROW_ON_ERROR);
     }
 
     public function testPersonalizeWithoutHandlerIsNotFound(): void
@@ -191,9 +284,13 @@ final class AppleWebServicePassServingTest extends TestCase
  */
 final class ServingPassProvider implements ApplePassProviderInterface, ApplePassLocalizationProviderInterface, ApplePassPersonalizationProviderInterface
 {
+    /**
+     * @param list<string> $knownSerials
+     */
     public function __construct(
         private readonly string $iconPath,
         private readonly bool $personalizable = true,
+        private readonly array $knownSerials = ['SERIAL-001'],
     ) {
     }
 
@@ -224,9 +321,9 @@ final class ServingPassProvider implements ApplePassProviderInterface, ApplePass
         return [];
     }
 
-    public function getAuthenticationToken(string $passTypeIdentifier, string $serialNumber): string
+    public function getAuthenticationToken(string $passTypeIdentifier, string $serialNumber): ?string
     {
-        return 'token-A';
+        return \in_array($serialNumber, $this->knownSerials, true) ? 'token-A' : null;
     }
 
     public function getLastModified(string $passTypeIdentifier, string $serialNumber): ?\DateTimeImmutable
@@ -241,6 +338,10 @@ final class ServingPassProvider implements ApplePassProviderInterface, ApplePass
 
     public function getPassPersonalization(string $passTypeIdentifier, string $serialNumber): ?Personalization
     {
+        if (!\in_array($serialNumber, $this->knownSerials, true)) {
+            return null;
+        }
+
         return $this->personalizable ? new Personalization([PersonalizationFieldEnum::NAME], 'Join the club') : null;
     }
 }
@@ -256,5 +357,38 @@ final class SpyPersonalizationHandler implements ApplePersonalizationHandlerInte
     public function onPassPersonalized(string $passTypeIdentifier, string $serialNumber, array $requiredPersonalizationInfo): void
     {
         $this->calls[] = [$passTypeIdentifier, $serialNumber, $requiredPersonalizationInfo];
+    }
+}
+
+/**
+ * Provider without ApplePassPersonalizationProviderInterface: its passes are never personalizable.
+ *
+ * @internal
+ */
+final class NonPersonalizingPassProvider implements ApplePassProviderInterface
+{
+    public function getPass(string $passTypeIdentifier, string $serialNumber): BuiltWalletPass
+    {
+        throw new \LogicException('Not used.');
+    }
+
+    public function getPassImages(string $passTypeIdentifier, string $serialNumber): array
+    {
+        return [];
+    }
+
+    public function getUpdatedSerialNumbers(string $passTypeIdentifier, \DateTimeInterface $since): array
+    {
+        return [];
+    }
+
+    public function getAuthenticationToken(string $passTypeIdentifier, string $serialNumber): string
+    {
+        return 'token-A';
+    }
+
+    public function getLastModified(string $passTypeIdentifier, string $serialNumber): ?\DateTimeImmutable
+    {
+        return null;
     }
 }

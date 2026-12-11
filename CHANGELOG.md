@@ -20,6 +20,10 @@
 - **Google save link `origins` claim** — new `origins` constructor argument (bundle: `google.saveLinkOrigins`); the claim is always sent.
 - **Google save link length check** — links above 1800 characters throw `SaveLinkTooLongException`.
 
+### Security
+
+- **Apple `personalize` endpoint no longer signs arbitrary content (behaviour change)** — the unauthenticated `POST …/personalize` route signed any token for any serial number with the pass type certificate, which also signs `manifest.json`: sending a manifest as the "token" returned a valid signature, enough to forge a `.pkpass`. The endpoint now answers `404` unless the pass exists and still awaits personalization (`getAuthenticationToken()` and `getPassPersonalization()` both non-null), `400` for anything but an opaque token, and calls `ApplePersonalizationHandlerInterface::onPassPersonalized()` only after signing. `ApplePassPackager::signPersonalizationToken()` itself rejects non-opaque tokens with `InvalidPersonalizationTokenException` (new `isValidPersonalizationToken()` helper). Applications whose pass provider does not implement `ApplePassPersonalizationProviderInterface` now get `404` on this route.
+
 ### Changed
 
 - **Spec checks** — `spec:check:apple` and `spec:check:samsung` now compare the models with Apple's and Samsung's published specs (the JSON keysets become upstream snapshots, plus hand-curated allowlists in `tools/spec/allowlist/`) instead of with a file generated from the models themselves. `spec:diff:google --properties` parses multi-line phpstan shapes correctly and fails on missing non-deprecated properties. CI runs all spec commands, and `cs-check` / `phpstan` go through `castor qa:*` again (`castor-php/php-qa` bumped for Castor ≥ 1.8).
