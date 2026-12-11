@@ -51,7 +51,7 @@ return static function (ContainerConfigurator $container): void {
             service('wallet_kit.serializer'),
             service('logger')->nullOnInvalid(),
         ])
-        ->tag('wallet_kit.pending_operation_processor')
+        ->tag('wallet_kit.pending_operation_processor', ['platform' => 'google'])
     ;
 
     $services->set('wallet_kit.google.save_link_generator', GoogleSaveLinkGenerator::class)

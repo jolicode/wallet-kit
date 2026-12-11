@@ -11,9 +11,11 @@ use Jolicode\WalletKit\Bundle\Processor\PendingOperationProcessorInterface;
 use Jolicode\WalletKit\Bundle\Processor\ProcessResult;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
+use Jolicode\WalletKit\Exception\Api\PermanentOperationFailureException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -36,6 +38,16 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
      */
     private function handler(PendingOperationProcessorInterface $processor, int $interval = 7, ?array $batchConfig = null): ProcessPendingOperationsHandler
     {
+        return new ProcessPendingOperationsHandler(
+            $this->repository,
+            $this->bus(),
+            new ServiceLocator([$processor->supports()->value => static fn (): PendingOperationProcessorInterface => $processor]),
+            $batchConfig ?? ['apple' => ['pushBatchSize' => 50, 'pushBatchInterval' => $interval]],
+        );
+    }
+
+    private function bus(): MessageBusInterface
+    {
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps = []): Envelope {
             $envelope = Envelope::wrap($message, $stamps);
@@ -44,12 +56,7 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
             return $envelope;
         });
 
-        return new ProcessPendingOperationsHandler(
-            $this->repository,
-            $bus,
-            [$processor],
-            $batchConfig ?? ['apple' => ['pushBatchSize' => 50, 'pushBatchInterval' => $interval]],
-        );
+        return $bus;
     }
 
     private static function processor(\Closure $process, WalletPlatformEnum $platform = WalletPlatformEnum::APPLE): PendingOperationProcessorInterface
@@ -152,7 +159,7 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         return static fn (): ProcessResult => throw new \LogicException('The processor must not be called.');
     }
 
-    public function testUnknownPlatformIsIgnored(): void
+    public function testGroupOfAPlatformWithoutProcessorIsFailed(): void
     {
         $this->repository->queue = [self::operation('1')];
         $handler = $this->handler(self::processor(self::neverCalled()));
@@ -160,9 +167,87 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::GOOGLE, 'batch'));
 
         self::assertSame(0, $this->repository->resetStaleCalls);
-        self::assertSame([], $this->repository->dequeueLimits);
+        self::assertSame([], $this->repository->dequeueLimits, 'nothing is claimed');
+        self::assertSame([['batch', 'No processor is registered for platform "google": configure wallet_kit.google or purge these operations.']], $this->repository->failedGroups);
+        self::assertSame([], $this->dispatched, 'no retry: nothing will ever process them');
+    }
+
+    public function testProcessorThatCannotBeCreatedDelaysTheGroupWithoutClaimingIt(): void
+    {
+        $this->repository->queue = [self::operation('1')];
+
+        $handler = new ProcessPendingOperationsHandler(
+            $this->repository,
+            $this->bus(),
+            new ServiceLocator(['apple' => static fn (): PendingOperationProcessorInterface => throw new \RuntimeException('Unreadable APNs key.')]),
+            ['apple' => ['pushBatchSize' => 50, 'pushBatchInterval' => 30]],
+        );
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertSame([], $this->repository->dequeueLimits, 'nothing is claimed');
+        self::assertSame([], $this->repository->failedCalls);
+        self::assertSame([], $this->repository->failedGroups, 'a configuration fix must not lose operations');
         self::assertCount(1, $this->repository->queue);
-        self::assertSame([], $this->dispatched);
+        self::assertCount(1, $this->dispatched);
+        self::assertSame(300000, $this->dispatched[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    public function testABrokenProcessorDoesNotPreventOtherPlatforms(): void
+    {
+        $googleOperation = new PendingOperation(WalletPlatformEnum::GOOGLE, 'batch', []);
+        $this->repository->queue = [$googleOperation];
+        $this->repository->pendingOverride = 0;
+
+        $handler = new ProcessPendingOperationsHandler(
+            $this->repository,
+            $this->bus(),
+            new ServiceLocator([
+                'samsung' => static fn (): PendingOperationProcessorInterface => throw new \RuntimeException('Unreadable Samsung key.'),
+                'google' => static fn (): PendingOperationProcessorInterface => self::processor(self::succeedAll(), WalletPlatformEnum::GOOGLE),
+            ]),
+            [],
+        );
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::GOOGLE, 'batch'));
+
+        self::assertSame([[$googleOperation]], $this->repository->successCalls);
+    }
+
+    public function testPermanentFailuresAreFailedAtOnce(): void
+    {
+        [$op1, $op2] = [self::operation('1'), self::operation('2')];
+        $this->repository->queue = [$op1, $op2];
+        $this->repository->pendingOverride = 0;
+
+        $handler = $this->handler(self::processor(static function () use ($op1, $op2): ProcessResult {
+            $result = new ProcessResult();
+            $result->addFailure($op1, 'HTTP 404', true);
+            $result->addFailure($op2, 'HTTP 503');
+
+            return $result;
+        }));
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        // maxAttempts 0: the repository moves the operation to "failed" whatever its attempts.
+        self::assertSame([
+            [[$op1], 'HTTP 404', 0],
+            [[$op2], 'HTTP 503', 5],
+        ], $this->repository->failedCalls);
+    }
+
+    public function testThrownPermanentFailureFailsTheBatchAtOnce(): void
+    {
+        $op = self::operation('1');
+        $this->repository->queue = [$op];
+        $this->repository->pendingOverride = 0;
+
+        $handler = $this->handler(self::processor(static fn (): ProcessResult => throw new PermanentOperationFailureException('corrupt')));
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertSame([[[$op], 'corrupt', 0]], $this->repository->failedCalls);
     }
 
     public function testEmptyDequeueDoesNothing(): void
@@ -315,6 +400,9 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     /** @var list<list<PendingOperation>> */
     public array $releaseCalls = [];
 
+    /** @var list<array{string, string}> */
+    public array $failedGroups = [];
+
     public function enqueue(array $operations): void
     {
         array_push($this->queue, ...$operations);
@@ -364,5 +452,34 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
     public function findPendingBatchGroups(): array
     {
         return [];
+    }
+
+    public function failPendingBatchGroup(string $batchGroupId, string $error): int
+    {
+        $this->failedGroups[] = [$batchGroupId, $error];
+        $count = \count($this->queue);
+        $this->queue = [];
+
+        return $count;
+    }
+
+    public function findFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, int $limit = 50, int $offset = 0): array
+    {
+        return [];
+    }
+
+    public function countFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
+    }
+
+    public function retryFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?array $ids = null): array
+    {
+        return [];
+    }
+
+    public function purgeFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
     }
 }

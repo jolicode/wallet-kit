@@ -9,7 +9,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
-use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_locator;
 
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
@@ -32,7 +32,10 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service(PendingOperationRepositoryInterface::class),
             service('messenger.default_bus'),
-            tagged_iterator('wallet_kit.pending_operation_processor'),
+            // Processors keyed by platform. Lazy: a processor (and its client,
+            // credentials) is only built when a batch of its platform is processed,
+            // so one broken platform cannot break the others.
+            tagged_locator('wallet_kit.pending_operation_processor', 'platform'),
             param('wallet_kit.batch_config'),
             service('logger')->nullOnInvalid(),
         ])

@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Bundle;
 
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
+use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
+use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
+use Jolicode\WalletKit\Builder\GoogleWalletContext;
+use Jolicode\WalletKit\Builder\SamsungWalletContext;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Routing\Generator\UrlGenerator;
@@ -100,5 +106,38 @@ final class WalletContextFactoryTest extends TestCase
 
         self::assertTrue($context->hasApple());
         self::assertNull($context->apple?->webServiceURL);
+    }
+
+    public function testGoogleAndSamsungDefaultsComeFromTheConfiguration(): void
+    {
+        $factory = new WalletContextFactory(
+            null,
+            null,
+            new GoogleCredentials('/sa.json'),
+            new SamsungCredentials('partner', '/key.pem', 'cert'),
+            googleDefaults: ['issuerName' => 'ACME', 'defaultReviewStatus' => 'APPROVED', 'defaultObjectState' => 'INACTIVE'],
+            samsungDefaults: ['language' => 'fr', 'providerName' => 'ACME', 'appLinkLogo' => 'https://example.com/logo.png', 'appLinkName' => 'ACME', 'appLinkData' => 'https://example.com'],
+        );
+
+        $context = $factory->createContext();
+
+        // Defaults alone do not enable a platform: ids are per pass.
+        self::assertFalse($context->hasGoogle());
+        self::assertFalse($context->hasSamsung());
+
+        $context = $context->withGoogle('issuer.class', 'issuer.object')->withSamsung('ref-1');
+
+        self::assertEquals(new GoogleWalletContext('issuer.class', 'issuer.object', ReviewStatusEnum::APPROVED, StateEnum::INACTIVE, 'ACME'), $context->google);
+        self::assertEquals(new SamsungWalletContext('ref-1', 'fr', 'https://example.com/logo.png', 'ACME', 'https://example.com', 'ACME'), $context->samsung);
+    }
+
+    public function testDefaultsOfUnconfiguredPlatformsAreIgnored(): void
+    {
+        $factory = new WalletContextFactory(null, null, googleDefaults: ['issuerName' => 'ACME'], samsungDefaults: ['language' => 'fr']);
+
+        $context = $factory->createContext();
+
+        self::assertNull($context->googleDefaults);
+        self::assertNull($context->samsungDefaults);
     }
 }

@@ -10,12 +10,14 @@ use Jolicode\WalletKit\Api\Samsung\SamsungWalletClient;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
+use Jolicode\WalletKit\Exception\Api\PermanentOperationFailureException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerExceptionInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 final class SamsungApiProcessor implements PendingOperationProcessorInterface
@@ -56,16 +58,43 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
                 break;
             } catch (\Throwable $e) {
                 // Poison pills stay visible: corrupt payloads / typo'd operation
-                // types are recorded as failures, never silently dropped.
+                // types are recorded as failures, never silently dropped. Those
+                // that can never succeed are failed at once instead of retried.
+                $permanent = self::isPermanent($e);
+
                 $this->logger->error('Samsung operation processing failed.', [
                     'operation_id' => $operation->id,
+                    'permanent' => $permanent,
                     'exception' => $e,
                 ]);
-                $result->addFailure($operation, $e->getMessage());
+                $result->addFailure($operation, $e->getMessage(), $permanent);
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Whether retrying the operation can never help: Samsung refused the request
+     * itself (400 invalid request, 404 unknown card) or the payload / operation
+     * type is corrupt. Authentication (401/403), server (5xx) and transport
+     * errors stay retryable.
+     */
+    private static function isPermanent(\Throwable $e): bool
+    {
+        if ($e instanceof RateLimitException) {
+            return false;
+        }
+
+        if ($e instanceof ApiResponseException) {
+            return \in_array($e->statusCode, [400, 404], true);
+        }
+
+        return $e instanceof PermanentOperationFailureException
+            || $e instanceof UnknownOperationTypeException
+            || $e instanceof \InvalidArgumentException
+            || $e instanceof \ValueError
+            || $e instanceof SerializerExceptionInterface;
     }
 
     private function processOperation(PendingOperation $operation): void
@@ -82,7 +111,7 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
             'create' => $this->require($payload, ['cardTemplate'], $operationType, fn (array $payload): mixed => $this->client->createCardTemplate($this->denormalizeTemplate($payload['cardTemplate']))),
             'update' => $this->require($payload, ['cardTemplate', 'cardId'], $operationType, fn (array $payload): mixed => $this->client->updateCardTemplate($this->denormalizeTemplate($payload['cardTemplate']), (string) $payload['cardId'])),
             'push' => $this->require($payload, ['cardId', 'cardType', 'refId', 'state'], $operationType, fn (array $payload): mixed => $this->client->updateNotification(
-                self::serverEndpoint($payload),
+                self::serverEndpoint($payload, $operationType),
                 (string) $payload['cardId'],
                 CardTypeEnum::from((string) $payload['cardType']),
                 [self::updateEntry($payload)],
@@ -91,6 +120,19 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
                 (string) $payload['cardId'],
                 self::arrayPayload($payload['cardData'], 'cardData'),
                 \array_key_exists('account', $payload) && null !== $payload['account'] ? self::arrayPayload($payload['account'], 'account') : null,
+            )),
+            'cancel' => $this->require($payload, ['cardId', 'cardType', 'entries'], $operationType, fn (array $payload): mixed => $this->client->cancelNotification(
+                self::serverEndpoint($payload, $operationType),
+                (string) $payload['cardId'],
+                CardTypeEnum::from((string) $payload['cardType']),
+                self::listPayload($payload['entries'], 'entries'),
+            )),
+            'send_notification' => $this->require($payload, ['cardId', 'templateId', 'refIds'], $operationType, fn (array $payload): mixed => $this->client->sendNotification(
+                self::serverEndpoint($payload, $operationType),
+                (string) $payload['cardId'],
+                (string) $payload['templateId'],
+                array_map('strval', self::listPayload($payload['refIds'], 'refIds')),
+                \array_key_exists('variables', $payload) && null !== $payload['variables'] ? self::arrayPayload($payload['variables'], 'variables') : [],
             )),
             default => throw new UnknownOperationTypeException($operationType),
         };
@@ -130,18 +172,30 @@ final class SamsungApiProcessor implements PendingOperationProcessorInterface
     }
 
     /**
+     * @return list<mixed>
+     */
+    private static function listPayload(mixed $value, string $key): array
+    {
+        if (!\is_array($value) || [] === $value || !array_is_list($value)) {
+            throw new \InvalidArgumentException(\sprintf('"%s" must be a non-empty list in Samsung operation payload.', $key));
+        }
+
+        return $value;
+    }
+
+    /**
      * Private domain ("callback" from Send Card State) when given, else the public domain with "cc2".
      *
      * @param array<string, mixed> $payload
      */
-    private static function serverEndpoint(array $payload): SamsungServerEndpoint
+    private static function serverEndpoint(array $payload, string $operationType): SamsungServerEndpoint
     {
         if (\array_key_exists('callback', $payload) && null !== $payload['callback']) {
             return SamsungServerEndpoint::callback((string) $payload['callback']);
         }
 
         if (!\array_key_exists('cc2', $payload) || null === $payload['cc2']) {
-            throw new \InvalidArgumentException('Missing "cc2" or "callback" in Samsung "push" operation payload.');
+            throw new \InvalidArgumentException(\sprintf('Missing "cc2" or "callback" in Samsung "%s" operation payload.', $operationType));
         }
 
         return SamsungServerEndpoint::publicDomain((string) $payload['cc2']);

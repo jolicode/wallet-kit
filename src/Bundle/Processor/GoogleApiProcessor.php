@@ -11,10 +11,12 @@ use Jolicode\WalletKit\Builder\NormalizedGoogleWalletPair;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\ApiResponseException;
+use Jolicode\WalletKit\Exception\Api\PermanentOperationFailureException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerExceptionInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 final class GoogleApiProcessor implements PendingOperationProcessorInterface
@@ -55,16 +57,49 @@ final class GoogleApiProcessor implements PendingOperationProcessorInterface
                 break;
             } catch (\Throwable $e) {
                 // Poison pills stay visible: corrupt payloads / typo'd operation
-                // types are recorded as failures, never silently dropped.
+                // types are recorded as failures, never silently dropped. Those
+                // that can never succeed are failed at once instead of retried.
+                $permanent = self::isPermanent($e, self::operationType($operation));
+
                 $this->logger->error('Google operation processing failed.', [
                     'operation_id' => $operation->id,
+                    'permanent' => $permanent,
                     'exception' => $e,
                 ]);
-                $result->addFailure($operation, $e->getMessage());
+                $result->addFailure($operation, $e->getMessage(), $permanent);
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Whether retrying the operation can never help: Google refused the request
+     * itself (400 invalid resource, 404 unknown resource, 409 on a creation of a
+     * resource that already exists) or the payload / operation type is corrupt.
+     * Authentication (401/403), server (5xx) and transport errors stay retryable.
+     */
+    private static function isPermanent(\Throwable $e, string $operationType): bool
+    {
+        if ($e instanceof RateLimitException) {
+            return false;
+        }
+
+        if ($e instanceof ApiResponseException) {
+            return \in_array($e->statusCode, [400, 404], true)
+                || (409 === $e->statusCode && \in_array($operationType, ['create_class', 'create_object'], true));
+        }
+
+        return $e instanceof PermanentOperationFailureException
+            || $e instanceof UnknownOperationTypeException
+            || $e instanceof \InvalidArgumentException
+            || $e instanceof \ValueError
+            || $e instanceof SerializerExceptionInterface;
+    }
+
+    private static function operationType(PendingOperation $operation): string
+    {
+        return \array_key_exists('operationType', $operation->payload) ? (string) $operation->payload['operationType'] : '';
     }
 
     private function processOperation(PendingOperation $operation): void

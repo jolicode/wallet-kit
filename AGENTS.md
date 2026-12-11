@@ -87,7 +87,9 @@ Verticals: Generic, Offer, Loyalty, EventTicket, Flight, Transit, GiftCard — e
 | `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces + Doctrine implementations |
 | `Bundle\Entity\` | PassRegistration, PendingOperation Doctrine entities |
 | `Bundle\Messenger\` | ProcessPendingOperationsMessage + Handler (Symfony Messenger) |
-| `Bundle\Processor\` | PendingOperationProcessorInterface + Apple/Google/Samsung processors |
+| `Bundle\Processor\` | PendingOperationProcessorInterface + Apple/Google/Samsung processors (looked up lazily by the `platform` tag attribute) |
+| `Bundle\Command\` | Pending-operation console commands (recover, list / retry / purge failed) |
+| `Bundle\DependencyInjection\Compiler\` | PendingOperationProcessorPass (validates processor tags) |
 | `Bundle\Push\` | ThrottledPushDispatcher (Apple) |
 | `Bundle\Google\` | ThrottledGoogleDispatcher, GoogleCallbackHandlerInterface |
 | `Bundle\Samsung\` | ThrottledSamsungDispatcher, SamsungCallbackHandlerInterface |

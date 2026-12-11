@@ -188,6 +188,141 @@ final class DoctrinePendingOperationRepositoryTest extends TestCase
         self::assertSame('processing', $this->row((int) $fresh->id)['status']);
     }
 
+    public function testEnqueueWritesOnlyTheOperationsNotTheCallersUnitOfWork(): void
+    {
+        $registration = new PassRegistration('device', 'pass.com.example', 'SERIAL', 'token');
+        $this->entityManager->persist($registration);
+        $this->entityManager->flush();
+
+        // Pending changes of the application, not meant to be written yet.
+        $registration->updatePushToken('not-yet');
+        $unflushed = new PassRegistration('device-2', 'pass.com.example', 'SERIAL-2', 'token-2');
+        $this->entityManager->persist($unflushed);
+
+        [$operation] = $this->enqueue(1);
+
+        self::assertNotNull($operation->id);
+        self::assertSame(['status' => 'pending', 'attempts' => 0, 'last_error' => null, 'processing_started_at' => null], $this->row($operation->id));
+        self::assertSame(['n' => 0], json_decode((string) $this->entityManager->getConnection()->fetchOne('SELECT payload FROM wallet_kit_pending_operation WHERE id = ?', [$operation->id]), true));
+
+        $connection = $this->entityManager->getConnection();
+        self::assertSame('token', $connection->fetchOne('SELECT push_token FROM wallet_kit_pass_registration WHERE device_id = ?', ['device']));
+        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM wallet_kit_pass_registration'));
+        self::assertFalse($this->entityManager->contains($operation), 'the operations are not added to the unit of work');
+
+        // The enqueued rows are claimable as usual.
+        self::assertSame([$operation->id], array_map(static fn (PendingOperation $op): ?int => $op->id, $this->repository->dequeue('batch-a', 10)));
+    }
+
+    public function testEnqueueGivesEachOperationItsOwnId(): void
+    {
+        $operations = $this->enqueue(3);
+
+        $ids = array_map(static fn (PendingOperation $op): ?int => $op->id, $operations);
+        self::assertSame($ids, array_map('intval', $this->entityManager->getConnection()->fetchFirstColumn('SELECT id FROM wallet_kit_pending_operation ORDER BY id')));
+        self::assertCount(3, array_unique($ids));
+    }
+
+    /**
+     * @param list<PendingOperation> $operations
+     */
+    private function markFailedNow(array $operations, string $error = 'boom'): void
+    {
+        foreach ($operations as $operation) {
+            $this->entityManager->getConnection()->executeStatement(
+                'UPDATE wallet_kit_pending_operation SET status = ?, attempts = 5, last_error = ? WHERE id = ?',
+                ['failed', $error, $operation->id],
+            );
+        }
+    }
+
+    public function testFailPendingBatchGroupFailsPendingAndProcessingRowsOfThatGroupOnly(): void
+    {
+        [$claimed, $pending] = $this->enqueue(2);
+        [$other] = $this->enqueue(1, 'batch-b');
+        $this->repository->dequeue('batch-a', 1);
+
+        self::assertSame(2, $this->repository->failPendingBatchGroup('batch-a', 'No processor.'));
+
+        self::assertSame(['status' => 'failed', 'attempts' => 1, 'last_error' => 'No processor.', 'processing_started_at' => null], $this->row((int) $claimed->id));
+        self::assertSame('failed', $this->row((int) $pending->id)['status']);
+        self::assertSame('pending', $this->row((int) $other->id)['status']);
+    }
+
+    public function testFindAndCountFailedFilterByPlatformAndBatchGroup(): void
+    {
+        $appleA = $this->enqueue(2, 'batch-a', WalletPlatformEnum::APPLE);
+        $googleB = $this->enqueue(1, 'batch-b', WalletPlatformEnum::GOOGLE);
+        $this->enqueue(1, 'batch-c', WalletPlatformEnum::GOOGLE); // still pending
+        $this->markFailedNow([...$appleA, ...$googleB]);
+
+        $ids = static fn (array $operations): array => array_map(static fn (PendingOperation $op): ?int => $op->id, $operations);
+
+        self::assertSame($ids([...$appleA, ...$googleB]), $ids($this->repository->findFailed()));
+        self::assertSame($ids($googleB), $ids($this->repository->findFailed(WalletPlatformEnum::GOOGLE)));
+        self::assertSame($ids([$appleA[1]]), $ids($this->repository->findFailed(null, 'batch-a', 1, 1)));
+
+        $failed = $this->repository->findFailed(WalletPlatformEnum::GOOGLE)[0];
+        self::assertSame(PendingOperationStatusEnum::FAILED, $failed->status);
+        self::assertSame('boom', $failed->lastError);
+
+        self::assertSame(3, $this->repository->countFailed());
+        self::assertSame(2, $this->repository->countFailed(WalletPlatformEnum::APPLE));
+        self::assertSame(0, $this->repository->countFailed(WalletPlatformEnum::GOOGLE, 'batch-a'));
+        self::assertSame(1, $this->repository->countFailed(ids: [(int) $appleA[0]->id, (int) $appleA[0]->id + 1000]));
+        self::assertSame(0, $this->repository->countFailed(ids: []));
+    }
+
+    public function testRetryFailedRequeuesMatchingRowsAndReportsTheirGroups(): void
+    {
+        $appleA = $this->enqueue(2, 'batch-a', WalletPlatformEnum::APPLE);
+        $googleB = $this->enqueue(1, 'batch-b', WalletPlatformEnum::GOOGLE);
+        $this->markFailedNow([...$appleA, ...$googleB]);
+
+        self::assertSame(
+            [['platform' => WalletPlatformEnum::APPLE, 'batchGroupId' => 'batch-a', 'count' => 1]],
+            $this->repository->retryFailed(ids: [(int) $appleA[1]->id]),
+        );
+        self::assertSame(['status' => 'pending', 'attempts' => 0, 'last_error' => null, 'processing_started_at' => null], $this->row((int) $appleA[1]->id));
+        self::assertSame('failed', $this->row((int) $appleA[0]->id)['status']);
+
+        self::assertSame(
+            [
+                ['platform' => WalletPlatformEnum::APPLE, 'batchGroupId' => 'batch-a', 'count' => 1],
+                ['platform' => WalletPlatformEnum::GOOGLE, 'batchGroupId' => 'batch-b', 'count' => 1],
+            ],
+            $this->repository->retryFailed(),
+        );
+        self::assertSame(0, $this->repository->countFailed());
+        self::assertSame([], $this->repository->retryFailed());
+    }
+
+    public function testRetryFailedLeavesPendingRowsAlone(): void
+    {
+        $this->enqueue(1, 'batch-a', WalletPlatformEnum::GOOGLE);
+
+        self::assertSame([], $this->repository->retryFailed(WalletPlatformEnum::GOOGLE));
+    }
+
+    public function testPurgeFailedDeletesOnlyMatchingFailedRows(): void
+    {
+        [$old, $recent] = $this->enqueue(2, 'batch-a', WalletPlatformEnum::SAMSUNG);
+        [$pending] = $this->enqueue(1, 'batch-a', WalletPlatformEnum::SAMSUNG);
+        $this->markFailedNow([$old, $recent]);
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE wallet_kit_pending_operation SET created_at = ? WHERE id = ?',
+            [(new \DateTimeImmutable('-40 days'))->format('Y-m-d H:i:s'), $old->id],
+        );
+
+        self::assertSame(0, $this->repository->purgeFailed(WalletPlatformEnum::APPLE));
+        self::assertSame(1, $this->repository->purgeFailed(olderThan: new \DateTimeImmutable('-30 days')));
+        self::assertSame(1, $this->repository->countFailed());
+        self::assertSame(1, $this->repository->purgeFailed(WalletPlatformEnum::SAMSUNG, 'batch-a', null, [(int) $recent->id, (int) $pending->id]));
+
+        self::assertSame(0, $this->repository->countFailed());
+        self::assertSame('pending', $this->row((int) $pending->id)['status'], 'pending rows are never purged');
+    }
+
     public function testFindPendingBatchGroups(): void
     {
         $this->enqueue(2, 'batch-a', WalletPlatformEnum::APPLE);

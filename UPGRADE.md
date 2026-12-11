@@ -97,6 +97,16 @@ Required-field validation runs after `mutateGoogle()` / `mutateSamsung()`, so a 
 - **Apple web service URL** — when the generated URL isn't HTTPS (for example `http://localhost` from a command), passes are now built without `webServiceURL` instead of with an unusable one. Set `apple.webServiceUrl` to issue updatable passes from the CLI or workers.
 - **Recovery** — schedule `bin/console wallet-kit:pending-operations:recover` (see [docs/bundle.md](docs/bundle.md#recovery)).
 
+## Pending-operation queue hardening (unreleased)
+
+- **Custom `PendingOperationRepositoryInterface`** — implement `failPendingBatchGroup()`, `findFailed()`, `countFailed()`, `retryFailed()` and `purgeFailed()` (see [docs/bundle.md](docs/bundle.md#custom-repository-implementations)). `enqueue()` must only write the given operations.
+- **`DoctrinePendingOperationRepository::enqueue()`** — inserts the rows with DBAL and no longer flushes the entity manager. If you relied on it to flush your own entities, flush them yourself. The enqueued `PendingOperation` instances are no longer managed.
+- **Custom processors** — the `wallet_kit.pending_operation_processor` tag needs a `platform` attribute (`apple`, `google` or `samsung`), and only one processor per platform is allowed: decorate or remove the bundle's processor to replace it. `ProcessPendingOperationsHandler` now takes a PSR container of processors keyed by platform instead of an iterable.
+- **Google dispatcher** — `dispatchBulkOperation()` throws `\InvalidArgumentException` for an unknown operation type, an empty `$pairs`, a `patch_*` without valid `fields`, or `fields` on another operation type.
+- **Permanent failures** — Google `400` / `404` (and `409` on `create_class` / `create_object`), Samsung `400` / `404` and corrupt payloads are failed at once instead of after 5 attempts.
+- **Platform without a processor** — its queued operations are now failed by the Messenger handler and skipped by `wallet-kit:pending-operations:recover` (add `--fail-unconfigured` to fail them). Inspect them with `wallet-kit:pending-operations:list`, then `retry` or `purge` them.
+- **Context defaults** — `withGoogle()`'s `$defaultReviewStatus` / `$defaultObjectState` and `withSamsung()`'s `$language` are now nullable; `null` means the `withGoogleDefaults()` / `withSamsungDefaults()` value, then the former default.
+
 ## Google Wallet callback fixes (unreleased)
 
 `GoogleCallbackHandlerInterface` methods take two more arguments: the callback's `nonce` (`''` when Google omits it) and `expTimeMillis`. Update your handler:

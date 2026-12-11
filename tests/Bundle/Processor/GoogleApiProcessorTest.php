@@ -276,4 +276,47 @@ final class GoogleApiProcessorTest extends TestCase
         self::assertSame((new UnknownOperationTypeException('delete_everything'))->getMessage(), $result->getFailures()[0]['error']);
         self::assertCount(1, $this->requests, 'Only the valid operation reaches the API.');
     }
+
+    /**
+     * @return iterable<string, array{string, int, bool}>
+     */
+    public static function provideFailureClassifications(): iterable
+    {
+        yield '400 invalid resource' => ['update_object', 400, true];
+        yield '404 unknown resource' => ['update_class', 404, true];
+        yield '409 class already exists' => ['create_class', 409, true];
+        yield '409 object already exists' => ['create_object', 409, true];
+        yield '409 on an update stays retryable' => ['update_class', 409, false];
+        yield '401 credentials may be fixed' => ['update_object', 401, false];
+        yield '403 permissions may be fixed' => ['update_object', 403, false];
+        yield '500 server error' => ['create_class', 500, false];
+        yield '503 unavailable' => ['update_object', 503, false];
+    }
+
+    #[DataProvider('provideFailureClassifications')]
+    public function testApiFailuresAreClassifiedPermanentOrRetryable(string $operationType, int $status, bool $permanent): void
+    {
+        $operation = self::operation(['operationType' => $operationType, 'pair' => self::normalizedPair()]);
+
+        $result = $this->createProcessor([$status])->process([$operation]);
+
+        self::assertCount(1, $result->getFailures());
+        self::assertSame($permanent, $result->isPermanentFailure($operation));
+    }
+
+    public function testCorruptPayloadsArePermanentFailures(): void
+    {
+        $unknownType = self::operation(['operationType' => 'delete_everything', 'pair' => self::normalizedPair()]);
+        $missingPair = self::operation(['operationType' => 'update_object']);
+        $patchWithoutFields = self::operation(['operationType' => 'patch_object', 'pair' => self::normalizedPair()]);
+        $badVertical = self::operation(['operationType' => 'add_message', 'vertical' => 'nope', 'target' => 'object', 'resourceId' => 'x', 'message' => []]);
+
+        $result = $this->createProcessor([])->process([$unknownType, $missingPair, $patchWithoutFields, $badVertical]);
+
+        self::assertCount(4, $result->getFailures());
+        foreach ([$unknownType, $missingPair, $patchWithoutFields, $badVertical] as $operation) {
+            self::assertTrue($result->isPermanentFailure($operation));
+        }
+        self::assertSame([], $this->requests);
+    }
 }

@@ -13,6 +13,7 @@ use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\SamsungApiProcessor;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\UnknownOperationTypeException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -183,5 +184,84 @@ final class SamsungApiProcessorTest extends TestCase
         self::assertSame([$operations[1], $operations[2]], $result->getRateLimited());
         self::assertSame(45, $result->getRetryAfterSeconds());
         self::assertCount(2, $this->requests);
+    }
+
+    public function testCancelOperationSendsCancelNotification(): void
+    {
+        $operation = self::operation([
+            'operationType' => 'cancel',
+            'cardId' => 'card-1',
+            'cardType' => 'ticket',
+            'entries' => [['eventId' => 'event-1']],
+            'cc2' => 'fr',
+        ]);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertSame([$operation], $result->getSuccesses());
+        self::assertSame('https://tsapi-card.walletsvc.samsung.com/fr/wltex/cards/card-1/cancels', $this->requests[0]['url']);
+        self::assertSame(['card' => ['type' => 'ticket', 'data' => [['eventId' => 'event-1', 'state' => 'CANCELED']]]], $this->requests[0]['body']);
+    }
+
+    public function testSendNotificationOperation(): void
+    {
+        $operation = self::operation([
+            'operationType' => 'send_notification',
+            'cardId' => 'card-1',
+            'templateId' => 'tpl-1',
+            'refIds' => ['ref-1', 'ref-2'],
+            'variables' => ['name' => 'Ada'],
+            'callback' => 'https://us-tsapi.walletsvc.samsung.com',
+        ]);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertSame([$operation], $result->getSuccesses());
+        self::assertSame('POST', $this->requests[0]['method']);
+        self::assertSame('https://us-tsapi.walletsvc.samsung.com/wltex/cards/card-1/notifications/tpl-1/send', $this->requests[0]['url']);
+        self::assertArrayHasKey('ndata', $this->requests[0]['body']);
+    }
+
+    public function testCancelWithoutServerEndpointIsAPermanentFailure(): void
+    {
+        $operation = self::operation(['operationType' => 'cancel', 'cardId' => 'card-1', 'cardType' => 'ticket', 'entries' => [['eventId' => 'e']]]);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertSame('Missing "cc2" or "callback" in Samsung "cancel" operation payload.', $result->getFailures()[0]['error']);
+        self::assertTrue($result->isPermanentFailure($operation));
+        self::assertSame([], $this->requests);
+    }
+
+    public function testSendNotificationRequiresRefIds(): void
+    {
+        $operation = self::operation(['operationType' => 'send_notification', 'cardId' => 'card-1', 'templateId' => 'tpl-1', 'refIds' => [], 'cc2' => 'fr']);
+
+        $result = $this->createProcessor()->process([$operation]);
+
+        self::assertCount(1, $result->getFailures());
+        self::assertSame([], $this->requests);
+    }
+
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function provideFailureClassifications(): iterable
+    {
+        yield '400' => [400, true];
+        yield '404' => [404, true];
+        yield '401' => [401, false];
+        yield '500' => [500, false];
+    }
+
+    #[DataProvider('provideFailureClassifications')]
+    public function testApiFailuresAreClassifiedPermanentOrRetryable(int $status, bool $permanent): void
+    {
+        $operation = self::operation(['operationType' => 'push', 'cardId' => 'card-1', 'cardType' => 'coupon', 'refId' => 'ref-1', 'state' => 'UPDATED', 'cc2' => 'fr']);
+
+        $result = $this->createProcessor($status)->process([$operation]);
+
+        self::assertCount(1, $result->getFailures());
+        self::assertSame($permanent, $result->isPermanentFailure($operation));
     }
 }

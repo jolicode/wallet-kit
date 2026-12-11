@@ -10,6 +10,9 @@ use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 interface PendingOperationRepositoryInterface
 {
     /**
+     * Stores new operations (their id is set). Only these rows are written: the
+     * caller's own unit of work (other entities, pending changes) is left alone.
+     *
      * @param PendingOperation[] $operations
      */
     public function enqueue(array $operations): void;
@@ -63,4 +66,46 @@ interface PendingOperationRepositoryInterface
      * @return list<array{platform: WalletPlatformEnum, batchGroupId: string}>
      */
     public function findPendingBatchGroups(): array;
+
+    /**
+     * Fails every "pending" or "processing" operation of a batch group at once
+     * (e.g. no processor exists for its platform anymore).
+     *
+     * @return int number of operations failed
+     */
+    public function failPendingBatchGroup(string $batchGroupId, string $error): int;
+
+    /**
+     * "failed" operations, oldest first.
+     *
+     * @return list<PendingOperation>
+     */
+    public function findFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, int $limit = 50, int $offset = 0): array;
+
+    /**
+     * Counts "failed" operations matching every given filter.
+     *
+     * @param list<int>|null $ids
+     */
+    public function countFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int;
+
+    /**
+     * Puts the "failed" operations matching every given filter back to "pending"
+     * (attempts reset, error cleared).
+     *
+     * @param list<int>|null $ids
+     *
+     * @return list<array{platform: WalletPlatformEnum, batchGroupId: string, count: int}> the batch groups that got operations back, to re-dispatch
+     */
+    public function retryFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?array $ids = null): array;
+
+    /**
+     * Deletes the "failed" operations matching every given filter.
+     *
+     * @param \DateTimeImmutable|null $olderThan only operations created before this date
+     * @param list<int>|null          $ids
+     *
+     * @return int number of operations deleted
+     */
+    public function purgeFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int;
 }

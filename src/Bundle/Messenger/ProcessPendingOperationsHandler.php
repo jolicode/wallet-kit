@@ -8,7 +8,9 @@ use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\PendingOperationProcessorInterface;
 use Jolicode\WalletKit\Bundle\Processor\ProcessResult;
 use Jolicode\WalletKit\Bundle\Repository\PendingOperationRepositoryInterface;
+use Jolicode\WalletKit\Exception\Api\PermanentOperationFailureException;
 use Jolicode\WalletKit\Exception\Api\RateLimitException;
+use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -20,39 +22,41 @@ final class ProcessPendingOperationsHandler
 {
     private const MAX_ATTEMPTS = 5;
 
-    /** @var array<string, PendingOperationProcessorInterface> */
-    private readonly array $processorMap;
+    /** Seconds before trying again a group whose processor could not be created. */
+    private const PROCESSOR_UNAVAILABLE_RETRY_DELAY = 300;
+
+    private readonly LoggerInterface $logger;
 
     /**
-     * @param iterable<PendingOperationProcessorInterface> $processors
-     * @param array<string, array<string, int>>            $batchConfig
+     * @param ContainerInterface                $processors  processors keyed by platform value ("apple", "google", "samsung"),
+     *                                                       built only when a batch of their platform is processed
+     * @param array<string, array<string, int>> $batchConfig
      */
     public function __construct(
         private readonly PendingOperationRepositoryInterface $repository,
         private readonly MessageBusInterface $messageBus,
-        iterable $processors,
+        private readonly ContainerInterface $processors,
         private readonly array $batchConfig,
         ?LoggerInterface $logger = null,
     ) {
-        $map = [];
-        foreach ($processors as $processor) {
-            $map[$processor->supports()->value] = $processor;
-        }
-        $this->processorMap = $map;
         $this->logger = $logger ?? new NullLogger();
     }
-
-    private readonly LoggerInterface $logger;
 
     public function __invoke(ProcessPendingOperationsMessage $message): void
     {
         $platformValue = $message->platform->value;
 
-        if (!\array_key_exists($platformValue, $this->processorMap)) {
+        if (!$this->processors->has($platformValue)) {
+            // Nothing will ever process these rows: fail them so they show up in
+            // wallet-kit:pending-operations:list instead of staying pending forever.
+            $this->logger->warning(\sprintf('No pending-operation processor is registered for %s: failing its batch group.', $platformValue), [
+                'platform' => $platformValue,
+                'batch_group_id' => $message->batchGroupId,
+            ]);
+            $this->repository->failPendingBatchGroup($message->batchGroupId, self::missingProcessorError($platformValue));
+
             return;
         }
-
-        $processor = $this->processorMap[$platformValue];
 
         $batchSize = 50;
         $batchInterval = 1;
@@ -69,6 +73,22 @@ final class ProcessPendingOperationsHandler
             if (\array_key_exists($batchIntervalKey, $config)) {
                 $batchInterval = (int) $config[$batchIntervalKey];
             }
+        }
+
+        try {
+            /** @var PendingOperationProcessorInterface $processor */
+            $processor = $this->processors->get($platformValue);
+        } catch (\Throwable $e) {
+            // The processor (or its client, credentials…) cannot be built, e.g. an
+            // unreadable key file. Nothing was claimed yet: try again later rather
+            // than failing operations a configuration fix would let through.
+            $this->logger->error(\sprintf('The pending-operation processor for %s could not be created.', $platformValue), [
+                'batch_group_id' => $message->batchGroupId,
+                'exception' => $e,
+            ]);
+            $this->dispatchRetry($message, max($batchInterval, self::PROCESSOR_UNAVAILABLE_RETRY_DELAY));
+
+            return;
         }
 
         $this->repository->resetStaleProcessing(new \DateTimeImmutable('-10 minutes'));
@@ -94,7 +114,7 @@ final class ProcessPendingOperationsHandler
                 'batch_group_id' => $message->batchGroupId,
                 'exception' => $e,
             ]);
-            $this->repository->markFailed($operations, $e->getMessage(), self::MAX_ATTEMPTS);
+            $this->repository->markFailed($operations, $e->getMessage(), $e instanceof PermanentOperationFailureException ? 0 : self::MAX_ATTEMPTS);
             $this->dispatchRetryIfPending($message, $batchInterval);
 
             return;
@@ -104,8 +124,16 @@ final class ProcessPendingOperationsHandler
         // go back to pending (or failed once attempts cap) with their own error.
         $this->repository->markSuccess($result->getSuccesses());
 
+        $permanentCount = 0;
+
         foreach ($result->getFailures() as ['operation' => $operation, 'error' => $error]) {
-            $this->repository->markFailed([$operation], $error, self::MAX_ATTEMPTS);
+            $permanent = $result->isPermanentFailure($operation);
+            // A permanent failure goes to "failed" at once (attempts >= 0), no retry.
+            $this->repository->markFailed([$operation], $error, $permanent ? 0 : self::MAX_ATTEMPTS);
+
+            if ($permanent) {
+                ++$permanentCount;
+            }
         }
         $failedCount = \count($result->getFailures());
 
@@ -118,7 +146,8 @@ final class ProcessPendingOperationsHandler
 
         if ($failedCount > 0) {
             $this->logger->error(
-                \sprintf('Failed to process %d pending wallet operation(s) for %s.', $failedCount, $platformValue),
+                \sprintf('Failed to process %d pending wallet operation(s) for %s (%d permanently).', $failedCount, $platformValue, $permanentCount),
+                ['batch_group_id' => $message->batchGroupId],
             );
         }
 
@@ -134,6 +163,11 @@ final class ProcessPendingOperationsHandler
         }
 
         $this->dispatchRetryIfPending($message, $batchInterval);
+    }
+
+    public static function missingProcessorError(string $platform): string
+    {
+        return \sprintf('No processor is registered for platform "%s": configure wallet_kit.%s or purge these operations.', $platform, $platform);
     }
 
     /**

@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -32,7 +33,10 @@ final class RecoverPendingOperationsCommandTest extends TestCase
         ];
     }
 
-    private function tester(): CommandTester
+    /**
+     * @param list<string>|null $configuredPlatforms null: no processor locator
+     */
+    private function tester(?array $configuredPlatforms = null): CommandTester
     {
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
@@ -41,7 +45,9 @@ final class RecoverPendingOperationsCommandTest extends TestCase
             return new Envelope($message);
         });
 
-        return new CommandTester(new RecoverPendingOperationsCommand($this->repository, $bus));
+        $processors = null === $configuredPlatforms ? null : new ServiceLocator(array_fill_keys($configuredPlatforms, static fn (): never => throw new \LogicException('Commands must not build processors.')));
+
+        return new CommandTester(new RecoverPendingOperationsCommand($this->repository, $bus, $processors));
     }
 
     public function testResetsStaleOperationsAndRedispatchesEveryPendingGroup(): void
@@ -71,6 +77,36 @@ final class RecoverPendingOperationsCommandTest extends TestCase
         self::assertStringContainsString('Would dispatch apple batch group group-a', $tester->getDisplay());
     }
 
+    public function testSkipsGroupsOfPlatformsWithoutProcessor(): void
+    {
+        $tester = $this->tester(['apple', 'google']);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+        self::assertEquals([new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'group-a')], $this->dispatched);
+        self::assertSame([], $this->repository->failedGroups, 'skipped, not failed: a configuration gap must not lose operations');
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringContainsString('Skipped 1 batch group(s) of platform "samsung"', $display);
+        self::assertStringContainsString('1 pending batch group(s) re-dispatched.', $display);
+    }
+
+    public function testFailUnconfiguredFailsTheSkippedGroups(): void
+    {
+        $tester = $this->tester(['apple']);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--fail-unconfigured' => true]));
+
+        self::assertEquals([new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'group-a')], $this->dispatched);
+        self::assertSame(['group-b' => 'No processor is registered for platform "samsung": configure wallet_kit.samsung or purge these operations.'], $this->repository->failedGroups);
+        self::assertStringContainsString('Marked 2 operation(s) of platform "samsung" as failed', preg_replace('/\s+/', ' ', $tester->getDisplay()));
+    }
+
+    public function testDryRunNeverFailsUnconfiguredGroups(): void
+    {
+        self::assertSame(Command::SUCCESS, $this->tester(['apple'])->execute(['--fail-unconfigured' => true, '--dry-run' => true]));
+        self::assertSame([], $this->repository->failedGroups);
+    }
+
     public function testRejectsInvalidOlderThan(): void
     {
         self::assertSame(Command::INVALID, $this->tester()->execute(['--older-than' => 'soon']));
@@ -87,6 +123,9 @@ final class RecoveryRepositorySpy implements PendingOperationRepositoryInterface
     public array $groups = [];
 
     public ?\DateTimeImmutable $resetOlderThan = null;
+
+    /** @var array<string, string> batch group id => error */
+    public array $failedGroups = [];
 
     public function enqueue(array $operations): void
     {
@@ -125,5 +164,32 @@ final class RecoveryRepositorySpy implements PendingOperationRepositoryInterface
     public function findPendingBatchGroups(): array
     {
         return $this->groups;
+    }
+
+    public function failPendingBatchGroup(string $batchGroupId, string $error): int
+    {
+        $this->failedGroups[$batchGroupId] = $error;
+
+        return 2;
+    }
+
+    public function findFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, int $limit = 50, int $offset = 0): array
+    {
+        return [];
+    }
+
+    public function countFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
+    }
+
+    public function retryFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?array $ids = null): array
+    {
+        return [];
+    }
+
+    public function purgeFailed(?WalletPlatformEnum $platform = null, ?string $batchGroupId = null, ?\DateTimeImmutable $olderThan = null, ?array $ids = null): int
+    {
+        return 0;
     }
 }

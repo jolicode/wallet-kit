@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Bundle\DependencyInjection;
 
+use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 
@@ -82,6 +84,20 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                         ->integerNode('apiBatchSize')->min(1)->defaultValue(50)->end()
                         ->integerNode('apiBatchInterval')->min(0)->defaultValue(60)->end()
+                        ->scalarNode('issuerName')
+                            ->defaultNull()
+                            ->info('Default issuer display name of Google classes in contexts from WalletContextFactory (falls back to the Apple organization name when null).')
+                        ->end()
+                        ->enumNode('defaultReviewStatus')
+                            ->values(array_map(static fn (ReviewStatusEnum $case): string => $case->value, ReviewStatusEnum::cases()))
+                            ->defaultValue(ReviewStatusEnum::UNDER_REVIEW->value)
+                            ->info('Default review status of Google classes in contexts from WalletContextFactory.')
+                        ->end()
+                        ->enumNode('defaultObjectState')
+                            ->values(array_map(static fn (StateEnum $case): string => $case->value, StateEnum::cases()))
+                            ->defaultValue(StateEnum::ACTIVE->value)
+                            ->info('Default state of Google objects in contexts from WalletContextFactory.')
+                        ->end()
                     ->end()
                 ->end()
                 ->arrayNode('samsung')
@@ -100,6 +116,18 @@ final class Configuration implements ConfigurationInterface
                         ->enumNode('region')->values(['us', 'eu', 'kr'])->defaultValue('eu')->end()
                         ->integerNode('apiBatchSize')->min(1)->defaultValue(100)->end()
                         ->integerNode('apiBatchInterval')->min(0)->defaultValue(30)->end()
+                        ->scalarNode('language')
+                            ->defaultValue('en')
+                            ->cannotBeEmpty()
+                            ->info('Default card language in contexts from WalletContextFactory.')
+                        ->end()
+                        ->scalarNode('providerName')
+                            ->defaultNull()
+                            ->info('Default provider name in contexts from WalletContextFactory (falls back to the Apple organization name, then the Google issuer name, when null).')
+                        ->end()
+                        ->scalarNode('appLinkLogo')->defaultNull()->info('Default app link logo URL in contexts from WalletContextFactory.')->end()
+                        ->scalarNode('appLinkName')->defaultNull()->info('Default app link name in contexts from WalletContextFactory.')->end()
+                        ->scalarNode('appLinkData')->defaultNull()->info('Default app link data (URL) in contexts from WalletContextFactory.')->end()
                         ->arrayNode('callback')
                             ->info('Partner server endpoints called by Samsung (Send Card State, Get Card Data).')
                             ->addDefaultsIfNotSet()
