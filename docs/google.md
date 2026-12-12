@@ -219,6 +219,10 @@ They need a Symfony `DenormalizerInterface`: the client's fourth constructor arg
 
 Keys the models do not carry (`kind`, `version`, `hasUsers`…) are dropped. An enum value this version does not know yet (a new `state`, `role`…) is kept as the raw string, so enum properties are typed `XEnum|string`: compare with `===` against a case, or check `instanceof` before reading `->value`. A model read this way normalizes back to the same payload, unknown values included.
 
+### Transit ticket leg
+
+The transit builder sends `TransitObject.ticketLeg` only when it has an origin and either a departure time or a validity interval, because Google rejects a leg without them. See [builder-examples.md](builder-examples.md#6-transit-bus-rail-ferry-).
+
 ### Rotating barcode values (transit)
 
 Upload the values a transit object's rotating barcode cycles through, or download the current ones. Both validate the object ID like the CRUD methods:

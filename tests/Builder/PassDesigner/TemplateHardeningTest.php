@@ -14,6 +14,7 @@ use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Exception\InvalidPassDesignerTemplateException;
 use Jolicode\WalletKit\Exception\WalletKitException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\CurrencyAmount;
 use Jolicode\WalletKit\Pass\Samsung\Model\Coupon\CouponAttributes;
@@ -186,6 +187,25 @@ final class TemplateHardeningTest extends TestCase
         $this->expectException(InvalidPassDesignerTemplateException::class);
         $this->expectExceptionMessage('withSeatNumber()');
         $built->samsung();
+    }
+
+    public function testTransitCarriageAndPlatformCompleteAValidGoogleTicketLegOnly(): void
+    {
+        $pass = $this->load('Train')->pass();
+        \assert(null !== $pass->semantics);
+        $pass->semantics->carNumber = '7';
+        $pass->semantics->departurePlatform = '3B';
+        $images = ['logo@2x.png' => self::FIXTURES . 'Train.pkpasstemplate/logo@2x.png'];
+
+        $object = PassDesignerTemplate::fromPass($pass, $images)->toBuilder($this->context(), $this->urls())->build()->google()->passObject;
+        self::assertInstanceOf(TransitObject::class, $object);
+        self::assertSame('7', $object->ticketLeg?->carriage);
+        self::assertSame('3B', $object->ticketLeg->platform);
+
+        $pass->semantics->originalDepartureDate = null;
+        $object = PassDesignerTemplate::fromPass($pass, $images)->toBuilder($this->context(), $this->urls())->build()->google()->passObject;
+        self::assertInstanceOf(TransitObject::class, $object);
+        self::assertNull($object->ticketLeg, 'Without a departure time Google rejects the leg, so carriage and platform must not create one.');
     }
 
     public function testUnknownEnumValuesFromANewerDesignerAreSkipped(): void

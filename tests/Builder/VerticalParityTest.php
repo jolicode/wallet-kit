@@ -107,6 +107,51 @@ final class VerticalParityTest extends TestCase
         self::assertSame('Jane Doe', $attributes->user);
     }
 
+    /**
+     * @return iterable<string, array{\Closure(TransitWalletBuilder): mixed}>
+     */
+    public static function transitWithoutAValidGoogleTicketLeg(): iterable
+    {
+        yield 'seat only' => [static fn (TransitWalletBuilder $b) => $b];
+        yield 'destination only' => [static fn (TransitWalletBuilder $b) => $b->withRoute(null, 'Lyon')->withDepartureDateTime(new \DateTimeImmutable('2026-06-01 10:30'))];
+        yield 'origin without departure' => [static fn (TransitWalletBuilder $b) => $b->withRoute('Paris', 'Lyon')];
+        yield 'origin with an empty interval' => [static fn (TransitWalletBuilder $b) => $b->withRoute('Paris', 'Lyon')->withGoogleValidityWindow(null, null)];
+    }
+
+    /**
+     * @param \Closure(TransitWalletBuilder): mixed $configure
+     */
+    #[DataProvider('transitWithoutAValidGoogleTicketLeg')]
+    public function testTransitLeavesAnInvalidGoogleTicketLegOutButKeepsTheSamsungSeat(\Closure $configure): void
+    {
+        $builder = WalletPass::transit($this->context(), TransitTypeEnum::RAIL, TripTypeEnum::ONE_WAY)
+            ->withLogo('https://example.com/logo.png')
+            ->withTicketNumber('TCK-3')
+            ->withSeatNumber('42');
+        $configure($builder);
+        $built = $builder->build();
+
+        self::assertArrayNotHasKey('ticketLeg', $this->googleTransitJson($built->google()->passObject));
+
+        $attributes = $built->samsung()->data[0]->attributes;
+        self::assertInstanceOf(BoardingPassAttributes::class, $attributes);
+        self::assertSame('42', $attributes->seatNumber);
+    }
+
+    public function testTransitOriginWithAValidityIntervalKeepsTheGoogleTicketLeg(): void
+    {
+        $built = WalletPass::transit($this->context(), TransitTypeEnum::RAIL, TripTypeEnum::ONE_WAY)
+            ->withLogo('https://example.com/logo.png')
+            ->withRoute('Paris', 'Lyon')
+            ->withGoogleValidityWindow('2026-06-01T00:00:00Z', null)
+            ->build();
+
+        $data = $this->googleTransitJson($built->google()->passObject);
+        self::assertSame('Paris', $data['ticketLeg']['originName']['defaultValue']['value']);
+        self::assertSame('Lyon', $data['ticketLeg']['destinationName']['defaultValue']['value']);
+        self::assertArrayNotHasKey('departureDateTime', $data['ticketLeg']);
+    }
+
     public function testFlightSendsArrivalBoardingAndGateClosingTimesToGoogleAndApple(): void
     {
         $paris = new \DateTimeZone('Europe/Paris');
@@ -270,6 +315,19 @@ final class VerticalParityTest extends TestCase
         $data = $this->serializer->normalize($pass);
         self::assertIsArray($data);
         self::assertAppleConforms($data);
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function googleTransitJson(object $object): array
+    {
+        self::assertInstanceOf(TransitObject::class, $object);
+        $data = $this->serializer->normalize($object);
+        self::assertIsArray($data);
+        self::assertGoogleConformsTo('TransitObject', $data);
 
         return $data;
     }

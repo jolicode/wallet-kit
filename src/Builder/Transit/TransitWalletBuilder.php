@@ -326,18 +326,25 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
         return new SemanticTags() == $semantics ? null : $semantics;
     }
 
+    /**
+     * Google requires a leg's originName (the builder sets no station code) and its departureDateTime unless the
+     * object has a validity interval. When either is missing the leg is left out, so Google does not reject the
+     * object: destination, arrival and seat then only reach Apple and Samsung. Add a custom leg with mutateGoogle().
+     */
     private function googleTicketLeg(): ?TicketLeg
     {
         $origin = self::nonEmpty($this->originName);
         $destination = self::nonEmpty($this->destinationName);
         $seat = self::nonEmpty($this->seatNumber);
 
-        if (null === $origin && null === $destination && null === $seat && null === $this->departure && null === $this->arrival) {
+        $interval = $this->common->validTimeInterval;
+        $hasInterval = null !== $interval && (null !== $interval->start || null !== $interval->end);
+        if (null === $origin || (null === $this->departure && !$hasInterval)) {
             return null;
         }
 
         return new TicketLeg(
-            originName: null !== $origin ? LocalizedStringHelper::en($origin) : null,
+            originName: LocalizedStringHelper::en($origin),
             destinationName: null !== $destination ? LocalizedStringHelper::en($destination) : null,
             departureDateTime: $this->departure?->format(self::LOCAL_DATE_TIME_FORMAT),
             arrivalDateTime: $this->arrival?->format(self::LOCAL_DATE_TIME_FORMAT),
