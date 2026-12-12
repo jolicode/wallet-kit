@@ -191,7 +191,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 - **UTC registration dates (bundle)** — `PassRegistration` dates are created in UTC, and `DoctrinePassRegistrationRepository::unregisterInactivePushToken()` converts the APNs 410 timestamp to UTC, so a registration made after the 410 is never removed because of the server's time zone. `ApnsPushResponse::getUnregisteredAt()` is in UTC.
 - **Unknown Google enum values** — values this version does not know (e.g. a new `role` or `state`) are kept as the raw string instead of becoming `null`, and are normalized back unchanged.
 - **Samsung coupon expiry** — falls back to the Apple expiration date (`withAppleExpiration()`) before `0`.
-- **Apple background image size** — strict image validation allows 180 × 220 points again, and 345 × 505 only on poster event tickets (`maxWidth()` / `maxHeight()` take `$posterEventTicket`).
+- **Apple background image size** — strict image validation allows 180 × 220 points again, and 345 × 505 only on poster passes: poster event tickets and `posterGeneric` passes (`maxWidth()` / `maxHeight()` take `$posterPass`).
 - **Pass Designer templates**
   - The extracted images of a zipped template stay on disk as long as a builder or the `ApplePassImages` from `appleImages()` uses them, not only the template.
   - Each `build()` gets its own copy of the template's objects: changing a built pass no longer leaks into the next build.

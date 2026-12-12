@@ -42,7 +42,10 @@ final class ApplePassPackagerTest extends TestCase
         @unlink($this->wwdrPath);
     }
 
-    private function createPass(): Pass
+    /**
+     * @param list<string>|null $preferredStyleSchemes
+     */
+    private function createPass(PassTypeEnum $type = PassTypeEnum::GENERIC, ?array $preferredStyleSchemes = null): Pass
     {
         return new Pass(
             description: 'Test Pass',
@@ -51,8 +54,9 @@ final class ApplePassPackagerTest extends TestCase
             passTypeIdentifier: 'pass.com.example',
             formatVersion: 1,
             serialNumber: 'SERIAL-001',
-            passType: PassTypeEnum::GENERIC,
+            passType: $type,
             structure: new PassStructure(),
+            preferredStyleSchemes: $preferredStyleSchemes,
         );
     }
 
@@ -268,15 +272,63 @@ final class ApplePassPackagerTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{PassTypeEnum, list<string>|null, int, int, string|null}>
+     */
+    public static function provideBackgroundLimits(): iterable
+    {
+        yield 'posterGeneric at max' => [PassTypeEnum::POSTER_GENERIC, null, 690, 1010, null];
+        yield 'posterGeneric too large' => [PassTypeEnum::POSTER_GENERIC, null, 691, 1010, 'larger than the 690x1010 maximum'];
+        yield 'posterEventTicket at max' => [PassTypeEnum::EVENT_TICKET, ['posterEventTicket', 'eventTicket'], 690, 1010, null];
+        yield 'classic eventTicket too large' => [PassTypeEnum::EVENT_TICKET, null, 690, 1010, 'larger than the 360x440 maximum'];
+        yield 'classic eventTicket at max' => [PassTypeEnum::EVENT_TICKET, null, 360, 440, null];
+        yield 'generic too large' => [PassTypeEnum::GENERIC, null, 690, 1010, 'larger than the 360x440 maximum'];
+    }
+
+    /**
+     * @param list<string>|null $schemes
+     */
+    #[DataProvider('provideBackgroundLimits')]
+    public function testStrictValidationAppliesTheBackgroundLimitOfThePassStyle(PassTypeEnum $type, ?array $schemes, int $width, int $height, ?string $expectedError): void
+    {
+        $iconPath = $this->createTempImage(self::png(38, 38));
+        $backgroundPath = $this->createTempImage(self::png($width, $height));
+
+        try {
+            if (null !== $expectedError) {
+                $this->expectException(PackagingException::class);
+                $this->expectExceptionMessage($expectedError);
+            }
+
+            $files = self::unzip($this->createPackager(strictImageValidation: true)->package(
+                $this->createPass($type, $schemes),
+                ['icon.png' => $iconPath, 'background@2x.png' => $backgroundPath],
+            ));
+
+            self::assertArrayHasKey('background@2x.png', $files);
+        } finally {
+            @unlink($iconPath);
+            @unlink($backgroundPath);
+        }
+    }
+
     public function testPassDesignerTemplatePackagesWithStrictValidation(): void
     {
-        $template = PassDesignerTemplate::load(__DIR__ . '/../../Fixtures/PassDesigner/PosterGeneric.pkpasstemplate')->withFieldValue('DOG_NAME', 'Rex');
+        $backgroundPath = $this->createTempImage(self::png(1035, 1515));
+        $template = PassDesignerTemplate::load(__DIR__ . '/../../Fixtures/PassDesigner/PosterGeneric.pkpasstemplate')
+            ->withFieldValue('DOG_NAME', 'Rex')
+            ->withImage(ApplePassImageEnum::BACKGROUND, $backgroundPath, scale: 3);
         $context = $template->appleContext(new WalletPlatformContext(), 'SERIAL-1');
         $pass = $template->toBuilder($context)->build()->apple();
 
         $zipPath = tempnam(sys_get_temp_dir(), 'wallet_kit_zip_');
         self::assertNotFalse($zipPath);
-        file_put_contents($zipPath, $this->createPackager(strictImageValidation: true)->package($pass, $template->appleImages(), $template->localizations()));
+
+        try {
+            file_put_contents($zipPath, $this->createPackager(strictImageValidation: true)->package($pass, $template->appleImages(), $template->localizations()));
+        } finally {
+            @unlink($backgroundPath);
+        }
 
         $zip = new \ZipArchive();
         self::assertTrue($zip->open($zipPath));
@@ -286,6 +338,7 @@ final class ApplePassPackagerTest extends TestCase
         foreach (['icon@2x.png', 'icon@3x.png', 'primaryLogo@2x.png', 'background@3x.png', 'fr.lproj/background@2x.png', 'fr.lproj/pass.strings', 'en.lproj/pass.strings'] as $file) {
             self::assertNotFalse($zip->locateName($file), $file);
         }
+        self::assertSame(self::png(1035, 1515), $zip->getFromName('background@3x.png'));
         $zip->close();
         unlink($zipPath);
     }

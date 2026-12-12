@@ -270,10 +270,10 @@ final class TemplateHardeningTest extends TestCase
         self::assertSame(['key' => "A\0B", 'accent' => 'é'], PassStringsParser::parse('"key" = "\101\0\102"; "accent" = "\351";', 'pass.strings'));
     }
 
-    public function testBackgroundIsLargerOnlyOnPosterEventTickets(): void
+    public function testBackgroundIsLargerOnlyOnPosterPasses(): void
     {
         self::assertSame([180, 220], [ApplePassImageEnum::BACKGROUND->maxWidth(), ApplePassImageEnum::BACKGROUND->maxHeight()]);
-        self::assertSame([345, 505], [ApplePassImageEnum::BACKGROUND->maxWidth(true), ApplePassImageEnum::BACKGROUND->maxHeight(true)]);
+        self::assertSame([345, 505], [ApplePassImageEnum::BACKGROUND->maxWidth(posterPass: true), ApplePassImageEnum::BACKGROUND->maxHeight(posterPass: true)]);
     }
 
     private function load(string $name): PassDesignerTemplate
