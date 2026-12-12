@@ -273,23 +273,28 @@ final class ApplePassPackagerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{PassTypeEnum, list<string>|null, int, int, string|null}>
+     * @return iterable<string, array{0: PassTypeEnum, 1: list<string>|null, 2: int, 3: int, 4: string|null, 5?: string}>
      */
     public static function provideBackgroundLimits(): iterable
     {
         yield 'posterGeneric at max' => [PassTypeEnum::POSTER_GENERIC, null, 690, 1010, null];
         yield 'posterGeneric too large' => [PassTypeEnum::POSTER_GENERIC, null, 691, 1010, 'larger than the 690x1010 maximum'];
+        yield 'posterGeneric @3x at max' => [PassTypeEnum::POSTER_GENERIC, null, 1035, 1515, null, 'background@3x.png'];
+        yield 'posterGeneric @3x too large' => [PassTypeEnum::POSTER_GENERIC, null, 1036, 1515, 'larger than the 1035x1515 maximum', 'background@3x.png'];
         yield 'posterEventTicket at max' => [PassTypeEnum::EVENT_TICKET, ['posterEventTicket', 'eventTicket'], 690, 1010, null];
+        yield 'posterEventTicket @3x at max' => [PassTypeEnum::EVENT_TICKET, ['posterEventTicket', 'eventTicket'], 1035, 1515, null, 'background@3x.png'];
         yield 'classic eventTicket too large' => [PassTypeEnum::EVENT_TICKET, null, 690, 1010, 'larger than the 360x440 maximum'];
         yield 'classic eventTicket at max' => [PassTypeEnum::EVENT_TICKET, null, 360, 440, null];
         yield 'generic too large' => [PassTypeEnum::GENERIC, null, 690, 1010, 'larger than the 360x440 maximum'];
+        yield 'generic @3x at max' => [PassTypeEnum::GENERIC, null, 540, 660, null, 'background@3x.png'];
+        yield 'generic @3x too large' => [PassTypeEnum::GENERIC, null, 1035, 1515, 'larger than the 540x660 maximum', 'background@3x.png'];
     }
 
     /**
      * @param list<string>|null $schemes
      */
     #[DataProvider('provideBackgroundLimits')]
-    public function testStrictValidationAppliesTheBackgroundLimitOfThePassStyle(PassTypeEnum $type, ?array $schemes, int $width, int $height, ?string $expectedError): void
+    public function testStrictValidationAppliesTheBackgroundLimitOfThePassStyle(PassTypeEnum $type, ?array $schemes, int $width, int $height, ?string $expectedError, string $filename = 'background@2x.png'): void
     {
         $iconPath = $this->createTempImage(self::png(38, 38));
         $backgroundPath = $this->createTempImage(self::png($width, $height));
@@ -302,10 +307,10 @@ final class ApplePassPackagerTest extends TestCase
 
             $files = self::unzip($this->createPackager(strictImageValidation: true)->package(
                 $this->createPass($type, $schemes),
-                ['icon.png' => $iconPath, 'background@2x.png' => $backgroundPath],
+                ['icon.png' => $iconPath, $filename => $backgroundPath],
             ));
 
-            self::assertArrayHasKey('background@2x.png', $files);
+            self::assertArrayHasKey($filename, $files);
         } finally {
             @unlink($iconPath);
             @unlink($backgroundPath);
