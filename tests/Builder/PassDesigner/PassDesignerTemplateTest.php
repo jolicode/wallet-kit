@@ -23,6 +23,7 @@ use Jolicode\WalletKit\Exception\UnknownTemplateFieldException;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
 use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyClass;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitClass;
+use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
@@ -301,7 +302,8 @@ final class PassDesignerTemplateTest extends TestCase
 
         $pair = $template->toBuilder($this->context(), $this->urls(), PassDesignerVerticalEnum::TRANSIT)->build()->google();
         self::assertInstanceOf(TransitClass::class, $pair->issuerClass);
-        self::assertSame('CDG', $pair->passObject->ticketLeg->originName->defaultValue->value ?? null);
+        self::assertInstanceOf(TransitObject::class, $pair->passObject);
+        self::assertNull($pair->passObject->ticketLeg, 'Without semantic tags there is no departure time, and Google rejects a leg without one.');
     }
 
     public function testTrainRouteComesFromThePrimaryFields(): void
@@ -310,6 +312,7 @@ final class PassDesignerTemplateTest extends TestCase
 
         self::assertSame('Paris', $object->ticketLeg->originName->defaultValue->value ?? null);
         self::assertSame('Lyon', $object->ticketLeg->destinationName->defaultValue->value ?? null);
+        self::assertSame('2027-03-01T08:00:00', $object->ticketLeg->departureDateTime ?? null);
         self::assertSame('RAIL', $this->load('Train')->toBuilder($this->context(), $this->urls())->build()->google()->issuerClass->transitType->value ?? null);
     }
 

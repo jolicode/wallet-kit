@@ -41,7 +41,6 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\Money;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TemplateItem;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\TextModuleData;
-use Jolicode\WalletKit\Pass\Android\Model\Transit\TicketLeg;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitObject;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum as GoogleTransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
@@ -325,12 +324,13 @@ final class TemplateBuilderMapper
         $carriage = $s->carNumber;
         $platform = $s->departurePlatform;
         if (null !== $carriage || null !== $platform) {
-            // The builder fills the ticket leg (route, times, seat): complete it with the carriage and platform.
+            // The builder fills the ticket leg (route, times, seat) when Google accepts it: complete that leg with the
+            // carriage and platform, but never create one, since a leg holding only them would be rejected.
             $builder->mutateGoogle(static function (GoogleWalletPair $pair) use ($carriage, $platform): void {
-                if (!$pair->passObject instanceof TransitObject || null !== $pair->passObject->ticketLegs) {
+                if (!$pair->passObject instanceof TransitObject || null !== $pair->passObject->ticketLegs || null === $pair->passObject->ticketLeg) {
                     return;
                 }
-                $leg = $pair->passObject->ticketLeg ??= new TicketLeg();
+                $leg = $pair->passObject->ticketLeg;
                 $leg->carriage ??= $carriage;
                 $leg->platform ??= $platform;
             });

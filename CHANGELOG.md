@@ -99,6 +99,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 
 ### Fixed
 
+- **Google transit `ticketLeg`** — the transit builder now sends `ticketLeg` only when Google accepts it: with an origin, and with a departure time or a validity interval (`withGoogleValidityWindow()` / `withGoogleValidTimeInterval()` with at least one bound). A seat-only, destination-only or undated route no longer produces a leg the API rejects with a 400. Those values still reach Apple and Samsung. Pass Designer templates no longer create a leg holding only `carNumber` / `departurePlatform`.
 - **Samsung API host** — Partner API calls (templates, `/atw`, notification templates) now go to the public service domain `https://tsapi-card.walletsvc.samsung.com`. The previous `api-{us1,eu1,kr}.mpay.samsung.com` hosts don't exist (the EU default didn't even resolve).
 - **Samsung card data tokens** — `cdata` / `ctemplate` / `ntemplate` / `ndata` are now a JWS wrapping a JWE encrypted to Samsung's certificate (`RSA1_5` + `A128GCM`), as Samsung's security spec requires. Before, they were only signed.
 - **Samsung card templates** — the template calls now send `{"cardTemplate":{…}}` with `prtnrId` (plus `cardId` on update), built from the new `CardTemplate` model. Before, they sent a double-wrapped per-user `Card`.
