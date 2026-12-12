@@ -117,11 +117,11 @@ $packager = new ApplePassPackager($serializer, $credentials, strictImageValidati
 | `logo` | 160 × 50 |
 | `thumbnail` | 90 × 90 |
 | `strip` | 375 × 144 (the height Wallet shows depends on the pass style) |
-| `background` | 180 × 220 (345 × 505 on a poster event ticket: an `eventTicket` whose `preferredStyleSchemes` has `posterEventTicket`) |
+| `background` | 180 × 220 (345 × 505 on poster passes: a `posterGeneric` pass, or an `eventTicket` whose `preferredStyleSchemes` has `posterEventTicket`) |
 | `footer` | 286 × 15 |
 | `personalizationLogo` | 150 × 40 |
 
-The sizes come from Apple's Human Interface Guidelines for Wallet. Strict validation is off by default, so existing passes keep packaging as before. Poster event tickets (iOS 18+) use the same image names.
+The sizes come from Apple's Human Interface Guidelines for Wallet. Strict validation is off by default, so existing passes keep packaging as before. Poster event tickets (iOS 18+) and poster generic passes (iOS 27+) use the same image names.
 
 ### Personalizable passes
 
@@ -231,7 +231,7 @@ Other models:
 - Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL` (its `password` is required, as Apple requires it).
 - [`BarcodeFormatEnum`](../src/Pass/Apple/Model/BarcodeFormatEnum.php): QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 (`I2OF5`).
 
-The builders set `relevantDates`, `relevantDate`, `locations`, `beacons`, `maxDistance`, `nfc`, `logoText`, `sharingProhibited`, `preferredStyleSchemes` and pass-level `semantics` without `mutateApple()`: see `addAppleRelevantDate()`, `withAppleRelevantDate()`, `addAppleLocation()`, `addAppleBeacon()`, `withAppleMaxDistance()`, `withAppleNfc()`, `withAppleLogoText()`, `withAppleSharingProhibited()`, `withApplePreferredStyleSchemes()` and `withAppleSemantics()` in [the builder examples](builder-examples.md#portable-options-all-builders). `ApplePassImageEnum::maxWidth()` / `maxHeight()` take `posterEventTicket: true` for the larger poster background.
+The builders set `relevantDates`, `relevantDate`, `locations`, `beacons`, `maxDistance`, `nfc`, `logoText`, `sharingProhibited`, `preferredStyleSchemes` and pass-level `semantics` without `mutateApple()`: see `addAppleRelevantDate()`, `withAppleRelevantDate()`, `addAppleLocation()`, `addAppleBeacon()`, `withAppleMaxDistance()`, `withAppleNfc()`, `withAppleLogoText()`, `withAppleSharingProhibited()`, `withApplePreferredStyleSchemes()` and `withAppleSemantics()` in [the builder examples](builder-examples.md#portable-options-all-builders). `ApplePassImageEnum::maxWidth()` / `maxHeight()` take `posterPass: true` for the larger poster background.
 
 ```php
 use Jolicode\WalletKit\Common\Color;
