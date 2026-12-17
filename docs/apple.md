@@ -227,7 +227,14 @@ Other models:
 
 - [`Field`](../src/Pass/Apple/Model/Field.php): `dataDetectorTypes` (list of [`DataDetectorTypeEnum`](../src/Pass/Apple/Model/DataDetectorTypeEnum.php): phone number, link, address, calendar event) and `ignoresTimeZone`.
 - [`RelevantDate`](../src/Pass/Apple/Model/RelevantDate.php): a single `date` or a `startDate` / `endDate` interval.
-- [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more. The three `*SecurityPrograms` tags take [`TransitSecurityProgramEnum`](../src/Pass/Apple/Model/TransitSecurityProgramEnum.php) cases (TSA PreCheck, Touchless ID, OSS, ITI, ITD, Global Entry, CLEAR), and `passengerCapabilities` takes [`PassengerCapabilityEnum`](../src/Pass/Apple/Model/PassengerCapabilityEnum.php) cases. Raw strings still work but are deprecated.
+- [`SemanticTags`](../src/Pass/Apple/Model/SemanticTags.php): event ticket tags (`admissionLevelAbbreviation`, `entranceDescription`, `genre`, `venueEntrance*`, `venue*OpenDate`, `tailgatingAllowed`…), boarding pass tags (`confirmationNumber`, `flightCode`, platforms and station names, vehicle details, `securityScreening`, `transitStatus`…), and more. The three `*SecurityPrograms` tags take [`TransitSecurityProgramEnum`](../src/Pass/Apple/Model/TransitSecurityProgramEnum.php) cases (TSA PreCheck, Touchless ID, OSS, ITI, ITD, Global Entry, CLEAR), and `passengerCapabilities` takes [`PassengerCapabilityEnum`](../src/Pass/Apple/Model/PassengerCapabilityEnum.php) cases. Raw strings are rejected with an `InvalidPayloadException`; convert a raw value with `::from($raw)`.
+
+  ```php
+  new SemanticTags(
+      passengerCapabilities: [PassengerCapabilityEnum::PREBOARDING],
+      passengerEligibleSecurityPrograms: [TransitSecurityProgramEnum::TSA_PRE_CHECK],
+  );
+  ```
 - Semantic types: [`Seat`](../src/Pass/Apple/Model/SemanticTagType/Seat.php) gains `seatAisle`, `seatLevel`, `seatSectionColor` (`Color`); [`WifiNetwork`](../src/Pass/Apple/Model/SemanticTagType/WifiNetwork.php) gains `captiveToken`, `captiveTokenAuthURL` (its `password` is required, as Apple requires it).
 - [`BarcodeFormatEnum`](../src/Pass/Apple/Model/BarcodeFormatEnum.php): QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 (`I2OF5`).
 
@@ -267,7 +274,7 @@ $contact = new Field(
 
 [`ApplePushNotifier`](../src/Api/Apple/ApplePushNotifier.php) sends empty background pushes via APNs HTTP/2 to tell Apple Wallet to re-fetch the pass from your web service.
 
-Pass update pushes only work in the **production** APNs environment, so the notifier always talks to `api.push.apple.com`. The former `sandbox` constructor argument is deprecated: it still selects the sandbox host for now, and will be removed in 2.0.
+Pass update pushes only work in the **production** APNs environment, so the notifier always talks to `api.push.apple.com`.
 
 ### Prerequisites
 

@@ -56,16 +56,6 @@ final class SamsungRequestIdStore
         $this->claims?->release(self::cacheKey($requestId));
     }
 
-    /**
-     * @deprecated since 1.1, use claim() (and release() when processing fails)
-     *
-     * @return bool false when the request id was already seen within $ttlSeconds
-     */
-    public function markSeen(string $requestId, int $ttlSeconds): bool
-    {
-        return $this->claim($requestId, $ttlSeconds);
-    }
-
     private static function cacheKey(string $requestId): string
     {
         return 'wallet_kit.samsung_request_id.' . hash('sha256', $requestId);

@@ -19,6 +19,8 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
  * @phpstan-import-type EventDateInfoType from EventDateInfo
  * @phpstan-import-type WifiNetworkType from WifiNetwork
  * @phpstan-import-type EventType from EventTypeEnum
+ * @phpstan-import-type TransitSecurityProgram from TransitSecurityProgramEnum
+ * @phpstan-import-type PassengerCapability from PassengerCapabilityEnum
  *
  * @phpstan-type SemanticTagsType array{
  *     eventName?: string,
@@ -76,11 +78,11 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
  *     membershipProgramStatus?: string,
  *     priorityStatus?: string,
  *     ticketFareClass?: string,
- *     departureLocationSecurityPrograms?: list<string>,
- *     destinationLocationSecurityPrograms?: list<string>,
- *     passengerEligibleSecurityPrograms?: list<string>,
+ *     departureLocationSecurityPrograms?: list<TransitSecurityProgram>,
+ *     destinationLocationSecurityPrograms?: list<TransitSecurityProgram>,
+ *     passengerEligibleSecurityPrograms?: list<TransitSecurityProgram>,
  *     passengerAirlineSSRs?: list<string>,
- *     passengerCapabilities?: list<string>,
+ *     passengerCapabilities?: list<PassengerCapability>,
  *     passengerInformationSSRs?: list<string>,
  *     passengerServiceSSRs?: list<string>,
  *     internationalDocumentsAreVerified?: bool,
@@ -130,20 +132,20 @@ use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\WifiNetwork;
 class SemanticTags
 {
     /**
-     * @param Seat[]|null                                  $seats
-     * @param string[]|null                                $performerNames
-     * @param string[]|null                                $artistIDs
-     * @param list<TransitSecurityProgramEnum|string>|null $departureLocationSecurityPrograms   strings are deprecated, use TransitSecurityProgramEnum
-     * @param list<TransitSecurityProgramEnum|string>|null $destinationLocationSecurityPrograms strings are deprecated, use TransitSecurityProgramEnum
-     * @param list<TransitSecurityProgramEnum|string>|null $passengerEligibleSecurityPrograms   strings are deprecated, use TransitSecurityProgramEnum
-     * @param string[]|null                                $passengerAirlineSSRs
-     * @param list<PassengerCapabilityEnum|string>|null    $passengerCapabilities               strings are deprecated, use PassengerCapabilityEnum
-     * @param string[]|null                                $passengerInformationSSRs
-     * @param string[]|null                                $passengerServiceSSRs
-     * @param string[]|null                                $loungePlaceIDs
-     * @param WifiNetwork[]|null                           $wifiAccess
-     * @param string[]|null                                $albumIDs
-     * @param string[]|null                                $playlistIDs
+     * @param Seat[]|null                           $seats
+     * @param string[]|null                         $performerNames
+     * @param string[]|null                         $artistIDs
+     * @param list<TransitSecurityProgramEnum>|null $departureLocationSecurityPrograms
+     * @param list<TransitSecurityProgramEnum>|null $destinationLocationSecurityPrograms
+     * @param list<TransitSecurityProgramEnum>|null $passengerEligibleSecurityPrograms
+     * @param string[]|null                         $passengerAirlineSSRs
+     * @param list<PassengerCapabilityEnum>|null    $passengerCapabilities
+     * @param string[]|null                         $passengerInformationSSRs
+     * @param string[]|null                         $passengerServiceSSRs
+     * @param string[]|null                         $loungePlaceIDs
+     * @param WifiNetwork[]|null                    $wifiAccess
+     * @param string[]|null                         $albumIDs
+     * @param string[]|null                         $playlistIDs
      */
     public function __construct(
         // -- General / Event --
