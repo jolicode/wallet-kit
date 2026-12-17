@@ -20,7 +20,7 @@ castor spec:diff:google [--properties]      # detailed Google enum/property diff
 castor spec:baseline:{google|apple|samsung} # refresh upstream snapshot
 ```
 
-CI: cs-check, spec-check (non-blocking, network), phpstan, tests (PHP 8.3/8.4/8.5).
+CI: cs-check, spec-check (non-blocking, network), phpstan, tests (PHP 8.3/8.4/8.5/8.6).
 
 Castor ≥ 1.8, tested with 1.9.1 (pinned in `.github/workflows/ci.yml`). `castor-php/php-qa` is pinned to `^0.3.4` in `castor.composer.json`; after a Castor upgrade, `rm -rf .castor/vendor` (a stale plugin install crashes with `ArgumentCountError` in `ComposerApplication::__construct`). Tool versions (php-cs-fixer, phpstan) live in `castor.php`.
 
