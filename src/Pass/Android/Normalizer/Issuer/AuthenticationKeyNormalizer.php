@@ -18,7 +18,7 @@ class AuthenticationKeyNormalizer implements NormalizerInterface, DenormalizerIn
      * @param AuthenticationKey    $object
      * @param array<string, mixed> $context
      *
-     * @return AuthenticationKeyType
+     * @return AuthenticationKeyType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -32,7 +32,7 @@ class AuthenticationKeyNormalizer implements NormalizerInterface, DenormalizerIn
             $data['publicKeyPem'] = $object->publicKeyPem;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

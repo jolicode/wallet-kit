@@ -48,6 +48,7 @@ use Jolicode\WalletKit\Pass\Apple\Model\DateStyleEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
 use Jolicode\WalletKit\Pass\Apple\Model\NumberStyleEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Pass;
+use Jolicode\WalletKit\Pass\Apple\Model\PassStructure;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\CurrencyAmount;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTagType\PersonNameComponents;
@@ -78,6 +79,12 @@ final class TemplateBuilderMapper
 
     /** @var array<string, string|null> image name => resolved URL */
     private array $urls = [];
+
+    /**
+     * Key of the only field of the structure a generic builder holds until withPassStructure() replaces it: while it
+     * is there, the template's structure wins. A key, not an object identity: the builder copies its payloads.
+     */
+    private const string STRUCTURE_PLACEHOLDER_KEY = "\0walletkit.passDesignerTemplateStructure";
 
     /**
      * @param array<string, string> $strings pass.strings entries of the locale shown on Google and Samsung
@@ -113,7 +120,9 @@ final class TemplateBuilderMapper
      */
     private function generic(WalletPlatformContext $context, array &$consumed): GenericWalletBuilder
     {
-        $builder = WalletPass::generic($context)->withGoogleCardTitle($this->brandName());
+        $builder = WalletPass::generic($context)
+            ->withPassStructure(new PassStructure(primaryFields: [new Field(key: self::STRUCTURE_PLACEHOLDER_KEY, value: '')]))
+            ->withGoogleCardTitle($this->brandName());
 
         $title = $this->pass->structure->primaryFields[0] ?? null;
         if (null !== $title) {
@@ -172,7 +181,7 @@ final class TemplateBuilderMapper
             $consumed[] = $titleField->key;
         }
 
-        $builder = WalletPass::offer($context, null !== $titleField ? $this->fieldText($titleField) : $this->pass->description, $this->brandName(), RedemptionChannelEnum::BOTH);
+        $builder = WalletPass::offer($context, null !== $titleField ? $this->fieldText($titleField) : $this->localized($this->pass->description), $this->brandName(), RedemptionChannelEnum::BOTH);
         $builder->withDetails($this->backText());
 
         return $builder;
@@ -190,13 +199,14 @@ final class TemplateBuilderMapper
             $eventName = $this->fieldText($titleField);
         }
 
-        $builder = WalletPass::eventTicket($context, $eventName ?? $this->pass->description);
+        // Samsung requires a reservation number: the barcode gives one even without semantic tags.
+        $builder = WalletPass::eventTicket($context, $eventName ?? $this->localized($this->pass->description))
+            ->withTicketNumber($this->barcodeMessage());
         if (null === $semantics) {
             return $builder;
         }
 
         $builder
-            ->withTicketNumber($this->barcodeMessage())
             ->withTicketHolderName($semantics->attendeeName)
             ->withTicketType($semantics->admissionLevel)
             ->withVenue($semantics->venueName, $semantics->venueRegionName)
@@ -236,9 +246,9 @@ final class TemplateBuilderMapper
         );
 
         $builder
-            ->withLocalScheduledDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date'))
-            ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date'))
-            ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date'));
+            ->withLocalScheduledDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date', $s->departureLocationTimeZone))
+            ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date', $s->destinationLocationTimeZone))
+            ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date', $s->departureLocationTimeZone));
 
         // Google and Samsung need the departure: say which pass.json tag or builder setter provides it.
         $hint = 'Set the originalDepartureDate (or currentDepartureDate) semantic tag in pass.json, or call withLocalScheduledDepartureDateTime() on the builder.';
@@ -261,7 +271,7 @@ final class TemplateBuilderMapper
             $builder->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(
                 boardingGroup: $s->boardingGroup ?? $s->boardingZone,
                 seatNumber: $seat?->seatNumber,
-                seatClass: $s->ticketFareClass,
+                seatClass: $s->ticketFareClass ?? $seat?->seatType,
                 sequenceNumber: $s->boardingSequenceNumber,
             ));
         }
@@ -296,13 +306,13 @@ final class TemplateBuilderMapper
         }
 
         $builder = WalletPass::transit($context, $type, TripTypeEnum::ONE_WAY)
-            ->withTitle($this->pass->description)
+            ->withTitle($this->localized($this->pass->description))
             ->withTicketNumber($s->confirmationNumber ?? $this->barcodeMessage())
             ->withRoute($origin, $destination)
             ->withSeatNumber(($s->seats[0] ?? null)?->seatNumber)
-            ->withDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date'))
-            ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date'))
-            ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date'))
+            ->withDepartureDateTime(self::date($s->currentDepartureDate ?? $s->originalDepartureDate, 'departure date', $s->departureLocationTimeZone))
+            ->withArrivalDateTime(self::date($s->currentArrivalDate ?? $s->originalArrivalDate, 'arrival date', $s->destinationLocationTimeZone))
+            ->withBoardingDateTime(self::date($s->currentBoardingDate ?? $s->originalBoardingDate, 'boarding date', $s->departureLocationTimeZone))
             ->withPassengerName(self::personName($s->passengerName), $s->passengerName);
 
         // Samsung boarding passes need a seat and a reservation number: say where they come from.
@@ -413,17 +423,57 @@ final class TemplateBuilderMapper
 
         $this->applyImages($builder);
         $this->applyTexts($builder, $consumed);
+        $this->applyLocalizedKeys($builder);
 
-        // The Apple pass is the template: its style, fields and Apple-only keys replace what the vertical builds.
+        // The Apple pass is the template: its style, fields and Apple-only keys replace what the vertical builds,
+        // except a structure given explicitly with withPassStructure() on a generic builder (one that no longer holds
+        // the placeholder set by generic()).
         $template = $this->template;
-        $builder->mutateApple(static function (Pass $built) use ($template): void {
+        $keepBuiltStructure = $builder instanceof GenericWalletBuilder;
+        $builder->mutateApple(static function (Pass $built) use ($template, $keepBuiltStructure): void {
+            $keepStructure = $keepBuiltStructure && self::STRUCTURE_PLACEHOLDER_KEY !== ($built->structure->primaryFields[0]->key ?? null);
             // pass() returns a fresh copy: builds must not share (and leak changes through) the template's objects.
             foreach (get_object_vars($template->pass()) as $property => $value) {
-                if (!\in_array($property, self::BUILDER_MANAGED_PROPERTIES, true)) {
-                    $built->{$property} = $value;
+                if (\in_array($property, self::BUILDER_MANAGED_PROPERTIES, true) || ($keepStructure && 'structure' === $property)) {
+                    continue;
                 }
+                $built->{$property} = $value;
             }
         });
+    }
+
+    /**
+     * Apple Wallet localizes the organization name and the barcode caption through pass.strings itself; Google and
+     * Samsung get them translated. The organization name may reach them through the context ({@see PassDesignerTemplate::appleContext()}).
+     */
+    private function applyLocalizedKeys(AbstractWalletBuilder $builder): void
+    {
+        $organization = $this->pass->organizationName;
+        $organizationText = $this->localized($organization);
+        $caption = $this->pass->barcodes[0]->altText ?? null;
+        $captionText = null !== $caption ? $this->localized($caption) : null;
+
+        if ($organizationText !== $organization || $captionText !== $caption) {
+            $builder->mutateGoogle(static function (GoogleWalletPair $pair) use ($organization, $organizationText, $caption, $captionText): void {
+                if ('' !== $organization && property_exists($pair->issuerClass, 'issuerName') && $pair->issuerClass->issuerName === $organization) {
+                    $pair->issuerClass->issuerName = $organizationText;
+                }
+                $barcode = $pair->passObject->barcode;
+                if (null !== $caption && null !== $barcode && $barcode->alternateText === $caption) {
+                    $barcode->alternateText = $captionText;
+                }
+            });
+        }
+
+        if ('' !== $organization && $organizationText !== $organization) {
+            $builder->mutateSamsung(static function (Card $card) use ($organization, $organizationText): void {
+                foreach ($card->data as $data) {
+                    if (property_exists($data->attributes, 'providerName') && $data->attributes->providerName === $organization) {
+                        $data->attributes->providerName = $organizationText;
+                    }
+                }
+            });
+        }
     }
 
     private function applyImages(AbstractWalletBuilder $builder): void
@@ -531,7 +581,7 @@ final class TemplateBuilderMapper
     {
         $logoText = $this->text($this->pass->logoText);
 
-        return null !== $logoText && '' !== $logoText ? $logoText : $this->pass->organizationName;
+        return null !== $logoText && '' !== $logoText ? $logoText : $this->localized($this->pass->organizationName);
     }
 
     private function url(ApplePassImageEnum $image): ?string
@@ -550,7 +600,15 @@ final class TemplateBuilderMapper
 
     private function text(?string $text): ?string
     {
-        return null === $text ? null : $this->strings[$text] ?? $text;
+        return null === $text ? null : $this->localized($text);
+    }
+
+    /**
+     * The text in the locale shown on Google and Samsung: a pass.strings key is translated, other texts stay as they are.
+     */
+    private function localized(string $text): string
+    {
+        return $this->strings[$text] ?? $text;
     }
 
     /**
@@ -602,14 +660,28 @@ final class TemplateBuilderMapper
         return new Money((string) (int) round((float) $amount->amount * 1_000_000), $amount->currencyCode);
     }
 
-    private static function date(?string $value, string $name): ?\DateTimeImmutable
+    /**
+     * @param string|null $timeZone the template's time zone tag for this date (e.g. departureLocationTimeZone): a
+     *                              date without an offset is in it; an offset in the date wins
+     */
+    private static function date(?string $value, string $name, ?string $timeZone = null): ?\DateTimeImmutable
     {
         if (null === $value) {
             return null;
         }
 
+        $zone = null;
+        if (null !== $timeZone && '' !== $timeZone) {
+            try {
+                $zone = new \DateTimeZone($timeZone);
+            } catch (\Exception $e) {
+                throw new InvalidPassDesignerTemplateException(\sprintf('The time zone "%s" of the template\'s %s is not a valid time zone.', $timeZone, $name), 0, $e);
+            }
+        }
+
         try {
-            return new \DateTimeImmutable($value);
+            // The time zone argument is ignored when the date has an offset of its own.
+            return new \DateTimeImmutable($value, $zone);
         } catch (\Exception $e) {
             throw new InvalidPassDesignerTemplateException(\sprintf('The %s "%s" of the template is not a valid date.', $name, $value), 0, $e);
         }

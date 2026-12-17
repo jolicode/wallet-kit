@@ -24,7 +24,7 @@ class AppTargetNormalizer implements NormalizerInterface, NormalizerAwareInterfa
      * @param AppTarget            $object
      * @param array<string, mixed> $context
      *
-     * @return AppTargetType
+     * @return AppTargetType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class AppTargetNormalizer implements NormalizerInterface, NormalizerAwareInterfa
             $data['packageName'] = $object->packageName;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

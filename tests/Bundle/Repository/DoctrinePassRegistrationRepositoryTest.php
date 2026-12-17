@@ -9,6 +9,7 @@ use Doctrine\ORM\Decorator\EntityManagerDecorator;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Id\AbstractIdGenerator;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
@@ -45,6 +46,33 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
         (new SchemaTool($this->entityManager))->createSchema([$this->entityManager->getClassMetadata(PassRegistration::class)]);
 
         $this->repository = new DoctrinePassRegistrationRepository($this->entityManager);
+    }
+
+    /**
+     * Stands in for a SEQUENCE (or other pre-insert) id generator, as on PostgreSQL or Oracle.
+     */
+    private function useSequenceIdGenerator(string $class, int $firstId): void
+    {
+        $this->entityManager->getClassMetadata($class)->setIdGenerator(new class($firstId) extends AbstractIdGenerator {
+            public function __construct(private int $next)
+            {
+            }
+
+            public function generateId(EntityManagerInterface $em, ?object $entity): int
+            {
+                return $this->next++;
+            }
+        });
+    }
+
+    public function testRegisterUsesAPreInsertIdGenerator(): void
+    {
+        $this->useSequenceIdGenerator(PassRegistration::class, 1000);
+
+        $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-1');
+        $this->repository->register('device-2', 'pass.com.example', 'SERIAL-001', 'pt-2');
+
+        self::assertSame([1000, 1001], array_map('intval', $this->entityManager->getConnection()->fetchFirstColumn('SELECT id FROM wallet_kit_pass_registration ORDER BY id')));
     }
 
     public function testRegisterReturnsCreatedThenRotatedThenUnchanged(): void
@@ -259,5 +287,52 @@ final class DoctrinePassRegistrationRepositoryTest extends TestCase
         }
 
         self::assertSame([['pt-1', 'pt-2'], ['pt-3', 'pt-4']], iterator_to_array($this->repository->iteratePushTokensForPassType('pass.com.example', 2), false));
+    }
+
+    public function testDisabledTokenIsKeptButNoLongerPushed(): void
+    {
+        $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-bad');
+        $this->repository->register('device-1', 'pass.com.other', 'SERIAL-001', 'pt-bad');
+        $this->repository->register('device-2', 'pass.com.example', 'SERIAL-001', 'pt-ok');
+
+        self::assertSame(1, $this->repository->disablePushToken('pt-bad', 'pass.com.example', 'DeviceTokenNotForTopic'));
+        self::assertSame(0, $this->repository->disablePushToken('pt-bad', 'pass.com.example', 'DeviceTokenNotForTopic'), 'already disabled');
+
+        self::assertSame(['pt-ok'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'));
+        self::assertSame(['pt-ok'], $this->repository->findPushTokensForSerialNumbers('pass.com.example', ['SERIAL-001', 'SERIAL-002']));
+        self::assertSame([['pt-ok']], iterator_to_array($this->repository->iteratePushTokensForPassType('pass.com.example'), false));
+        self::assertSame(['pt-bad'], $this->repository->findPushTokens('pass.com.other', 'SERIAL-001'), 'other pass types are untouched');
+        self::assertSame(['SERIAL-001'], $this->repository->findSerialNumbers('device-1', 'pass.com.example'), 'the device still gets its passes');
+    }
+
+    public function testDisabledRegistrationsAreCountedAndRestoredByPassTypeAndReason(): void
+    {
+        $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-1');
+        $this->repository->register('device-2', 'pass.com.example', 'SERIAL-001', 'pt-2');
+        $this->repository->register('device-3', 'pass.com.other', 'SERIAL-001', 'pt-3');
+        $this->repository->disablePushToken('pt-1', 'pass.com.example', 'BadDeviceToken');
+        $this->repository->disablePushToken('pt-2', 'pass.com.example', 'DeviceTokenNotForTopic');
+        $this->repository->disablePushToken('pt-3', 'pass.com.other', 'DeviceTokenNotForTopic');
+
+        self::assertSame(3, $this->repository->countDisabled());
+        self::assertSame(2, $this->repository->countDisabled('pass.com.example'));
+        self::assertSame(1, $this->repository->countDisabled('pass.com.example', 'DeviceTokenNotForTopic'));
+
+        self::assertSame(2, $this->repository->restoreDisabled(reason: 'DeviceTokenNotForTopic'));
+        self::assertSame(['pt-2'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'));
+        self::assertSame(1, $this->repository->countDisabled());
+    }
+
+    public function testRegisteringAgainEnablesADisabledRegistration(): void
+    {
+        $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-1');
+        $this->repository->disablePushToken('pt-1', 'pass.com.example', 'BadDeviceToken');
+        $this->entityManager->clear();
+
+        $result = $this->repository->register('device-1', 'pass.com.example', 'SERIAL-001', 'pt-1');
+
+        self::assertSame(PassRegistrationOutcome::Unchanged, $result->outcome);
+        self::assertSame(['pt-1'], $this->repository->findPushTokens('pass.com.example', 'SERIAL-001'));
+        self::assertSame(0, $this->repository->countDisabled());
     }
 }

@@ -42,6 +42,20 @@ final class ThrottledGoogleDispatcherTest extends TestCase
         ], $repository->enqueued[1]->payload);
     }
 
+    public function testEmptyBulkCallsQueueAndDispatchNothing(): void
+    {
+        $repository = new InMemoryPendingOperationRepository();
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $dispatcher = new ThrottledGoogleDispatcher($bus, $repository, BuilderTestSerializerFactory::create());
+
+        $dispatcher->dispatchBulkMessage(GoogleVerticalEnum::LOYALTY, [], new Message(header: 'Hi'));
+        $dispatcher->dispatchBulkCreateOrUpdate([]);
+        $dispatcher->dispatchBulkOperation([], 'patch_object', ['state']);
+
+        self::assertSame([], $repository->enqueueCallSizes);
+    }
+
     public function testDispatchBulkMessageRejectsUnknownTarget(): void
     {
         $dispatcher = new ThrottledGoogleDispatcher($this->createStub(MessageBusInterface::class), new InMemoryPendingOperationRepository(), BuilderTestSerializerFactory::create());
@@ -74,25 +88,24 @@ final class ThrottledGoogleDispatcherTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, list<mixed>|null, bool, string}>
+     * @return iterable<string, array{string, list<mixed>|null, string}>
      */
     public static function provideInvalidOperations(): iterable
     {
-        yield 'unknown type' => ['delete_class', null, true, 'Unknown Google operation type "delete_class"'];
-        yield 'add_message is not a pair operation' => ['add_message', null, true, 'Unknown Google operation type "add_message"'];
-        yield 'patch without fields' => ['patch_class', null, true, 'requires a non-empty list'];
-        yield 'patch with empty fields' => ['patch_object', [], true, 'requires a non-empty list'];
-        yield 'patch with an empty field name' => ['patch_object', ['state', ''], true, 'must be non-empty strings'];
-        yield 'patch with a non-string field' => ['patch_object', [42], true, 'must be non-empty strings'];
-        yield 'fields on a non-patch operation' => ['update_object', ['state'], true, 'only applies to patch_class and patch_object'];
-        yield 'no pair' => ['update_object', null, false, 'At least one Google wallet pair'];
+        yield 'unknown type' => ['delete_class', null, 'Unknown Google operation type "delete_class"'];
+        yield 'add_message is not a pair operation' => ['add_message', null, 'Unknown Google operation type "add_message"'];
+        yield 'patch without fields' => ['patch_class', null, 'requires a non-empty list'];
+        yield 'patch with empty fields' => ['patch_object', [], 'requires a non-empty list'];
+        yield 'patch with an empty field name' => ['patch_object', ['state', ''], 'must be non-empty strings'];
+        yield 'patch with a non-string field' => ['patch_object', [42], 'must be non-empty strings'];
+        yield 'fields on a non-patch operation' => ['update_object', ['state'], 'only applies to patch_class and patch_object'];
     }
 
     /**
      * @param list<mixed>|null $fields
      */
     #[DataProvider('provideInvalidOperations')]
-    public function testInvalidOperationsAreRejectedBeforeAnythingIsQueued(string $operationType, ?array $fields, bool $withPair, string $expectedMessage): void
+    public function testInvalidOperationsAreRejectedBeforeAnythingIsQueued(string $operationType, ?array $fields, string $expectedMessage): void
     {
         $repository = new InMemoryPendingOperationRepository();
         $bus = $this->createMock(MessageBusInterface::class);
@@ -101,7 +114,7 @@ final class ThrottledGoogleDispatcherTest extends TestCase
         $dispatcher = new ThrottledGoogleDispatcher($bus, $repository, BuilderTestSerializerFactory::create());
 
         try {
-            $dispatcher->dispatchBulkOperation($withPair ? [self::pair()] : [], $operationType, $fields);
+            $dispatcher->dispatchBulkOperation([self::pair()], $operationType, $fields);
             self::fail('An InvalidArgumentException was expected.');
         } catch (\InvalidArgumentException $e) {
             self::assertStringContainsString($expectedMessage, $e->getMessage());

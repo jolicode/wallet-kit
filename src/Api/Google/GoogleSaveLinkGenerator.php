@@ -162,7 +162,7 @@ final class GoogleSaveLinkGenerator
         }
 
         $header = Jwt::base64UrlEncode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], \JSON_THROW_ON_ERROR));
-        $signingInput = $header . '.' . Jwt::base64UrlEncode(json_encode($claims, \JSON_THROW_ON_ERROR));
+        $signingInput = $header . '.' . Jwt::base64UrlEncode(json_encode($claims, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE));
 
         $key = openssl_pkey_get_private($privateKey);
 

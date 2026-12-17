@@ -26,7 +26,7 @@ class SmartTapNormalizer implements NormalizerInterface, NormalizerAwareInterfac
      * @param SmartTap             $object
      * @param array<string, mixed> $context
      *
-     * @return SmartTapType
+     * @return SmartTapType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -47,7 +47,7 @@ class SmartTapNormalizer implements NormalizerInterface, NormalizerAwareInterfac
             );
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

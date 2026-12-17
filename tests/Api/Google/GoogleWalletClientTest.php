@@ -225,6 +225,7 @@ final class GoogleWalletClientTest extends TestCase
         yield 'query' => ['issuer.a?b=c'];
         yield 'traversal' => ['..'];
         yield 'empty' => [''];
+        yield 'trailing newline' => ["issuer.abc\n"];
     }
 
     /**

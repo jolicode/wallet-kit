@@ -77,7 +77,7 @@ final class SamsungCardTokenizer
             throw new AuthenticationException('Samsung card data tokens are encrypted to Samsung\'s public certificate: configure SamsungCredentials::$publicKeyPath.');
         }
 
-        $jwe = $this->encrypt(json_encode($payload, \JSON_THROW_ON_ERROR), $this->samsungPublicKey);
+        $jwe = $this->encrypt(json_encode($payload, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE), $this->samsungPublicKey);
 
         $header = Jwt::base64UrlEncode(json_encode([
             'alg' => 'RS256',

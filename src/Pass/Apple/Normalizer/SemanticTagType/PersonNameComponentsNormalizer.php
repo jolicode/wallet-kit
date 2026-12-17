@@ -21,7 +21,7 @@ class PersonNameComponentsNormalizer implements NormalizerInterface, Denormalize
      * @param PersonNameComponents $object
      * @param array<string, mixed> $context
      *
-     * @return PersonNameComponentsType
+     * @return PersonNameComponentsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -55,7 +55,7 @@ class PersonNameComponentsNormalizer implements NormalizerInterface, Denormalize
             $data['phoneticRepresentation'] = $object->phoneticRepresentation;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

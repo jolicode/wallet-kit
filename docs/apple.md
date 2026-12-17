@@ -356,7 +356,7 @@ if ($response->isSuccessful()) {
 
 Requests are dispatched concurrently (Symfony HttpClient keeps lazy requests in flight while reading responses one by one). When some tokens are answered `403 ExpiredProviderToken`, the notifier reads every response first, refreshes the provider token once, then sends all those retries concurrently; each retry's response replaces the 403 of its token.
 
-Every token gets its own response, in input order. A transport error on one token (DNS failure, connection reset, timeout) never stops the batch. That token gets a response with status `0`, `isFailed() === true` and an error reason that starts with `transport error:`. `sendUpdateNotification()` reports transport errors the same way and does not throw.
+Device tokens must be 64 to 200 hexadecimal characters: a malformed token is not sent, and gets a `400` response with the reason `BadDeviceToken`. Every token gets its own response, in input order. A transport error on one token (DNS failure, connection reset, timeout) never stops the batch. That token gets a response with status `0`, `isFailed() === true` and an error reason that starts with `transport error:`. `sendUpdateNotification()` reports transport errors the same way and does not throw.
 
 ```php
 $responses = $notifier->sendBatchUpdateNotifications($pushTokens, 'pass.com.example.app');

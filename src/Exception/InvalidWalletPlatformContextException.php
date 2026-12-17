@@ -15,4 +15,9 @@ final class InvalidWalletPlatformContextException extends \InvalidArgumentExcept
     {
         return new self('GoogleWalletContext requires a non-empty issuerName when no Apple context is provided.');
     }
+
+    public static function appleIdentifierMissing(string $identifier): self
+    {
+        return new self(\sprintf('Apple "%s" is required: pass it to withApple() or set it with withAppleDefaults().', $identifier));
+    }
 }

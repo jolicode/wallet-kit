@@ -21,7 +21,7 @@ class LatLongPointNormalizer implements NormalizerInterface, DenormalizerInterfa
      * @param LatLongPoint         $object
      * @param array<string, mixed> $context
      *
-     * @return LatLongPointType
+     * @return LatLongPointType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class LatLongPointNormalizer implements NormalizerInterface, DenormalizerInterfa
             $data['longitude'] = $object->longitude;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

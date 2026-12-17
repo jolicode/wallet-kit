@@ -21,7 +21,7 @@ class MoneyNormalizer implements NormalizerInterface, DenormalizerInterface, Den
      * @param Money                $object
      * @param array<string, mixed> $context
      *
-     * @return MoneyType
+     * @return MoneyType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class MoneyNormalizer implements NormalizerInterface, DenormalizerInterface, Den
             $data['currencyCode'] = $object->currencyCode;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

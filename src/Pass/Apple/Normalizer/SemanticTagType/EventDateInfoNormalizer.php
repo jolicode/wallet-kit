@@ -21,7 +21,7 @@ class EventDateInfoNormalizer implements NormalizerInterface, DenormalizerInterf
      * @param EventDateInfo        $object
      * @param array<string, mixed> $context
      *
-     * @return EventDateInfoType
+     * @return EventDateInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -47,7 +47,7 @@ class EventDateInfoNormalizer implements NormalizerInterface, DenormalizerInterf
             $data['undetermined'] = $object->undetermined;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

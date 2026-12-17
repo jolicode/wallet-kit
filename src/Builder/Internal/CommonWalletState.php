@@ -103,7 +103,11 @@ final class CommonWalletState
 
     public ?AppLinkData $appLinkData = null;
 
+    /** Object links: only this pass holder sees them. */
     public ?LinksModuleData $linksModuleData = null;
+
+    /** Class links: every pass of the class shows them. */
+    public ?LinksModuleData $googleClassLinksModuleData = null;
 
     public ?string $samsungMainImage = null;
 
@@ -166,4 +170,17 @@ final class CommonWalletState
 
     /** @var list<callable(Card): void> run in registration order */
     public array $samsungCardMutators = [];
+
+    /**
+     * A clone shares no mutable model with the original: every object (barcodes, locations, beacons, relevant dates,
+     * NFC, validity interval, links, messages, modules…) is copied. Mutators and retained resources stay shared.
+     */
+    public function __clone()
+    {
+        foreach (get_object_vars($this) as $property => $value) {
+            if (!\in_array($property, ['retainedResources', 'applePassMutators', 'googlePairMutators', 'samsungCardMutators'], true)) {
+                $this->{$property} = DeepCopy::of($value);
+            }
+        }
+    }
 }

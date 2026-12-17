@@ -24,7 +24,7 @@ class ImageModuleDataNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param ImageModuleData      $object
      * @param array<string, mixed> $context
      *
-     * @return ImageModuleDataType
+     * @return ImageModuleDataType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class ImageModuleDataNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['id'] = $object->id;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

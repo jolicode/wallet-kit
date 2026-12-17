@@ -24,7 +24,7 @@ class PurchaseDetailsNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param PurchaseDetails      $object
      * @param array<string, mixed> $context
      *
-     * @return PurchaseDetailsType
+     * @return PurchaseDetailsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -50,7 +50,7 @@ class PurchaseDetailsNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['ticketCost'] = $this->normalizer->normalize($object->ticketCost, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

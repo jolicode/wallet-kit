@@ -113,6 +113,7 @@ final class GoogleModelConformanceTest extends TestCase
         $roundTripped = $serializer->denormalize($data, $class);
 
         self::assertEquals($model, $roundTripped);
-        self::assertSame($data, $serializer->normalize($roundTripped));
+        // Compared as JSON: empty objects are \ArrayObject instances, never identical across normalizations.
+        self::assertSame(json_encode($data), json_encode($serializer->normalize($roundTripped)));
     }
 }

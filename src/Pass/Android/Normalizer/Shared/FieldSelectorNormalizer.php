@@ -25,7 +25,7 @@ class FieldSelectorNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param FieldSelector        $object
      * @param array<string, mixed> $context
      *
-     * @return FieldSelectorType
+     * @return FieldSelectorType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -39,7 +39,7 @@ class FieldSelectorNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['fields'] = $items;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

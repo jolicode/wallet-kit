@@ -21,7 +21,7 @@ class ActivationOptionsNormalizer implements NormalizerInterface, DenormalizerIn
      * @param ActivationOptions    $object
      * @param array<string, mixed> $context
      *
-     * @return ActivationOptionsType
+     * @return ActivationOptionsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class ActivationOptionsNormalizer implements NormalizerInterface, DenormalizerIn
             $data['allowReactivation'] = $object->allowReactivation;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

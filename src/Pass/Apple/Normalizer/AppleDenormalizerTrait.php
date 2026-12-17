@@ -66,6 +66,10 @@ trait AppleDenormalizerTrait
     protected function denormalizeModel(mixed $data, string $class, ?string $format, array $context): object
     {
         $name = substr(strrchr('\\' . $class, '\\') ?: $class, 1);
+        if ($data instanceof \ArrayObject) {
+            // An empty dictionary, as the normalizers produce it.
+            $data = $data->getArrayCopy();
+        }
         if (!\is_array($data)) {
             throw new InvalidPayloadException(\sprintf('Apple Wallet "%s" data must be a dictionary, %s given.', $name, get_debug_type($data)));
         }

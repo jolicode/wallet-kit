@@ -24,7 +24,7 @@ class ImageNormalizer implements NormalizerInterface, NormalizerAwareInterface, 
      * @param Image                $object
      * @param array<string, mixed> $context
      *
-     * @return ImageType
+     * @return ImageType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class ImageNormalizer implements NormalizerInterface, NormalizerAwareInterface, 
             $data['privateImageId'] = $object->privateImageId;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

@@ -53,17 +53,21 @@ final class WalletContextFactory
     {
         $context = new WalletPlatformContext();
 
-        if (null !== $this->appleCredentials
-            && null !== $this->appleCredentials->teamIdentifier
-            && null !== $this->appleCredentials->passTypeIdentifier
-        ) {
-            $webServiceURL = $this->appleWebServiceUrl ?? $this->generateAppleWebServiceUrl($this->appleCredentials->passTypeIdentifier);
+        // Apple defaults never enable Apple: they only fill what each pass's withApple() leaves out.
+        // Several pass types may share one certificate, so the pass type identifier is optional here;
+        // an explicit webServiceUrl is kept either way, a generated one needs the pass type.
+        if (null !== $this->appleCredentials) {
+            $passTypeIdentifier = $this->appleCredentials->passTypeIdentifier;
+            $webServiceURL = $this->appleWebServiceUrl
+                ?? (null !== $passTypeIdentifier ? $this->generateAppleWebServiceUrl($passTypeIdentifier) : null);
 
-            $context = $context->withAppleDefaults(
-                teamIdentifier: $this->appleCredentials->teamIdentifier,
-                passTypeIdentifier: $this->appleCredentials->passTypeIdentifier,
-                webServiceURL: $webServiceURL,
-            );
+            if (null !== $this->appleCredentials->teamIdentifier || null !== $passTypeIdentifier || null !== $webServiceURL) {
+                $context = $context->withAppleDefaults(
+                    teamIdentifier: $this->appleCredentials->teamIdentifier,
+                    passTypeIdentifier: $passTypeIdentifier,
+                    webServiceURL: $webServiceURL,
+                );
+            }
         }
 
         // Google and Samsung ids are per pass: only the account-wide defaults are

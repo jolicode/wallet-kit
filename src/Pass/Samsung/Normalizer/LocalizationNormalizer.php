@@ -26,7 +26,7 @@ class LocalizationNormalizer implements NormalizerInterface, NormalizerAwareInte
     {
         return [
             'language' => $object->language,
-            'attributes' => $this->normalizer->normalize($object->attributes, $format, $context),
+            'attributes' => \is_array($object->attributes) ? $object->attributes : $this->normalizer->normalize($object->attributes, $format, $context),
         ];
     }
 

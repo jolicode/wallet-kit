@@ -444,8 +444,10 @@ use Jolicode\WalletKit\Api\Google\GoogleWalletClient;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\LocalizedString;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\TranslatedString;
 use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
 use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\Field;
@@ -494,9 +496,9 @@ $client->createOrUpdatePass($pair);
 $saveLink = $generator->generateSaveLink($pair);
 // https://pay.google.com/gp/v/save/{jwt}
 
-// 5. Later: update the object
-$pair->passObject->id = '3388000000012345.membership_obj_001';
-$response = $client->patchObject($pair, ['loyaltyPoints']);
+// 5. Later: update the object's header only (other fields stay untouched on Google's side)
+$pair->passObject->header = new LocalizedString(new TranslatedString('en', 'Gym membership — Gold'));
+$response = $client->patchObject($pair, ['header']);
 
 if ($response->isSuccessful()) {
     // updated

@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Processor;
 
 use Jolicode\WalletKit\Api\Apple\ApnsPushOptions;
+use Jolicode\WalletKit\Api\Apple\ApnsPushResponse;
 use Jolicode\WalletKit\Api\Apple\ApplePushNotifier;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
+use Jolicode\WalletKit\Bundle\Repository\DisabledRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 
 final class ApplePushProcessor implements PendingOperationProcessorInterface
 {
+    private const TOKEN_REJECTED_REASONS = ['BadDeviceToken', 'DeviceTokenNotForTopic'];
+
     public function __construct(
         private readonly ApplePushNotifier $pushNotifier,
         private readonly PassRegistrationRepositoryInterface $registrationRepository,
@@ -95,11 +99,22 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
                     } elseif ($response->isSuccessful()) {
                         $result->addSuccess($operation);
                     } else {
-                        $result->addFailure($operation, \sprintf('APNs rejected push (HTTP %d): %s', $response->getStatusCode(), $response->getErrorReason() ?? 'unknown reason'));
+                        $result->addFailure(
+                            $operation,
+                            \sprintf('APNs rejected push (HTTP %d): %s', $response->getStatusCode(), $response->getErrorReason() ?? 'unknown reason'),
+                            permanent: self::isTokenRejectedForGood($response),
+                        );
                     }
                 }
 
-                if ($response->isDeviceTokenInactive()) {
+                if (self::isTokenRejectedForGood($response)) {
+                    // The token is malformed or belongs to another topic: no push to it can
+                    // succeed. Its registrations are disabled, not deleted: a misconfigured
+                    // pass type gives DeviceTokenNotForTopic too, and they can be restored.
+                    if ($this->registrationRepository instanceof DisabledRegistrationRepositoryInterface) {
+                        $this->registrationRepository->disablePushToken($pushToken, $passTypeId, (string) $response->getErrorReason());
+                    }
+                } elseif ($response->isDeviceTokenInactive()) {
                     // A device that re-registered after the 410 timestamp keeps its registration.
                     $this->registrationRepository->unregisterInactivePushToken(
                         $pushToken,
@@ -115,6 +130,15 @@ final class ApplePushProcessor implements PendingOperationProcessorInterface
         }
 
         return $result;
+    }
+
+    /**
+     * APNs 400 reasons that retrying can never fix.
+     */
+    private static function isTokenRejectedForGood(ApnsPushResponse $response): bool
+    {
+        return 400 === $response->getStatusCode()
+            && \in_array($response->getErrorReason(), self::TOKEN_REJECTED_REASONS, true);
     }
 
     /**

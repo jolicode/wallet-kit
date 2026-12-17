@@ -25,7 +25,7 @@ class MessageNormalizer implements NormalizerInterface, NormalizerAwareInterface
      * @param Message              $object
      * @param array<string, mixed> $context
      *
-     * @return GoogleMessageType
+     * @return GoogleMessageType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -59,7 +59,7 @@ class MessageNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['displayInterval'] = $this->normalizer->normalize($object->displayInterval, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

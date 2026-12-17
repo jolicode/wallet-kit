@@ -12,6 +12,7 @@ use Jolicode\WalletKit\Builder\WalletSerializerFactory;
 use Jolicode\WalletKit\Bundle\Command\ListFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Command\PurgeFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Command\RecoverPendingOperationsCommand;
+use Jolicode\WalletKit\Bundle\Command\RestoreDisabledRegistrationsCommand;
 use Jolicode\WalletKit\Bundle\Command\RetryFailedPendingOperationsCommand;
 use Jolicode\WalletKit\Bundle\Controller\Apple\AppleWebServiceController;
 use Jolicode\WalletKit\Bundle\Controller\Google\GoogleCallbackController;
@@ -553,6 +554,41 @@ final class WalletKitExtensionTest extends TestCase
         self::assertSame('push', $container->getParameter('wallet_kit.apple.apns_certificate_password'));
     }
 
+    public function testNullCertificatePasswordsMeanNoPassword(): void
+    {
+        // YAML "certificatePassword: ~" for an unencrypted P12.
+        $container = $this->createProcessedContainer(['apple' => [
+            'certificatePath' => '/c.p12',
+            'certificatePassword' => null,
+            'passTypeIdentifier' => 'pass.com.example.event',
+            'passTypes' => [
+                'pass.com.example.loyalty-card' => ['certificatePath' => '/loyalty.p12', 'certificatePassword' => null],
+            ],
+        ]]);
+
+        self::assertSame('', $container->getParameter('wallet_kit.apple.certificate_password'));
+        self::assertSame('', $container->getDefinition('wallet_kit.credentials.apple.pass.com.example.loyalty-card')->getArgument(1));
+    }
+
+    public function testExplicitNullApnsAuthPicksTheDefault(): void
+    {
+        // YAML "apnsAuth: ~".
+        $container = $this->createProcessedContainer(['apple' => [
+            'certificatePath' => '/c.p12',
+            'certificatePassword' => '',
+            'apnsKeyPath' => '/k.p8',
+            'apnsKeyId' => 'KEY',
+            'apnsTeamId' => 'TEAM',
+            'apnsAuth' => null,
+        ]]);
+
+        self::assertSame('wallet_kit.auth.apple_apns_jwt_authenticator', (string) $container->getAlias('wallet_kit.apple.apns_authenticator'));
+
+        $container = $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsAuth' => null]]);
+
+        self::assertSame('wallet_kit.auth.apple_apns_certificate', (string) $container->getAlias('wallet_kit.apple.apns_authenticator'));
+    }
+
     public function testApnsAuthJwtRequiresTheP8Key(): void
     {
         $this->expectException(InvalidConfigurationException::class);
@@ -698,6 +734,15 @@ final class WalletKitExtensionTest extends TestCase
             self::assertSame($class, $definition->getClass());
             self::assertSame([['command' => $name]], $definition->getTag('console.command'));
         }
+    }
+
+    public function testRestoreDisabledRegistrationsCommandIsRegisteredWithApple(): void
+    {
+        $container = $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '']]);
+
+        $definition = $container->getDefinition('wallet_kit.command.restore_disabled_registrations');
+        self::assertSame(RestoreDisabledRegistrationsCommand::class, $definition->getClass());
+        self::assertSame([['command' => 'wallet-kit:registrations:restore']], $definition->getTag('console.command'));
     }
 
     public function testProcessorsAreTaggedWithTheirPlatform(): void

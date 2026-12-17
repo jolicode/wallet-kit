@@ -28,7 +28,7 @@ class IssuerNormalizer implements NormalizerInterface, NormalizerAwareInterface,
      * @param Issuer               $object
      * @param array<string, mixed> $context
      *
-     * @return IssuerType
+     * @return IssuerType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -58,7 +58,7 @@ class IssuerNormalizer implements NormalizerInterface, NormalizerAwareInterface,
             $data['callbackOptions'] = $this->normalizer->normalize($object->callbackOptions, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

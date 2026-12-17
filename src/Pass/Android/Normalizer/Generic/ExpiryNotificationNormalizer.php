@@ -21,7 +21,7 @@ class ExpiryNotificationNormalizer implements NormalizerInterface, DenormalizerI
      * @param ExpiryNotification   $object
      * @param array<string, mixed> $context
      *
-     * @return ExpiryNotificationType
+     * @return ExpiryNotificationType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -31,7 +31,7 @@ class ExpiryNotificationNormalizer implements NormalizerInterface, DenormalizerI
             $data['enableNotification'] = $object->enableNotification;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

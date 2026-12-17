@@ -31,75 +31,95 @@ return [
 ];
 ```
 
-Create `config/packages/wallet_kit.php`. Each platform node (`apple`, `google`, `samsung`) is optional -- only include the platforms you need:
+Create `config/packages/wallet_kit.yaml`. Each platform node (`apple`, `google`, `samsung`) is optional -- only include the platforms you need:
+
+```yaml
+# config/packages/wallet_kit.yaml
+wallet_kit:
+    route_prefix: /wallet-kit # default
+
+    apple:
+        certificatePath: '%kernel.project_dir%/var/credentials/pass.p12'
+        certificatePassword: '%env(APPLE_CERTIFICATE_PASSWORD)%'
+        wwdrCertificatePath: ~       # uses bundled WWDR CA by default
+        apnsAuth: ~                  # jwt | certificate; ~ (default): jwt if the three apnsKey* settings are set, certificate otherwise
+        apnsKeyPath: '%kernel.project_dir%/var/credentials/AuthKey.p8' # optional: token-based APNs push
+        apnsKeyId: '%env(APPLE_APNS_KEY_ID)%'
+        apnsTeamId: '%env(APPLE_TEAM_ID)%'
+        apnsCertificatePath: ~       # optional: P12 for certificate-based push (default: certificatePath)
+        apnsCertificatePassword: ~
+        teamIdentifier: '%env(APPLE_TEAM_ID)%'
+        passTypeIdentifier: pass.com.example.mypass
+        webServiceUrl: ~             # optional https:// base URL of the Apple Web Service, see WalletContextFactory
+        strictImageValidation: false # reject unknown image names, non-PNG files and oversized images
+        pushBatchSize: 500           # max push notifications per batch
+        pushBatchInterval: 300       # seconds between batches
+        # Optional: extra pass type identifiers, each signed with its own certificate
+        passTypes:
+            pass.com.example.events:
+                certificatePath: '%kernel.project_dir%/var/credentials/events.p12'
+                certificatePassword: '%env(APPLE_EVENTS_CERTIFICATE_PASSWORD)%' # may be empty
+
+    google:
+        serviceAccountJsonPath: '%kernel.project_dir%/var/credentials/google-service-account.json'
+        issuerId: '%env(GOOGLE_ISSUER_ID)%' # required to accept signed save/delete callbacks
+        secretToken: ~                      # optional: extra ?token= guard on the callback URL
+        saveLinkOrigins: ['https://www.example.com'] # optional: "origins" claim of save links
+        saveLinkTtl: ~                      # optional: seconds, adds an "exp" claim (default: none)
+        apiBatchSize: 50
+        apiBatchInterval: 60
+        issuerName: 'Example Inc.'          # optional: defaults for WalletContextFactory, see below
+        defaultReviewStatus: UNDER_REVIEW
+        defaultObjectState: ACTIVE
+
+    samsung:
+        partnerId: '%env(SAMSUNG_PARTNER_ID)%'
+        privateKeyPath: '%kernel.project_dir%/var/credentials/samsung-private.pem'
+        certificateId: '%env(SAMSUNG_CERTIFICATE_ID)%'
+        publicKeyPath: ~     # Samsung's certificate: required to accept Samsung callbacks (401 while null)
+        region: eu           # us | eu | kr
+        apiBatchSize: 100
+        apiBatchInterval: 30
+        language: en         # optional: defaults for WalletContextFactory, see below
+        providerName: ~
+        appLinkLogo: ~
+        appLinkName: ~
+        appLinkData: ~
+        callback:                        # Send Card State / Get Card Data endpoints
+            certificateId: ~             # optional: expected "certificateId" of Samsung's JWS header
+            acceptRelativePath: false    # also accept API.path = "/cards/{cardId}/{refId}"
+            maxClockSkew: 30             # seconds
+            cardDataFormat: auto         # auto | cdata | card
+            allowedHosts: ['*.walletsvc.samsung.com'] # hosts accepted for the Send Card State "callback" URL
+            allowUnverifiedRequests: false # development only: accept unsigned calls while publicKeyPath is null
+```
+
+The same configuration in PHP, as a plain array (keys are identical):
 
 ```php
-<?php
+// config/packages/wallet_kit.php
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
-use Symfony\Config\WalletKitConfig;
-
-return static function (WalletKitConfig $config): void {
-    $config->routePrefix('/wallet-kit'); // default
-
-    $config->apple()
-        ->certificatePath('%kernel.project_dir%/var/credentials/pass.p12')
-        ->certificatePassword('%env(APPLE_CERTIFICATE_PASSWORD)%')
-        ->wwdrCertificatePath(null) // uses bundled WWDR CA by default
-        ->apnsAuth(null)          // jwt | certificate; null: jwt when the three apnsKey* settings are set, certificate otherwise
-        ->apnsKeyPath('%kernel.project_dir%/var/credentials/AuthKey.p8') // optional: token-based APNs push
-        ->apnsKeyId('%env(APPLE_APNS_KEY_ID)%')
-        ->apnsTeamId('%env(APPLE_TEAM_ID)%')
-        ->apnsCertificatePath(null)     // optional: P12 for certificate-based push (default: certificatePath)
-        ->apnsCertificatePassword(null)
-        ->teamIdentifier('%env(APPLE_TEAM_ID)%')
-        ->passTypeIdentifier('pass.com.example.mypass')
-        ->webServiceUrl(null)     // optional https:// base URL of the Apple Web Service, see WalletContextFactory
-        ->strictImageValidation(false) // reject unknown image names, non-PNG files and oversized images
-        ->pushBatchSize(500)      // max push notifications per batch
-        ->pushBatchInterval(300)  // seconds between batches
-    ;
-
-    // Optional: extra pass type identifiers, each signed with its own certificate
-    $config->apple()->passTypes('pass.com.example.events')
-        ->certificatePath('%kernel.project_dir%/var/credentials/events.p12')
-        ->certificatePassword('%env(APPLE_EVENTS_CERTIFICATE_PASSWORD)%') // may be empty
-    ;
-
-    $config->google()
-        ->serviceAccountJsonPath('%kernel.project_dir%/var/credentials/google-service-account.json')
-        ->issuerId('%env(GOOGLE_ISSUER_ID)%') // required to accept signed save/delete callbacks
-        ->secretToken(null)                   // optional: extra ?token= guard on the callback URL
-        ->saveLinkOrigins(['https://www.example.com']) // optional: "origins" claim of save links
-        ->saveLinkTtl(null)                            // optional: seconds, adds an "exp" claim (default: none)
-        ->apiBatchSize(50)
-        ->apiBatchInterval(60)
-        ->issuerName('Example Inc.')           // optional: defaults for WalletContextFactory, see below
-        ->defaultReviewStatus('UNDER_REVIEW')
-        ->defaultObjectState('ACTIVE')
-    ;
-
-    $config->samsung()
-        ->partnerId('%env(SAMSUNG_PARTNER_ID)%')
-        ->privateKeyPath('%kernel.project_dir%/var/credentials/samsung-private.pem')
-        ->certificateId('%env(SAMSUNG_CERTIFICATE_ID)%')
-        ->publicKeyPath(null) // Samsung's certificate: required to accept Samsung callbacks (401 while null)
-        ->region('eu')        // us | eu | kr
-        ->apiBatchSize(100)
-        ->apiBatchInterval(30)
-        ->language('en')      // optional: defaults for WalletContextFactory, see below
-        ->providerName(null)
-        ->appLinkLogo(null)
-        ->appLinkName(null)
-        ->appLinkData(null)
-    ;
-    $config->samsung()->callback()       // Send Card State / Get Card Data endpoints
-        ->certificateId(null)            // optional: expected "certificateId" of Samsung's JWS header
-        ->acceptRelativePath(false)      // also accept API.path = "/cards/{cardId}/{refId}"
-        ->maxClockSkew(30)               // seconds
-        ->cardDataFormat('auto')         // auto | cdata | card
-        ->allowedHosts(['*.walletsvc.samsung.com']) // hosts accepted for the Send Card State "callback" URL
-        ->allowUnverifiedRequests(false) // development only: accept unsigned calls while publicKeyPath is null
-    ;
+return static function (ContainerConfigurator $container): void {
+    $container->extension('wallet_kit', [
+        'apple' => [
+            'certificatePath' => '%kernel.project_dir%/var/credentials/pass.p12',
+            'certificatePassword' => '%env(APPLE_CERTIFICATE_PASSWORD)%',
+            'passTypeIdentifier' => 'pass.com.example.mypass',
+            'passTypes' => [
+                'pass.com.example.events' => [
+                    'certificatePath' => '%kernel.project_dir%/var/credentials/events.p12',
+                    'certificatePassword' => '%env(APPLE_EVENTS_CERTIFICATE_PASSWORD)%',
+                ],
+            ],
+        ],
+        'samsung' => [
+            'partnerId' => '%env(SAMSUNG_PARTNER_ID)%',
+            'privateKeyPath' => '%kernel.project_dir%/var/credentials/samsung-private.pem',
+            'certificateId' => '%env(SAMSUNG_CERTIFICATE_ID)%',
+            'callback' => ['cardDataFormat' => 'auto'],
+        ],
+    ]);
 };
 ```
 
@@ -238,21 +258,24 @@ Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php
 
 [`WalletContextFactory`](../src/Bundle/WalletContextFactory.php) creates a `WalletPlatformContext` pre-filled with defaults derived from your bundle configuration:
 
-- **Apple:** team identifier, pass type identifier, web service URL. Only filled when both `teamIdentifier` and `passTypeIdentifier` are configured.
+- **Apple** (when `apple` is configured): team identifier, pass type identifier (optional, for apps with several pass types) and web service URL.
 - **Google** (when `google` is configured): `issuerName`, `defaultReviewStatus` and `defaultObjectState`.
 - **Samsung** (when `samsung` is configured): `language`, `providerName`, `appLinkLogo`, `appLinkName` and `appLinkData`.
 
-Google class and object ids and the Samsung `refId` are per pass, so the Google and Samsung defaults don't enable those platforms on their own: they are stored in `WalletPlatformContext::$googleDefaults` / `$samsungDefaults` (see `withGoogleDefaults()` / `withSamsungDefaults()`) and fill every argument you leave out of `withGoogle()` / `withSamsung()`:
+The Apple serial number, organization name and description, Google class and object ids and the Samsung `refId` are per pass, so these defaults don't enable any platform on their own: they are stored in `WalletPlatformContext::$appleDefaults` / `$googleDefaults` / `$samsungDefaults` (see `withAppleDefaults()` / `withGoogleDefaults()` / `withSamsungDefaults()`) and fill every argument you leave out (`null`) of `withApple()` / `withGoogle()` / `withSamsung()`. A Google-only or Samsung-only pass built from the factory's context therefore has no Apple part:
 
 ```php
 $context = $this->contextFactory->createContext()
+    ->withApple(null, null, 'SN-42', 'Example', 'Membership card')              // team, pass type and web service URL from the config
     ->withGoogle('3388000000012345.loyalty_class', '3388000000012345.member_42') // issuer name, review status and state from the config
     ->withSamsung('member-42');                                                   // language, provider name and app link from the config
 ```
 
+`withApple()` throws an `InvalidWalletPlatformContextException` when the team or pass type identifier is neither given nor configured.
+
 Explicit arguments still win.
 
-> **Behaviour change:** the `defaultReviewStatus` / `defaultObjectState` arguments of `withGoogle()` and the `language` argument of `withSamsung()` are now nullable (`null` = the configured default, then `UNDER_REVIEW` / `ACTIVE` / `en`).
+> **Behaviour change:** the `defaultReviewStatus` / `defaultObjectState` arguments of `withGoogle()` and the `language` argument of `withSamsung()` are now nullable (`null` = the configured default, then `UNDER_REVIEW` / `ACTIVE` / `en`). Since 2.0, the Apple defaults no longer enable Apple either: call `withApple()` for every Apple pass.
 
 ```php
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
@@ -267,15 +290,12 @@ final class PassController
 
     public function issue(): Response
     {
-        $context = $this->contextFactory->createContext();
+        // The Apple defaults hold the configured teamIdentifier, passTypeIdentifier and
+        // webServiceURL (see below), or none: withApple() adds the per-pass values.
+        $context = $this->contextFactory->createContext()
+            ->withApple(null, null, serialNumber: 'SN-42', organizationName: 'Example', description: 'Ticket');
 
-        // $context already contains:
-        //   - teamIdentifier from config
-        //   - passTypeIdentifier from config
-        //   - webServiceURL (see below), or none
-        //
-        // Use it with the builder:
-        // $builder->build($context);
+        // Use it with the builder: WalletPass::eventTicket($context, …)->build();
 
         // ...
     }
@@ -291,7 +311,7 @@ The web service URL is resolved in this order:
 When a `webServiceURL` is set, it reaches `pass.json`, but the authentication token is per pass, so give it to each builder with `withAppleAuthenticationToken()`. It must be the token your [`ApplePassProviderInterface::getAuthenticationToken()`](../src/Bundle/Apple/ApplePassProviderInterface.php) returns for that serial number. Apple requires the URL and the token together, so `build()` throws an [`InvalidAppleWebServiceException`](../src/Exception/InvalidAppleWebServiceException.php) when the token is missing or shorter than 16 characters. You can call `withAppleAuthenticationToken()` unconditionally: when the context has no URL (case 3 above), the token is ignored and the pass is built without a Web Service.
 
 ```php
-$built = WalletPass::loyalty($this->contextFactory->createContext()->withApple(/* serial, organization, description */), 'Rewards')
+$built = WalletPass::loyalty($this->contextFactory->createContext()->withApple(null, null, /* serial, organization, description */), 'Rewards')
     ->withAppleAuthenticationToken($tokenStoredForThisSerial)
     ->build();
 ```
@@ -433,7 +453,27 @@ $services->set(PassRegistrationRepositoryInterface::class, DoctrinePassRegistrat
 
 The [`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) Doctrine entity stores device registrations in the `wallet_kit_pass_registration` table with a unique constraint on `(device_id, pass_type_id, serial_number)`.
 
-Columns: `id`, `device_id`, `pass_type_id`, `serial_number`, `push_token`, `registered_at`.
+Columns: `id`, `device_id`, `pass_type_id`, `serial_number`, `push_token`, `registered_at`, `disabled_at`, `disabled_reason`.
+
+#### Disabled registrations
+
+When APNs rejects a push token for good (`400 BadDeviceToken` or `DeviceTokenNotForTopic`), the registrations of that token for the pass type are **disabled**, not deleted: `disabled_at` and `disabled_reason` (the APNs reason) are set, and they are no longer pushed. The device still gets its serial numbers from the web service, and registering again enables the registration. `DeviceTokenNotForTopic` also comes from a misconfigured pass type certificate: once it is fixed, restore the registrations:
+
+```bash
+php bin/console wallet-kit:registrations:restore --dry-run                       # count them
+php bin/console wallet-kit:registrations:restore --pass-type=pass.com.example.event --reason=DeviceTokenNotForTopic
+```
+
+Existing tables need the two columns:
+
+```sql
+-- PostgreSQL
+ALTER TABLE wallet_kit_pass_registration ADD disabled_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD disabled_reason VARCHAR(64) DEFAULT NULL;
+-- MySQL / MariaDB
+ALTER TABLE wallet_kit_pass_registration ADD disabled_at DATETIME DEFAULT NULL, ADD disabled_reason VARCHAR(64) DEFAULT NULL;
+```
+
+A `410 Unregistered` still deletes the registrations (the device removed the pass).
 
 `registered_at` is stored in UTC, whatever the server's timezone: on an APNs 410, it is compared with the UTC `timestamp` of the answer, and only registrations made before it are removed. The column has no timezone, so `PassRegistration::getRegisteredAt()` on a row read back from the database carries PHP's default timezone: reinterpret its date and time as UTC when the server does not run in UTC.
 
@@ -441,7 +481,7 @@ Columns: `id`, `device_id`, `pass_type_id`, `serial_number`, `push_token`, `regi
 
 #### Doctrine mapping
 
-The bundle does **not** register a Doctrine mapping for its entities ([`PassRegistration`](../src/Bundle/Entity/PassRegistration.php) and [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php)), so add one to your Doctrine configuration. For example, with a regular Composer install:
+The bundle does **not** register a Doctrine mapping for its entities ([`PassRegistration`](../src/Bundle/Entity/PassRegistration.php), [`PendingOperation`](../src/Bundle/Entity/PendingOperation.php) and [`PendingOperationLoopLease`](../src/Bundle/Entity/PendingOperationLoopLease.php)), so add one to your Doctrine configuration. For example, with a regular Composer install:
 
 ```yaml
 # config/packages/doctrine.yaml
@@ -853,14 +893,14 @@ The bundle registers three dispatchers that queue operations as [`PendingOperati
 Throttling is loaded only when all of these are true:
 
 - `symfony/messenger` is installed (the dispatchers and the handler use `messenger.default_bus`);
-- `doctrine/doctrine-bundle` is installed (`doctrine/orm` alone is not enough), for the `wallet_kit_pending_operation` table — see [Doctrine mapping](#doctrine-mapping);
+- `doctrine/doctrine-bundle` is installed (`doctrine/orm` alone is not enough), for the `wallet_kit_pending_operation` and `wallet_kit_pending_operation_loop_lease` tables — see [Doctrine mapping](#doctrine-mapping);
 - at least one platform is configured.
 
 A dispatcher is registered only for the platforms you configured, next to that platform's processor.
 
 ### Configuration
 
-Batch sizes and intervals are configured per platform in your `wallet_kit.php` config (see [Installation and configuration](#installation-and-configuration)):
+Batch sizes and intervals are configured per platform in your `wallet_kit` config (see [Installation and configuration](#installation-and-configuration)):
 
 | Platform | `batchSize` default | `batchInterval` default (seconds) |
 |---|---|---|
@@ -936,7 +976,7 @@ $batchGroupId = $googleDispatcher->dispatchBulkCreateOrUpdate($pairs);
 // Any single operation on many pairs
 $batchGroupId = $googleDispatcher->dispatchBulkOperation($pairs, 'patch_object', fields: ['state']); // patch_* need the fields to send
 
-// Same message added to many objects (or classes with target "class")
+// Same message added to many objects (or classes with target "class"); an empty id list is a no-op
 $batchGroupId = $googleDispatcher->dispatchBulkMessage(
     GoogleVerticalEnum::EVENT_TICKET,
     ['3388000000012345.ticket_001', '3388000000012345.ticket_002'],
@@ -952,7 +992,6 @@ Within a batch, the `create_or_update` operations of one class (same vertical an
 `dispatchBulkOperation()` checks the operation before queuing anything, and throws an `InvalidPendingOperationException` (an `\InvalidArgumentException`) when:
 
 - the type is not one of `ThrottledGoogleDispatcher::OPERATION_TYPES` (`add_message` goes through `dispatchBulkMessage()`);
-- `$pairs` is empty;
 - a `patch_*` operation has no `fields`, or a field that is not a non-empty string;
 - `fields` are given to an operation that is not `patch_*`.
 
@@ -978,7 +1017,7 @@ $batchGroupId = $samsungDispatcher->dispatchBulkPush([
 
 // Server-initiated "Add to Samsung Wallet" (SamsungWalletClient::addCardForUser()) for many users
 $batchGroupId = $samsungDispatcher->dispatchBulkAddCardForUser([
-    ['cardId' => 'card-id-123', 'cardData' => $cardData, 'account' => $account], // account is optional
+    ['cardId' => 'card-id-123', 'cardData' => $card, 'account' => $account], // a Card, or its {"card": …} array; account is optional
 ]);
 
 // Pushed Updating Wallet Card (SamsungWalletClient::updateCardForUser()): new data for cards
@@ -1000,7 +1039,13 @@ $batchGroupId = $samsungDispatcher->dispatchBulkSendNotification([
 
 Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, `add_card_for_user` → `{cardId, cardData, account}` and `update_card_for_user` → `{cardId, cardData}`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
 
-`dispatchBulkPush()`, `dispatchBulkCancel()`, `dispatchBulkSendNotification()` and `dispatchBulkUpdateCardForUser()` throw an `\InvalidArgumentException` implementing `WalletKitException`, and queue nothing, when the list is empty, a required key is missing, `entries` / `refIds` is empty, `cardType` is unknown, neither `cc2` nor `callback` is given (`InvalidPendingOperationException`), `cc2` is not a two-letter code (`InvalidSamsungServerEndpointException`), or the `callback` host is not in `samsung.callback.allowedHosts` (`InvalidSamsungCallbackUrlException`).
+`dispatchBulkPush()`, `dispatchBulkCancel()`, `dispatchBulkSendNotification()` and `dispatchBulkUpdateCardForUser()` throw an `\InvalidArgumentException` implementing `WalletKitException`, and queue nothing, when a required key is missing, `entries` / `refIds` is empty, `cardType` is unknown, neither `cc2` nor `callback` is given (`InvalidPendingOperationException`), `cc2` is not a two-letter code (`InvalidSamsungServerEndpointException`), or the `callback` host is not in `samsung.callback.allowedHosts` (`InvalidSamsungCallbackUrlException`).
+
+`dispatchBulkAddCardForUser()` normalizes a [`Card`](../src/Pass/Samsung/Model/Card.php) `cardData` with the bundle serializer, drops the `null` values of every `cardData`, then checks that the card has `type`, `subType` and a non-empty `data` list whose entries have `refId`, `createdAt`, `updatedAt`, `language` and `attributes`. A missing `cardId` or key throws an [`InvalidPayloadException`](../src/Exception/InvalidPayloadException.php) (an `\InvalidArgumentException` implementing `WalletKitException`) and queues nothing.
+
+> **Behaviour change:** `dispatchBulkAddCardForUser()` used to queue `cardData` as given, `null` values included, and accepted incomplete cards that Samsung then refused at processing time.
+
+**Empty lists.** Every `dispatchBulk*()` method of `ThrottledGoogleDispatcher` and `ThrottledSamsungDispatcher` called with an empty list queues nothing and dispatches no message (the returned batch group id matches no operation), like the `ThrottledPushDispatcher` methods, which return `0`.
 
 A push `state` must be one Update Notification accepts: `ACTIVE`, `UPDATED`, `EXPIRED`, `REDEEMED`, `HELD`, `DELETED` or `SUSPENDED` (`InvalidSamsungCardStateException` otherwise). `CANCELED` goes through `dispatchBulkCancel()`; `MIGRATED` needs `atwLink` and `oldRefId`, so send it with `SamsungWalletClient::updateNotification()`. `SamsungApiProcessor` applies the same checks to queued operations (a permanent failure, nothing is sent).
 
@@ -1021,6 +1066,7 @@ Each operation is accounted individually: successes are removed, failures go bac
 
 - Google: HTTP `400` and `404`, and `409` on `create_class` / `create_object` (the resource already exists);
 - Samsung: HTTP `400` and `404`;
+- Apple: APNs `400` with the reason `BadDeviceToken` or `DeviceTokenNotForTopic` (and a malformed queued token, which [`ApplePushNotifier`](../src/Api/Apple/ApplePushNotifier.php) answers `BadDeviceToken` without sending it): the registrations of that token for the pass type are [disabled](#disabled-registrations) (kept, no longer pushed, restorable);
 - corrupt payloads on both: unknown operation type, missing or invalid keys, values the serializer can't read.
 
 `401`, `403`, `5xx` and transport errors stay retryable: fixing credentials or waiting for the platform lets them through. A custom processor reports a permanent failure with `ProcessResult::addFailure($operation, $error, permanent: true)`, or throws [`PermanentOperationFailureException`](../src/Exception/Api/PermanentOperationFailureException.php) to fail its whole batch at once.
@@ -1045,7 +1091,7 @@ php bin/console wallet-kit:pending-operations:recover --older-than=30
 php bin/console wallet-kit:pending-operations:recover --dry-run     # lists the pending batch groups, changes nothing
 ```
 
-It puts the stale `processing` operations back to `pending` (the interrupted attempt stays counted), then dispatches one `ProcessPendingOperationsMessage` per batch group that still has pending operations. Dispatching a group that is already being processed is harmless: rows are claimed atomically.
+It puts the stale `processing` operations back to `pending` (the interrupted attempt stays counted), then dispatches one `ProcessPendingOperationsMessage` per batch group that still has pending operations **and no active processing loop** (see [Processing loops](#processing-loops)). Running it while a group is being processed dispatches nothing for that group, so running it often never speeds a group up beyond its batch size per interval.
 
 Batch groups of a platform with no processor are **skipped** and reported with a warning, not dispatched: a temporary configuration gap does not fail them. Add `--fail-unconfigured` to mark them failed instead, then list, retry or purge them below.
 
@@ -1078,7 +1124,28 @@ php bin/console wallet-kit:pending-operations:purge --older-than=30   # created 
 php bin/console wallet-kit:pending-operations:purge --batch-group=<id> --dry-run
 ```
 
-`--platform`, `--batch-group`, `--id` (repeatable) and `--older-than` (days, purge only) combine. `retry` refuses a platform with no processor, and without `--platform` it only retries the platforms that have one.
+`--platform`, `--batch-group`, `--id` (repeatable) and `--older-than` (days, purge only) combine. `retry` refuses a platform with no processor, and without `--platform` it only retries the platforms that have one. A batch group whose processing loop is still running gets its operations back without a new message: the loop picks them up.
+
+### Processing loops
+
+Each batch group is processed by one **loop**: the handler claims up to `batchSize` operations, processes them, and re-dispatches itself with a delay of `batchInterval` while operations remain. To keep a single loop per group, the handler holds a **loop lease** on the group, a row of the `wallet_kit_pending_operation_loop_lease` table ([`PendingOperationLoopLease`](../src/Bundle/Entity/PendingOperationLoopLease.php)):
+
+- a message that does not carry the token of the loop holding the lease (from a dispatcher, the recover or retry command, or a duplicate) stops at once, without claiming anything, while the lease is valid;
+- the loop extends the lease on every turn, until its next turn plus 3 batch intervals (a longer delay after a rate limit or an unavailable processor extends it accordingly);
+- the lease is released when the group is drained. A loop that stopped (crashed worker, lost message) lets its lease expire: the recover command then starts a new loop, and the old one, should its message come back, stops at its next turn.
+
+The recover and retry commands only dispatch the groups without a valid lease (`findPendingBatchGroups(onlyWithoutActiveLoop: true)`).
+
+> **Upgrading:** the loop lease needs a new table. With the [Doctrine mapping](#doctrine-mapping) of the bundle's entity directory, `doctrine:migrations:diff` generates it; otherwise create it by hand:
+>
+> ```sql
+> -- PostgreSQL
+> CREATE TABLE wallet_kit_pending_operation_loop_lease (batch_group_id VARCHAR(255) NOT NULL, lease_token VARCHAR(64) NOT NULL, lease_until TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (batch_group_id));
+> -- MySQL / MariaDB / SQLite
+> CREATE TABLE wallet_kit_pending_operation_loop_lease (batch_group_id VARCHAR(255) NOT NULL, lease_token VARCHAR(64) NOT NULL, lease_until DATETIME NOT NULL, PRIMARY KEY (batch_group_id));
+> ```
+>
+> Messages queued before the upgrade carry no token: each starts a loop only if no other holds the lease, so the chains that piled up before collapse into one per group.
 
 ### Database locking
 
@@ -1092,21 +1159,14 @@ Route the `ProcessPendingOperationsMessage` to an **async** transport:
 > the `DelayStamp`s are ignored and batches drain in-process in a tight loop —
 > the throttling intervals become no-ops. Always route this message async.
 
-```php
-// config/packages/messenger.php
-use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage;
-
-return static function (\Symfony\Config\FrameworkConfig $framework): void {
-    $messenger = $framework->messenger();
-
-    $messenger->transport('wallet_kit')
-        ->dsn('%env(MESSENGER_TRANSPORT_DSN)%')
-    ;
-
-    $messenger->routing(ProcessPendingOperationsMessage::class)
-        ->senders(['wallet_kit'])
-    ;
-};
+```yaml
+# config/packages/messenger.yaml
+framework:
+    messenger:
+        transports:
+            wallet_kit: '%env(MESSENGER_TRANSPORT_DSN)%'
+        routing:
+            Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsMessage: wallet_kit
 ```
 
 Run the consumer:
@@ -1115,7 +1175,7 @@ Run the consumer:
 php bin/console messenger:consume wallet_kit
 ```
 
-The handler ([`ProcessPendingOperationsHandler`](../src/Bundle/Messenger/ProcessPendingOperationsHandler.php)) fetches pending operations from the database in batches, processes them via the appropriate platform processor, and re-dispatches itself with a delay if more operations remain.
+The handler ([`ProcessPendingOperationsHandler`](../src/Bundle/Messenger/ProcessPendingOperationsHandler.php)) fetches pending operations from the database in batches, processes them via the appropriate platform processor, and re-dispatches itself with a delay if more operations remain, one loop per batch group (see [Processing loops](#processing-loops)).
 
 ---
 
@@ -1210,14 +1270,19 @@ $services->set(PassRegistrationRepositoryInterface::class, RedisPassRegistration
     ->args([/* ... */]);
 ```
 
+To disable registrations instead of leaving them alone when APNs rejects their token for good (`BadDeviceToken`, `DeviceTokenNotForTopic`), also implement [`DisabledRegistrationRepositoryInterface`](../src/Bundle/Repository/DisabledRegistrationRepositoryInterface.php) (`disablePushToken()`, `countDisabled()`, `restoreDisabled()`), and leave disabled registrations out of the push token lookups. Without it, those operations fail permanently and the registrations are kept as they are; `wallet-kit:registrations:restore` then fails.
+
 To push several serial numbers in one query, or a whole pass type, also implement [`PushTokenLookupRepositoryInterface`](../src/Bundle/Repository/PushTokenLookupRepositoryInterface.php) on the same class. It has two methods: `findPushTokensForSerialNumbers()` returns the distinct tokens, and `iteratePushTokensForPassType()` yields the distinct tokens in chunks. See [Dispatchers](#dispatchers).
 
 The same applies to [`PendingOperationRepositoryInterface`](../src/Bundle/Repository/PendingOperationRepositoryInterface.php) if you want to replace the default [`DoctrinePendingOperationRepository`](../src/Bundle/Repository/DoctrinePendingOperationRepository.php). Besides the queue methods (`enqueue`, `dequeue`, `markSuccess`, `markFailed`, `release`, `resetStaleProcessing`, `countPending`, `findPendingBatchGroups`), it needs:
 
+- `acquireLoopLease()` and `releaseLoopLease()`, and the `$onlyWithoutActiveLoop` argument of `findPendingBatchGroups()`, for the [processing loops](#processing-loops): `acquireLoopLease($batchGroupId, $token, $until)` must atomically succeed when the group has no lease, an expired one, or one held by `$token`, and fail otherwise;
 - `failPendingBatchGroup()`: fails the `pending` and `processing` operations of a batch group (platform without a processor);
 - `findFailed()`, `countFailed()`, `retryFailed()` and `purgeFailed()`, used by the [failed operations](#failed-operations) commands.
 
-`enqueue()` must write only the operations it is given. The Doctrine implementation inserts them with DBAL and sets their `id`; it no longer calls `EntityManager::flush()`, so the application's pending changes are not written as a side effect.
+`enqueue()` must write only the operations it is given. The Doctrine implementation inserts them with DBAL and sets their `id` (generated beforehand when the entity's id generator is not post-insert, such as a `SEQUENCE` on PostgreSQL or Oracle; read back with `lastInsertId()` for identity / auto-increment columns); it no longer calls `EntityManager::flush()`, so the application's pending changes are not written as a side effect.
+
+> **Behaviour change:** `PendingOperationRepositoryInterface` has two more methods, `acquireLoopLease()` and `releaseLoopLease()`, and `findPendingBatchGroups()` takes an `$onlyWithoutActiveLoop` argument.
 
 > **Behaviour change:** `PendingOperationRepositoryInterface` has five new methods, and the operations passed to `DoctrinePendingOperationRepository::enqueue()` are no longer managed by the entity manager.
 
@@ -1262,7 +1327,10 @@ final class WalletController
 
     public function issueOffer(string $userId): JsonResponse
     {
-        $context = $this->contextFactory->createContext();
+        $context = $this->contextFactory->createContext()
+            ->withApple(null, null, 'offer-' . $userId, 'Example Shop', '10% off next order')
+            ->withGoogle('3388000000012345.offer_class', '3388000000012345.offer_' . $userId)
+            ->withSamsung('offer-' . $userId);
 
         $built = WalletPass::offer(
             $context,

@@ -325,6 +325,6 @@ final class PassExtendedKeysNormalizerTest extends TestCase
         self::assertFalse($data['silenceRequested']);
         self::assertSame(7200, $data['duration']);
 
-        self::assertSame([], $this->normalize(new SemanticTags()));
+        self::assertEquals(new \ArrayObject(), $this->serializer->normalize(new SemanticTags()), 'an empty dictionary, {} in JSON');
     }
 }

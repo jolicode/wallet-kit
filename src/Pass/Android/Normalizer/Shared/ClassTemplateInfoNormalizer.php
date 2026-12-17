@@ -24,7 +24,7 @@ class ClassTemplateInfoNormalizer implements NormalizerInterface, NormalizerAwar
      * @param ClassTemplateInfo    $object
      * @param array<string, mixed> $context
      *
-     * @return ClassTemplateInfoType
+     * @return ClassTemplateInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class ClassTemplateInfoNormalizer implements NormalizerInterface, NormalizerAwar
             $data['listTemplateOverride'] = $this->normalizer->normalize($object->listTemplateOverride, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

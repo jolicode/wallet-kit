@@ -66,6 +66,13 @@ final class RecoverPendingOperationsCommandTest extends TestCase
         self::assertStringContainsString('Reset 3 stale', $tester->getDisplay());
     }
 
+    public function testOnlyDispatchesGroupsNoProcessingLoopIsDriving(): void
+    {
+        self::assertSame(Command::SUCCESS, $this->tester()->execute([]));
+
+        self::assertTrue($this->repository->onlyWithoutActiveLoop);
+    }
+
     public function testDryRunChangesNothing(): void
     {
         $tester = $this->tester();
@@ -124,6 +131,8 @@ final class RecoveryRepositorySpy implements PendingOperationRepositoryInterface
 
     public ?\DateTimeImmutable $resetOlderThan = null;
 
+    public ?bool $onlyWithoutActiveLoop = null;
+
     /** @var array<string, string> batch group id => error */
     public array $failedGroups = [];
 
@@ -161,9 +170,20 @@ final class RecoveryRepositorySpy implements PendingOperationRepositoryInterface
         return 0;
     }
 
-    public function findPendingBatchGroups(): array
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array
     {
+        $this->onlyWithoutActiveLoop = $onlyWithoutActiveLoop;
+
         return $this->groups;
+    }
+
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool
+    {
+        return true;
+    }
+
+    public function releaseLoopLease(string $batchGroupId, string $token): void
+    {
     }
 
     public function failPendingBatchGroup(string $batchGroupId, string $error): int

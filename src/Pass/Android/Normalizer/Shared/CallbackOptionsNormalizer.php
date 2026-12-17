@@ -18,7 +18,7 @@ class CallbackOptionsNormalizer implements NormalizerInterface, DenormalizerInte
      * @param CallbackOptions      $object
      * @param array<string, mixed> $context
      *
-     * @return CallbackOptionsType
+     * @return CallbackOptionsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -32,7 +32,7 @@ class CallbackOptionsNormalizer implements NormalizerInterface, DenormalizerInte
             $data['updateRequestUrl'] = $object->updateRequestUrl;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

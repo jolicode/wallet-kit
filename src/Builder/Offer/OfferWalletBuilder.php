@@ -60,12 +60,13 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
         $details = self::nonEmpty($this->details);
         $finePrint = self::nonEmpty($this->finePrint);
 
+        // Apple shows a single primary field on a coupon: the provider goes first among the secondary fields.
         $structure = new PassStructure(
-            primaryFields: [
-                new Field(key: 'offer', value: $this->title, label: 'Offer'),
+            primaryFields: [new Field(key: 'offer', value: $this->title, label: 'Offer')],
+            secondaryFields: [
                 new Field(key: 'provider', value: $this->provider, label: 'Provider'),
+                ...(null !== $details ? [new Field(key: 'details', value: $details, label: 'Details')] : []),
             ],
-            secondaryFields: null !== $details ? [new Field(key: 'details', value: $details, label: 'Details')] : [],
             backFields: null !== $finePrint ? [new Field(key: 'finePrint', value: $finePrint, label: 'Terms and conditions')] : [],
         );
 
@@ -85,7 +86,7 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
                 redemptionChannel: $this->redemptionChannel,
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
                 titleImage: self::googleImage($this->common->googleLogoUri),
                 wideTitleImage: self::googleImage($this->common->googleWideLogoUri),
@@ -125,7 +126,7 @@ final class OfferWalletBuilder extends AbstractWalletBuilder
             logoImage: $this->resolvedSamsungLogo(),
             brandName: $this->provider,
             noticeDesc: $this->resolvedSamsungNotice(),
-            barcode: $this->primarySamsungBarcode(),
+            barcode: $this->primarySamsungBarcode(CardTypeEnum::COUPON),
             bgColor: $this->resolvedBackgroundColor(),
             fontColor: $this->resolvedSamsungFontColor(),
             editable: false,

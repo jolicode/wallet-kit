@@ -21,7 +21,7 @@ class EventReservationInfoNormalizer implements NormalizerInterface, Denormalize
      * @param EventReservationInfo $object
      * @param array<string, mixed> $context
      *
-     * @return EventReservationInfoType
+     * @return EventReservationInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -31,7 +31,7 @@ class EventReservationInfoNormalizer implements NormalizerInterface, Denormalize
             $data['confirmationCode'] = $object->confirmationCode;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

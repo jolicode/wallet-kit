@@ -23,7 +23,7 @@ class PassConstraintsNormalizer implements NormalizerInterface, DenormalizerInte
      * @param PassConstraints      $object
      * @param array<string, mixed> $context
      *
-     * @return PassConstraintsType
+     * @return PassConstraintsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -37,7 +37,7 @@ class PassConstraintsNormalizer implements NormalizerInterface, DenormalizerInte
             $data['nfcConstraint'] = array_map(static fn ($item) => GoogleEnumValue::value($item), $object->nfcConstraint);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

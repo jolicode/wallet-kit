@@ -24,7 +24,7 @@ class AppLinkInfoNormalizer implements NormalizerInterface, NormalizerAwareInter
      * @param AppLinkInfo          $object
      * @param array<string, mixed> $context
      *
-     * @return AppLinkInfoType
+     * @return AppLinkInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class AppLinkInfoNormalizer implements NormalizerInterface, NormalizerAwareInter
             $data['appTarget'] = $this->normalizer->normalize($object->appTarget, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

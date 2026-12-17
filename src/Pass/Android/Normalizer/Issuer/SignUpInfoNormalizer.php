@@ -18,7 +18,7 @@ class SignUpInfoNormalizer implements NormalizerInterface, DenormalizerInterface
      * @param SignUpInfo           $object
      * @param array<string, mixed> $context
      *
-     * @return SignUpInfoType
+     * @return SignUpInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -28,7 +28,7 @@ class SignUpInfoNormalizer implements NormalizerInterface, DenormalizerInterface
             $data['classId'] = $object->classId;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

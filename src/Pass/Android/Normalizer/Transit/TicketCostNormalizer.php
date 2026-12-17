@@ -24,7 +24,7 @@ class TicketCostNormalizer implements NormalizerInterface, NormalizerAwareInterf
      * @param TicketCost           $object
      * @param array<string, mixed> $context
      *
-     * @return TicketCostType
+     * @return TicketCostType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class TicketCostNormalizer implements NormalizerInterface, NormalizerAwareInterf
             $data['discountMessage'] = $this->normalizer->normalize($object->discountMessage, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

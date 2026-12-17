@@ -25,7 +25,7 @@ class BarcodeNormalizer implements NormalizerInterface, NormalizerAwareInterface
      * @param Barcode              $object
      * @param array<string, mixed> $context
      *
-     * @return GoogleBarcodeType
+     * @return GoogleBarcodeType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -51,7 +51,7 @@ class BarcodeNormalizer implements NormalizerInterface, NormalizerAwareInterface
             $data['showCodeText'] = $this->normalizer->normalize($object->showCodeText, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

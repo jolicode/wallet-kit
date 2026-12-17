@@ -24,7 +24,7 @@ class UpcomingPassImagesNormalizer implements NormalizerInterface, NormalizerAwa
      * @param UpcomingPassImages   $object
      * @param array<string, mixed> $context
      *
-     * @return UpcomingPassImagesType
+     * @return UpcomingPassImagesType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class UpcomingPassImagesNormalizer implements NormalizerInterface, NormalizerAwa
             $data['venueMap'] = $this->normalizer->normalize($object->venueMap, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

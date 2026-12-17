@@ -22,7 +22,7 @@ class FieldReferenceNormalizer implements NormalizerInterface, DenormalizerInter
      * @param FieldReference       $object
      * @param array<string, mixed> $context
      *
-     * @return FieldReferenceType
+     * @return FieldReferenceType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -36,7 +36,7 @@ class FieldReferenceNormalizer implements NormalizerInterface, DenormalizerInter
             $data['dateFormat'] = GoogleEnumValue::value($object->dateFormat);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

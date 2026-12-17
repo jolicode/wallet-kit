@@ -26,7 +26,7 @@ class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInter
      * @param DiscoverableProgramMerchantSignupInfo $object
      * @param array<string, mixed>                  $context
      *
-     * @return DiscoverableProgramMerchantSignupInfoType
+     * @return DiscoverableProgramMerchantSignupInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -40,7 +40,7 @@ class DiscoverableProgramMerchantSignupInfoNormalizer implements NormalizerInter
             $data['signupSharedDatas'] = array_map(static fn ($item) => GoogleEnumValue::value($item), $object->signupSharedDatas);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

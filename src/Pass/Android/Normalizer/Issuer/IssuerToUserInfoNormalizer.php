@@ -28,7 +28,7 @@ class IssuerToUserInfoNormalizer implements NormalizerInterface, NormalizerAware
      * @param IssuerToUserInfo     $object
      * @param array<string, mixed> $context
      *
-     * @return IssuerToUserInfoType
+     * @return IssuerToUserInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -50,7 +50,7 @@ class IssuerToUserInfoNormalizer implements NormalizerInterface, NormalizerAware
             $data['url'] = $object->url;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

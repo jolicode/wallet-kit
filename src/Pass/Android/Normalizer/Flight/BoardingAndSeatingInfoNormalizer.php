@@ -25,7 +25,7 @@ class BoardingAndSeatingInfoNormalizer implements NormalizerInterface, Normalize
      * @param BoardingAndSeatingInfo $object
      * @param array<string, mixed>   $context
      *
-     * @return BoardingAndSeatingInfoType
+     * @return BoardingAndSeatingInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -63,7 +63,7 @@ class BoardingAndSeatingInfoNormalizer implements NormalizerInterface, Normalize
             $data['seatAssignment'] = $this->normalizer->normalize($object->seatAssignment, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

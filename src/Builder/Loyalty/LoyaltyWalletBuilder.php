@@ -94,18 +94,25 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
 
     public function build(): BuiltWalletPass
     {
-        $primaryFields = [];
-        if (null !== $this->programName && '' !== $this->programName) {
-            $primaryFields[] = new Field(key: 'program', value: $this->programName, label: 'Program');
-        }
-        if (null !== $this->accountName && '' !== $this->accountName) {
-            $primaryFields[] = new Field(key: 'name', value: $this->accountName, label: 'Member');
-        }
-
         $programName = self::nonEmpty($this->programName);
+        $accountName = self::nonEmpty($this->accountName);
         $accountId = self::nonEmpty($this->accountId);
 
+        // Apple shows a single primary field on a store card: the program, else the member name.
+        $primaryFields = [];
         $secondaryFields = [];
+        if (null !== $programName) {
+            $primaryFields[] = new Field(key: 'program', value: $programName, label: 'Program');
+        }
+        if (null !== $accountName) {
+            $field = new Field(key: 'name', value: $accountName, label: 'Member');
+            if ([] === $primaryFields) {
+                $primaryFields[] = $field;
+            } else {
+                $secondaryFields[] = $field;
+            }
+        }
+
         if (null !== $accountId) {
             $secondaryFields[] = new Field(key: 'account', value: $accountId, label: 'Account');
         }
@@ -140,7 +147,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
                 programLogo: self::googleImage($this->common->googleLogoUri),
                 wideProgramLogo: self::googleImage($this->common->googleWideLogoUri),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
             );
 
@@ -168,7 +175,7 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
     protected function buildSamsungCard(): Card
     {
         $s = $this->samsungContext();
-        $barcode = $this->primarySamsungBarcode()
+        $barcode = $this->primarySamsungBarcode(CardTypeEnum::LOYALTY)
             ?? (null !== $this->accountId && '' !== $this->accountId ? SamsungBarcodeMapper::serialNumber($this->accountId) : null);
 
         $attributes = new LoyaltyAttributes(
@@ -186,9 +193,28 @@ final class LoyaltyWalletBuilder extends AbstractWalletBuilder
             noticeDesc: $this->resolvedSamsungNotice(),
             merchantName: $this->programName,
             user: $this->accountName,
+            balance: self::samsungBalance($this->loyaltyPoints),
         );
 
         return $this->createSamsungCard(CardTypeEnum::LOYALTY, CardSubTypeEnum::OTHERS, $attributes);
+    }
+
+    /**
+     * Samsung balance text: the points ("120") or the amount with its currency ("12.5 EUR").
+     */
+    private static function samsungBalance(?LoyaltyPoints $points): ?string
+    {
+        $balance = $points?->balance;
+        if (null === $balance) {
+            return null;
+        }
+
+        return match (true) {
+            null !== $balance->int => (string) $balance->int,
+            null !== $balance->double => (string) $balance->double,
+            null !== $balance->money => MoneyHelper::text($balance->money),
+            default => self::nonEmpty($balance->string),
+        };
     }
 
     /**

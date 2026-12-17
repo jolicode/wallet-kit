@@ -26,7 +26,7 @@ class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, Norma
      * @param RotatingBarcodeTotpDetails $object
      * @param array<string, mixed>       $context
      *
-     * @return RotatingBarcodeTotpDetailsType
+     * @return RotatingBarcodeTotpDetailsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -48,7 +48,7 @@ class RotatingBarcodeTotpDetailsNormalizer implements NormalizerInterface, Norma
             $data['algorithm'] = GoogleEnumValue::value($object->algorithm);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

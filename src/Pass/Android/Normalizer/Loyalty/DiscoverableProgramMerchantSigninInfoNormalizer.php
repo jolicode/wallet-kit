@@ -24,7 +24,7 @@ class DiscoverableProgramMerchantSigninInfoNormalizer implements NormalizerInter
      * @param DiscoverableProgramMerchantSigninInfo $object
      * @param array<string, mixed>                  $context
      *
-     * @return DiscoverableProgramMerchantSigninInfoType
+     * @return DiscoverableProgramMerchantSigninInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -34,7 +34,7 @@ class DiscoverableProgramMerchantSigninInfoNormalizer implements NormalizerInter
             $data['signinWebsite'] = $this->normalizer->normalize($object->signinWebsite, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

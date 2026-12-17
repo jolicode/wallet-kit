@@ -55,6 +55,22 @@ final class RetryFailedPendingOperationsCommandTest extends TestCase
         self::assertStringContainsString('3 failed operation(s) re-queued in 2 batch group(s).', $tester->getDisplay());
     }
 
+    public function testDoesNotDispatchGroupsAProcessingLoopIsDriving(): void
+    {
+        $repository = new FailedOperationsRepositorySpy();
+        $repository->retryGroups[''] = [
+            ['platform' => WalletPlatformEnum::GOOGLE, 'batchGroupId' => 'g1', 'count' => 2],
+            ['platform' => WalletPlatformEnum::SAMSUNG, 'batchGroupId' => 's1', 'count' => 1],
+        ];
+        $repository->activeLoops = ['g1'];
+
+        $tester = $this->tester($repository);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertEquals([new ProcessPendingOperationsMessage(WalletPlatformEnum::SAMSUNG, 's1')], $this->dispatched);
+        self::assertStringContainsString('3 failed operation(s) re-queued in 2 batch group(s).', $tester->getDisplay());
+    }
+
     public function testOnlyRetriesPlatformsThatHaveAProcessor(): void
     {
         $repository = new FailedOperationsRepositorySpy();

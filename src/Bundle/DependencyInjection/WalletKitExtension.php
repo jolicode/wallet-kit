@@ -57,6 +57,10 @@ final class WalletKitExtension extends Extension
 
             $loader->load('apple.php');
 
+            if (ContainerBuilder::willBeAvailable('symfony/console', Command::class, ['jolicode/wallet-kit'])) {
+                $loader->load('apple_command.php');
+            }
+
             $this->registerApplePassTypes($container, $appleConfig['passTypes'] ?? []);
             $this->selectApnsAuthenticator($container, $appleConfig);
 

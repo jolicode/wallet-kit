@@ -27,7 +27,7 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
      * @param SemanticTags         $object
      * @param array<string, mixed> $context
      *
-     * @return SemanticTagsType
+     * @return SemanticTagsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -188,7 +188,7 @@ class SemanticTagsNormalizer implements NormalizerInterface, NormalizerAwareInte
         $this->setIfNotNull($data, 'transitStatus', $object->transitStatus);
         $this->setIfNotNull($data, 'transitStatusReason', $object->transitStatusReason);
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

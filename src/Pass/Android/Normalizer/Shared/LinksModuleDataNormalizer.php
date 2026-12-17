@@ -25,7 +25,7 @@ class LinksModuleDataNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param LinksModuleData      $object
      * @param array<string, mixed> $context
      *
-     * @return LinksModuleDataType
+     * @return LinksModuleDataType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -39,7 +39,7 @@ class LinksModuleDataNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['uris'] = $normalized;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

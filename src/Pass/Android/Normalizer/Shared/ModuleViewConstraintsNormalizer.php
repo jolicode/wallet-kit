@@ -24,7 +24,7 @@ class ModuleViewConstraintsNormalizer implements NormalizerInterface, Normalizer
      * @param ModuleViewConstraints $object
      * @param array<string, mixed>  $context
      *
-     * @return ModuleViewConstraintsType
+     * @return ModuleViewConstraintsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -34,7 +34,7 @@ class ModuleViewConstraintsNormalizer implements NormalizerInterface, Normalizer
             $data['displayInterval'] = $this->normalizer->normalize($object->displayInterval, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

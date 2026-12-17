@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Builder;
 
 use Jolicode\WalletKit\Exception\GooglePlatformContextRequiredException;
+use Jolicode\WalletKit\Exception\InvalidWalletPlatformContextException;
 use Jolicode\WalletKit\Exception\WalletKitInvariantViolationException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
@@ -12,8 +13,9 @@ use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 /**
  * Shared identifiers and defaults for wallet payloads. At least one of {@see $apple}, {@see $google}, or {@see $samsung} must be set before passing to a builder.
  *
- * {@see $googleDefaults} and {@see $samsungDefaults} (set by {@see withGoogleDefaults()} / {@see withSamsungDefaults()})
- * do not enable a platform: they only fill what a later {@see withGoogle()} / {@see withSamsung()} call leaves out.
+ * {@see $appleDefaults}, {@see $googleDefaults} and {@see $samsungDefaults} (set by {@see withAppleDefaults()},
+ * {@see withGoogleDefaults()} / {@see withSamsungDefaults()}) do not enable a platform: they only fill what a later
+ * {@see withApple()} / {@see withGoogle()} / {@see withSamsung()} call leaves out.
  */
 final class WalletPlatformContext
 {
@@ -23,6 +25,8 @@ final class WalletPlatformContext
         public readonly ?SamsungWalletContext $samsung = null,
         public readonly ?GoogleWalletContext $googleDefaults = null,
         public readonly ?SamsungWalletContext $samsungDefaults = null,
+        /** Empty strings mean "not set": only the non-empty identifiers, the URL and the token are used. */
+        public readonly ?AppleWalletContext $appleDefaults = null,
     ) {
     }
 
@@ -57,44 +61,65 @@ final class WalletPlatformContext
             return $this->google->issuerName;
         }
 
-        if (null !== $this->apple) {
+        if (null !== $this->apple && '' !== $this->apple->organizationName) {
             return $this->apple->organizationName;
         }
 
-        throw new WalletKitInvariantViolationException('Google issuer name is missing and no Apple context is available to fall back on.');
+        throw new WalletKitInvariantViolationException('Google issuer name is missing and no Apple organization name is available to fall back on.');
     }
 
+    /**
+     * Account-wide Apple defaults (from configuration), used by {@see withApple()} for every identifier it is not given.
+     * Does not enable Apple on its own: the serial number, organization name and description are per pass.
+     */
     public function withAppleDefaults(
-        string $teamIdentifier,
-        string $passTypeIdentifier,
+        ?string $teamIdentifier = null,
+        ?string $passTypeIdentifier = null,
         ?string $webServiceURL = null,
         ?string $authenticationToken = null,
     ): self {
         return new self(
+            $this->apple,
+            $this->google,
+            $this->samsung,
+            $this->googleDefaults,
+            $this->samsungDefaults,
             new AppleWalletContext(
-                teamIdentifier: $teamIdentifier,
-                passTypeIdentifier: $passTypeIdentifier,
+                teamIdentifier: $teamIdentifier ?? '',
+                passTypeIdentifier: $passTypeIdentifier ?? '',
                 serialNumber: '',
                 organizationName: '',
                 description: '',
                 webServiceURL: $webServiceURL,
                 authenticationToken: $authenticationToken,
             ),
-            $this->google,
-            $this->samsung,
-            $this->googleDefaults,
-            $this->samsungDefaults,
         );
     }
 
+    /**
+     * Identifiers left null fall back to {@see withAppleDefaults()}. The Web Service URL and token come from the
+     * current Apple context, then from the defaults.
+     *
+     * @throws InvalidWalletPlatformContextException when the team or pass type identifier is neither given nor defaulted
+     */
     public function withApple(
-        string $teamIdentifier,
-        string $passTypeIdentifier,
+        ?string $teamIdentifier,
+        ?string $passTypeIdentifier,
         string $serialNumber,
         string $organizationName,
         string $description,
         int $formatVersion = 1,
     ): self {
+        $teamIdentifier ??= self::nonEmpty($this->apple?->teamIdentifier) ?? self::nonEmpty($this->appleDefaults?->teamIdentifier);
+        $passTypeIdentifier ??= self::nonEmpty($this->apple?->passTypeIdentifier) ?? self::nonEmpty($this->appleDefaults?->passTypeIdentifier);
+
+        if (null === $teamIdentifier || '' === $teamIdentifier) {
+            throw InvalidWalletPlatformContextException::appleIdentifierMissing('teamIdentifier');
+        }
+        if (null === $passTypeIdentifier || '' === $passTypeIdentifier) {
+            throw InvalidWalletPlatformContextException::appleIdentifierMissing('passTypeIdentifier');
+        }
+
         return new self(
             new AppleWalletContext(
                 teamIdentifier: $teamIdentifier,
@@ -103,14 +128,20 @@ final class WalletPlatformContext
                 organizationName: $organizationName,
                 description: $description,
                 formatVersion: $formatVersion,
-                webServiceURL: $this->apple?->webServiceURL,
-                authenticationToken: $this->apple?->authenticationToken,
+                webServiceURL: $this->apple->webServiceURL ?? $this->appleDefaults?->webServiceURL,
+                authenticationToken: $this->apple->authenticationToken ?? $this->appleDefaults?->authenticationToken,
             ),
             $this->google,
             $this->samsung,
             $this->googleDefaults,
             $this->samsungDefaults,
+            $this->appleDefaults,
         );
+    }
+
+    private static function nonEmpty(?string $value): ?string
+    {
+        return null === $value || '' === $value ? null : $value;
     }
 
     /**
@@ -134,6 +165,7 @@ final class WalletPlatformContext
                 issuerName: $issuerName,
             ),
             $this->samsungDefaults,
+            $this->appleDefaults,
         );
     }
 
@@ -159,6 +191,7 @@ final class WalletPlatformContext
             $this->samsung,
             $this->googleDefaults,
             $this->samsungDefaults,
+            $this->appleDefaults,
         );
     }
 
@@ -186,6 +219,7 @@ final class WalletPlatformContext
                 appLinkData: $appLinkData,
                 providerName: $providerName,
             ),
+            $this->appleDefaults,
         );
     }
 
@@ -215,6 +249,7 @@ final class WalletPlatformContext
             ),
             $this->googleDefaults,
             $this->samsungDefaults,
+            $this->appleDefaults,
         );
     }
 }

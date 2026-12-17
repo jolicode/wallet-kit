@@ -21,7 +21,7 @@ class UpcomingPassDateInformationNormalizer implements NormalizerInterface, Deno
      * @param UpcomingPassDateInformation $object
      * @param array<string, mixed>        $context
      *
-     * @return UpcomingPassDateInformationType
+     * @return UpcomingPassDateInformationType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -51,7 +51,7 @@ class UpcomingPassDateInformationNormalizer implements NormalizerInterface, Deno
             $data['timeZone'] = $object->timeZone;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

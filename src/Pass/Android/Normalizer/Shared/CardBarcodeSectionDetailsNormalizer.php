@@ -24,7 +24,7 @@ class CardBarcodeSectionDetailsNormalizer implements NormalizerInterface, Normal
      * @param CardBarcodeSectionDetails $object
      * @param array<string, mixed>      $context
      *
-     * @return CardBarcodeSectionDetailsType
+     * @return CardBarcodeSectionDetailsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class CardBarcodeSectionDetailsNormalizer implements NormalizerInterface, Normal
             $data['secondTopDetail'] = $this->normalizer->normalize($object->secondTopDetail, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

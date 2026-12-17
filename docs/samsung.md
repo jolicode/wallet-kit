@@ -48,7 +48,7 @@ The JWS header carries `cty: "AUTH"`, `ver: 3`, your `certificateId`, `partnerId
 
 ## Card data tokens
 
-`cdata`, `ctemplate`, `ntemplate` and `ndata` request bodies follow Samsung's "Card Data Token" spec: a JWS (RS256, signed with your partner key, header `cty`, `ver: 3`, `certificateId`, `partnerId`, `utc`) wrapping a JWE encrypted to **Samsung's** public certificate (`RSA1_5` + `A128GCM`). [`SamsungCardTokenizer`](../src/Api/Samsung/SamsungCardTokenizer.php) builds them; it needs `publicKeyPath` and throws an [`AuthenticationException`](../src/Exception/Api/AuthenticationException.php) without it.
+`cdata`, `ctemplate`, `ntemplate` and `ndata` request bodies follow Samsung's "Card Data Token" spec: a JWS (RS256, signed with your partner key, header `cty`, `ver: 3`, `certificateId`, `partnerId`, `utc`) wrapping a JWE encrypted to **Samsung's** public certificate (`RSA1_5` + `A128GCM`). [`SamsungCardTokenizer`](../src/Api/Samsung/SamsungCardTokenizer.php) builds them; it needs `publicKeyPath` and throws an [`AuthenticationException`](../src/Exception/Api/AuthenticationException.php) without it. The payload is JSON-encoded without escaping `/` or non-ASCII characters, which keeps tokens shorter.
 
 ---
 
@@ -81,12 +81,14 @@ $template = new CardTemplate(
     prtnrCardState: 'https://partner.example.com/cards/state', // your "Send Card State" endpoint
     state: CardTemplateStateEnum::DRAFT,    // DRAFT (default) or VERIFYING
     layout: new CardTemplateLayout(
+        // entryName is the preset's slot ({role}_{index}), entryKey the card attribute shown in it
         header: new LayoutHeader(HeaderPresetEnum::LOGO_TEXT, [
-            new LayoutEntry('logo', 'logoImage'),
-            new LayoutEntry('text', 'providerName'),
+            new LayoutEntry('image_01', 'logoImage'),
+            new LayoutEntry('field_01', 'providerName'),
+            new LayoutEntry('subField_01', 'brandName'),
         ]),
         primary: new LayoutPrimary(PrimaryPresetEnum::TEXT_ONLY, [
-            new LayoutEntry('title', 'title'),
+            new LayoutEntry('field_01', 'title'),
         ]),
         // auxiliary defaults to an empty section without preset
     ),
@@ -99,7 +101,20 @@ $template = new CardTemplate(title: 'Renamed coupon', testingModeOff: true); // 
 $client->updateCardTemplate($template, $cardId);      // POST /partner/v1/card/template/{cardId}
 ```
 
-Each layout preset expects a set of `entryName` slots; see the tables in Samsung's Template Management API page. The `template` object returned by `getCardTemplate()` can be denormalized back into a `CardTemplate` (response-only keys such as `cardId` are ignored).
+Each layout preset expects a set of `entryName` slots, named `{role}_{index}`; see the tables in Samsung's [Template Management API page](https://developer.samsung.com/wallet/AdvancedIntegrations/TemplateManagementAPI.html#Layout-Specs):
+
+| Section | Preset | Required `entryName` |
+|---|---|---|
+| header | `logo` | `image_01`, `subField_01` |
+| header | `logoText` | `image_01`, `field_01`, `subField_01` |
+| header | `text` | `field_01`, `subField_01` |
+| primary | `landscape` | `image_01` |
+| primary | `square`, `vertical` | `image_01`, `field_01`, `field_02` |
+| primary | `textOnly` | `field_01` |
+| primary (boarding pass) | `threeFields`, `fourFields`, `fiveFields` | `field_01` up to `field_03`, `field_04`, `field_05` |
+| auxiliary | `twoFields`, `threeFields`, `fourFields` | `field_01` up to `field_02`, `field_03`, `field_04` |
+
+An `entryKey` is resolved from the card's `attributes`, then from its `extendedFields[].entryKey`. The `template` object returned by `getCardTemplate()` can be denormalized back into a `CardTemplate` (response-only keys such as `cardId` are ignored).
 
 ### Read templates
 
@@ -285,6 +300,8 @@ Nested attributes use shared value objects, flattened to dotted keys by the norm
 
 A detail the card type does not document (e.g. `relativeNotiTime` on a ticket, `time` on a start date) or too many documents or related coupons throw `InvalidPayloadException`. `provision.data` and `barcode.secretKey` are credentials: never log them. `ReservationAttributes::$membership` is sent as a JSON-encoded string (`"[\"M1\",\"M2\"]"`), as in Samsung's examples.
 
+Translations go in `CardData::$localization`, a list of [`Localization`](../src/Pass/Samsung/Model/Localization.php). A localization usually carries only the translated attributes: pass them as an array of Samsung attribute keys with scalar values, sent as is (`new Localization('fr', ['title' => 'Adhésion', 'noticeDesc' => 'Valide'])`). A full attributes object (e.g. `GenericAttributes`) is still accepted. An empty array, non-string keys or non-scalar values throw `InvalidPayloadException`.
+
 ```php
 use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardData;
@@ -345,8 +362,7 @@ $url = $helper->samsungDataActionUrl($cardId, $credentials->certificateId, Samsu
 
 Notes:
 
-- Samsung caps `cdata` at 2048 characters: a longer token throws a [`SamsungCdataTooLongException`](../src/Exception/Api/SamsungCdataTooLongException.php) (a `\LengthException`). Keep the card payload small, or use a Data Fetch Link or `SamsungWalletClient::addCardForUser()` instead.
-- `SamsungCardTokenizer` produces a signed (JWS) token, not the JWE-in-JWS form of Samsung's full security spec. See its docblock.
+- A Data Transmit Link carries the whole card, encrypted then signed (see [Card data tokens](#card-data-tokens)), so even a minimal coupon yields a `cdata` token of more than 2 KB. Samsung documents no maximum length and `samsungAddToWalletUrl()` enforces none: prefer **Data Fetch Links** by default, especially for large cards, and keep Data Transmit Links for small cards that must not hit your server. `SamsungWalletClient::addCardForUser()` provisions a card without any link.
 - Invalid arguments (empty or too-long IDs, a certificate ID that is not 4 alphanumeric characters) throw `InvalidIssuanceArgumentException` (a `\ValueError` implementing `WalletKitException`).
 - With the Symfony bundle, the Get Card Data endpoint behind Data Fetch Links is answered by your `SamsungCardDataProviderInterface` implementation (see [Google and Samsung callbacks](bundle.md#google-and-samsung-callbacks)).
 

@@ -25,6 +25,9 @@ final class ProcessPendingOperationsHandler
     /** Seconds before trying again a group whose processor could not be created. */
     private const PROCESSOR_UNAVAILABLE_RETRY_DELAY = 300;
 
+    /** The loop lease of a batch group lasts this many batch intervals past the next turn. */
+    private const LEASE_INTERVALS = 3;
+
     private readonly LoggerInterface $logger;
 
     /**
@@ -55,24 +58,25 @@ final class ProcessPendingOperationsHandler
             ]);
             $this->repository->failPendingBatchGroup($message->batchGroupId, self::missingProcessorError($platformValue));
 
+            $this->releaseLoopLease($message);
+
             return;
         }
 
-        $batchSize = 50;
-        $batchInterval = 1;
+        [$batchSize, $batchInterval] = $this->batchSettings($platformValue);
 
-        if (\array_key_exists($platformValue, $this->batchConfig)) {
-            $config = $this->batchConfig[$platformValue];
+        // One loop per batch group: a message that is not part of the loop holding
+        // the group's lease (recover, retry, a duplicate) stops here, so the group
+        // never gets more than one batch per interval.
+        $message = new ProcessPendingOperationsMessage($message->platform, $message->batchGroupId, $message->loopLeaseToken ?? bin2hex(random_bytes(16)));
+        \assert(null !== $message->loopLeaseToken);
 
-            $batchSizeKey = 'apple' === $platformValue ? 'pushBatchSize' : 'apiBatchSize';
-            $batchIntervalKey = 'apple' === $platformValue ? 'pushBatchInterval' : 'apiBatchInterval';
+        if (!$this->repository->acquireLoopLease($message->batchGroupId, $message->loopLeaseToken, self::leaseUntil(0, $batchInterval))) {
+            $this->logger->debug(\sprintf('Another loop is processing the %s batch group: nothing to do.', $platformValue), [
+                'batch_group_id' => $message->batchGroupId,
+            ]);
 
-            if (\array_key_exists($batchSizeKey, $config)) {
-                $batchSize = (int) $config[$batchSizeKey];
-            }
-            if (\array_key_exists($batchIntervalKey, $config)) {
-                $batchInterval = (int) $config[$batchIntervalKey];
-            }
+            return;
         }
 
         try {
@@ -96,6 +100,8 @@ final class ProcessPendingOperationsHandler
         $operations = $this->repository->dequeue($message->batchGroupId, $batchSize);
 
         if (0 === \count($operations)) {
+            $this->releaseLoopLease($message);
+
             return;
         }
 
@@ -165,6 +171,31 @@ final class ProcessPendingOperationsHandler
         $this->dispatchRetryIfPending($message, $batchInterval);
     }
 
+    /**
+     * @return array{int, int} batch size, batch interval in seconds
+     */
+    private function batchSettings(string $platformValue): array
+    {
+        $batchSize = 50;
+        $batchInterval = 1;
+
+        if (\array_key_exists($platformValue, $this->batchConfig)) {
+            $config = $this->batchConfig[$platformValue];
+
+            $batchSizeKey = 'apple' === $platformValue ? 'pushBatchSize' : 'apiBatchSize';
+            $batchIntervalKey = 'apple' === $platformValue ? 'pushBatchInterval' : 'apiBatchInterval';
+
+            if (\array_key_exists($batchSizeKey, $config)) {
+                $batchSize = (int) $config[$batchSizeKey];
+            }
+            if (\array_key_exists($batchIntervalKey, $config)) {
+                $batchInterval = (int) $config[$batchIntervalKey];
+            }
+        }
+
+        return [$batchSize, $batchInterval];
+    }
+
     public static function missingProcessorError(string $platform): string
     {
         return \sprintf('No processor is registered for platform "%s": configure wallet_kit.%s or purge these operations.', $platform, $platform);
@@ -195,14 +226,47 @@ final class ProcessPendingOperationsHandler
     {
         if ($this->repository->countPending($message->batchGroupId) > 0) {
             $this->dispatchRetry($message, $delaySeconds);
+
+            return;
+        }
+
+        // Drained: end the loop. Operations put back to pending meanwhile (retry
+        // command) found the lease taken and dispatched nothing: check again.
+        $this->releaseLoopLease($message);
+
+        if ($this->repository->countPending($message->batchGroupId) > 0) {
+            $this->dispatchRetry($message, $delaySeconds);
         }
     }
 
+    /**
+     * Extends the loop lease past the next turn, then schedules that turn. A loop
+     * that lost its lease (expired and taken by another loop) stops here.
+     */
     private function dispatchRetry(ProcessPendingOperationsMessage $message, int $delaySeconds): void
     {
-        $this->messageBus->dispatch(
-            new ProcessPendingOperationsMessage($message->platform, $message->batchGroupId),
-            [new DelayStamp($delaySeconds * 1000)],
-        );
+        \assert(null !== $message->loopLeaseToken);
+
+        if (!$this->repository->acquireLoopLease($message->batchGroupId, $message->loopLeaseToken, self::leaseUntil($delaySeconds, $this->batchSettings($message->platform->value)[1]))) {
+            $this->logger->info('The loop lease of the batch group was taken over by another loop: this one stops.', [
+                'batch_group_id' => $message->batchGroupId,
+            ]);
+
+            return;
+        }
+
+        $this->messageBus->dispatch($message, [new DelayStamp($delaySeconds * 1000)]);
+    }
+
+    private function releaseLoopLease(ProcessPendingOperationsMessage $message): void
+    {
+        if (null !== $message->loopLeaseToken) {
+            $this->repository->releaseLoopLease($message->batchGroupId, $message->loopLeaseToken);
+        }
+    }
+
+    private static function leaseUntil(int $delaySeconds, int $batchInterval): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable(\sprintf('+%d seconds', max(0, $delaySeconds) + self::LEASE_INTERVALS * max(1, $batchInterval)));
     }
 }

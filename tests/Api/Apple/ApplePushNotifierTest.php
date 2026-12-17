@@ -63,14 +63,52 @@ final class ApplePushNotifierTest extends TestCase
         });
 
         $notifier = $this->createNotifier($httpClient);
-        $response = $notifier->sendUpdateNotification('device-token-abc', 'pass.com.example');
+        $response = $notifier->sendUpdateNotification('6465766963652d746f6b656e2d61626300000000000000000000000000000000', 'pass.com.example');
 
         self::assertTrue($response->isSuccessful());
-        self::assertSame('device-token-abc', $response->getPushToken());
+        self::assertSame('6465766963652d746f6b656e2d61626300000000000000000000000000000000', $response->getPushToken());
         self::assertSame('uuid-123', $response->getApnsId());
 
         self::assertSame('POST', $lastRequest['method']);
-        self::assertStringContainsString('/3/device/device-token-abc', $lastRequest['url']);
+        self::assertStringContainsString('/3/device/6465766963652d746f6b656e2d61626300000000000000000000000000000000', $lastRequest['url']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideInvalidDeviceTokens(): iterable
+    {
+        yield 'not hexadecimal' => ['device-token'];
+        yield 'too short' => [str_repeat('a', 63)];
+        yield 'too long' => [str_repeat('a', 201)];
+        yield 'trailing newline' => [str_repeat('a', 64) . "\n"];
+        yield 'path traversal' => [str_repeat('a', 64) . '/../../1/x'];
+        yield 'query string' => [str_repeat('a', 64) . '?x=1'];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('provideInvalidDeviceTokens')]
+    public function testInvalidDeviceTokenIsAnsweredBadDeviceTokenWithoutARequest(string $pushToken): void
+    {
+        $urls = [];
+        $httpClient = new MockHttpClient(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return new MockResponse('', ['http_code' => 200]);
+        });
+        $valid = str_repeat('AbCd0123', 8);
+
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications([$pushToken, $valid], 'pass.com.example');
+
+        self::assertSame(['https://api.push.apple.com/3/device/' . $valid], $urls, 'only the valid token is pushed (mixed case hex is valid)');
+        self::assertSame($pushToken, $responses[0]->getPushToken());
+        self::assertSame(400, $responses[0]->getStatusCode());
+        self::assertSame('BadDeviceToken', $responses[0]->getErrorReason());
+        self::assertTrue($responses[1]->isSuccessful());
+
+        $single = $this->createNotifier($httpClient)->sendUpdateNotification($pushToken, 'pass.com.example');
+        self::assertSame('BadDeviceToken', $single->getErrorReason());
+        self::assertCount(1, $urls);
     }
 
     #[IgnoreDeprecations]
@@ -86,7 +124,7 @@ final class ApplePushNotifierTest extends TestCase
         });
 
         $notifier = $this->createNotifier($httpClient, sandbox: true);
-        $notifier->sendUpdateNotification('token', 'pass.com.example');
+        $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertStringContainsString('api.sandbox.push.apple.com', $lastUrl);
     }
@@ -101,7 +139,7 @@ final class ApplePushNotifierTest extends TestCase
         });
 
         $notifier = $this->createNotifier($httpClient);
-        $notifier->sendUpdateNotification('token', 'pass.com.example');
+        $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertStringContainsString('api.push.apple.com', $lastUrl);
         self::assertStringNotContainsString('sandbox', $lastUrl);
@@ -117,7 +155,7 @@ final class ApplePushNotifierTest extends TestCase
         });
 
         $notifier = $this->createNotifier($httpClient);
-        $notifier->sendUpdateNotification('token', 'pass.com.example.loyalty');
+        $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example.loyalty');
 
         self::assertNotNull($capturedOptions);
         $headers = $capturedOptions['headers'] ?? [];
@@ -141,7 +179,7 @@ final class ApplePushNotifierTest extends TestCase
         ]));
 
         $notifier = $this->createNotifier($httpClient);
-        $response = $notifier->sendUpdateNotification('expired-token', 'pass.com.example');
+        $response = $notifier->sendUpdateNotification('657870697265642d746f6b656e00000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertTrue($response->isDeviceTokenInactive());
         self::assertSame('Unregistered', $response->getErrorReason());
@@ -153,7 +191,7 @@ final class ApplePushNotifierTest extends TestCase
     {
         $httpClient = new MockHttpClient(new MockResponse($body, ['http_code' => 410]));
 
-        $response = $this->createNotifier($httpClient)->sendUpdateNotification('expired-token', 'pass.com.example');
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('657870697265642d746f6b656e00000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertSame($expected, $response->getUnregisteredAt()?->format('U.v'));
     }
@@ -172,7 +210,7 @@ final class ApplePushNotifierTest extends TestCase
     {
         $httpClient = new MockHttpClient(new MockResponse('{"reason":"BadDeviceToken","timestamp":1765400000000}', ['http_code' => 400]));
 
-        $response = $this->createNotifier($httpClient)->sendUpdateNotification('token', 'pass.com.example');
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertNull($response->getUnregisteredAt());
     }
@@ -184,7 +222,7 @@ final class ApplePushNotifierTest extends TestCase
         ]));
 
         $notifier = $this->createNotifier($httpClient);
-        $response = $notifier->sendUpdateNotification('token', 'pass.com.example');
+        $response = $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertTrue($response->isRateLimited());
     }
@@ -203,7 +241,7 @@ final class ApplePushNotifierTest extends TestCase
 
         $notifier = $this->createNotifier($httpClient);
         $responses = $notifier->sendBatchUpdateNotifications(
-            ['token-1', 'token-2', 'token-3'],
+            ['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000'],
             'pass.com.example',
         );
 
@@ -240,7 +278,7 @@ final class ApplePushNotifierTest extends TestCase
 
         $notifier = $this->createNotifier($httpClient);
         $responses = $notifier->sendBatchUpdateNotifications(
-            ['token-ok', 'token-gone', 'token-ok2'],
+            ['746f6b656e2d6f6b000000000000000000000000000000000000000000000000', '746f6b656e2d676f6e6500000000000000000000000000000000000000000000', '746f6b656e2d6f6b320000000000000000000000000000000000000000000000'],
             'pass.com.example',
         );
 
@@ -253,17 +291,17 @@ final class ApplePushNotifierTest extends TestCase
     public function testBatchTransportErrorOnOneTokenDoesNotAbortBatch(): void
     {
         $httpClient = new MockHttpClient(static function ($method, $url) {
-            if (str_ends_with($url, '/token-2')) {
+            if (str_ends_with($url, '/746f6b656e2d3200000000000000000000000000000000000000000000000000')) {
                 return new MockResponse('', ['error' => 'connection reset']);
             }
 
             return new MockResponse('', ['http_code' => 200]);
         });
 
-        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000'], 'pass.com.example');
 
         self::assertCount(3, $responses);
-        self::assertSame(['token-1', 'token-2', 'token-3'], array_map(static fn ($r) => $r->getPushToken(), $responses));
+        self::assertSame(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000'], array_map(static fn ($r) => $r->getPushToken(), $responses));
         self::assertTrue($responses[0]->isSuccessful());
         self::assertTrue($responses[1]->isFailed());
         self::assertSame(0, $responses[1]->getStatusCode());
@@ -274,14 +312,14 @@ final class ApplePushNotifierTest extends TestCase
     public function testBatchEagerRequestFailureOnOneTokenDoesNotAbortBatch(): void
     {
         $httpClient = new MockHttpClient(static function ($method, $url) {
-            if (str_ends_with($url, '/token-2')) {
+            if (str_ends_with($url, '/746f6b656e2d3200000000000000000000000000000000000000000000000000')) {
                 throw new \Symfony\Component\HttpClient\Exception\TransportException('DNS failure');
             }
 
             return new MockResponse('', ['http_code' => 200]);
         });
 
-        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000'], 'pass.com.example');
 
         self::assertCount(3, $responses);
         self::assertTrue($responses[0]->isSuccessful());
@@ -303,7 +341,7 @@ final class ApplePushNotifierTest extends TestCase
             return new MockResponse('', ['error' => 'connection reset']);
         });
 
-        $response = $this->createNotifier($httpClient)->sendUpdateNotification('token-1', 'pass.com.example');
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertSame(2, $calls);
         self::assertSame(0, $response->getStatusCode());
@@ -320,9 +358,9 @@ final class ApplePushNotifierTest extends TestCase
         });
 
         $notifier = $this->createNotifier($httpClient);
-        $notifier->sendUpdateNotification('token', 'pass.com.example', new ApnsPushOptions(new \DateTimeImmutable('@1765400000'), 'loyalty-balance'));
-        $notifier->sendBatchUpdateNotifications(['token-2'], 'pass.com.example', ApnsPushOptions::deliverOnce());
-        $notifier->sendUpdateNotification('token-3', 'pass.com.example');
+        $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example', new ApnsPushOptions(new \DateTimeImmutable('@1765400000'), 'loyalty-balance'));
+        $notifier->sendBatchUpdateNotifications(['746f6b656e2d3200000000000000000000000000000000000000000000000000'], 'pass.com.example', ApnsPushOptions::deliverOnce());
+        $notifier->sendUpdateNotification('746f6b656e2d3300000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertSame('1765400000', $captured[0]['apns-expiration'] ?? null);
         self::assertSame('loyalty-balance', $captured[0]['apns-collapse-id'] ?? null);
@@ -357,8 +395,8 @@ final class ApplePushNotifierTest extends TestCase
             });
 
             $notifier = new ApplePushNotifier($httpClient, $authenticator);
-            self::assertTrue($notifier->sendUpdateNotification('token', 'pass.com.example')->isSuccessful());
-            $notifier->sendUpdateNotification('token', 'pass.com.other');
+            self::assertTrue($notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example')->isSuccessful());
+            $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.other');
 
             [$first, $second] = $captured;
             self::assertArrayNotHasKey('authorization', self::headerMap($first));
@@ -453,7 +491,7 @@ final class ApplePushNotifierTest extends TestCase
             }
         };
 
-        $response = (new ApplePushNotifier($httpClient, $authenticator))->sendUpdateNotification('token', 'pass.com.example');
+        $response = (new ApplePushNotifier($httpClient, $authenticator))->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertSame(403, $response->getStatusCode());
         self::assertSame(1, $requests, 'certificate mode has no token to refresh: no retry');
@@ -470,7 +508,7 @@ final class ApplePushNotifierTest extends TestCase
                 : new MockResponse('', ['http_code' => 200]);
         });
 
-        $response = $this->createNotifier($httpClient)->sendUpdateNotification('token', 'pass.com.example');
+        $response = $this->createNotifier($httpClient)->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
 
         self::assertTrue($response->isSuccessful());
         self::assertSame(2, $requests);
@@ -516,12 +554,12 @@ final class ApplePushNotifierTest extends TestCase
             }
         };
 
-        $tokens = ['token-1', 'token-2', 'token-3', 'token-4', 'token-5'];
+        $tokens = ['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000', '746f6b656e2d3400000000000000000000000000000000000000000000000000', '746f6b656e2d3500000000000000000000000000000000000000000000000000'];
         $responses = (new ApplePushNotifier($httpClient, $authenticator))->sendBatchUpdateNotifications($tokens, 'pass.com.example');
 
         self::assertSame(1, $authenticator->refreshes, 'the provider token is refreshed once per batch');
         self::assertSame(10, array_sum($attempts));
-        self::assertSame(['send:token-1', 'send:token-2', 'send:token-3', 'send:token-4', 'send:token-5'], \array_slice($log, 0, 5), 'every retry is fired before any is read');
+        self::assertSame(['send:746f6b656e2d3100000000000000000000000000000000000000000000000000', 'send:746f6b656e2d3200000000000000000000000000000000000000000000000000', 'send:746f6b656e2d3300000000000000000000000000000000000000000000000000', 'send:746f6b656e2d3400000000000000000000000000000000000000000000000000', 'send:746f6b656e2d3500000000000000000000000000000000000000000000000000'], \array_slice($log, 0, 5), 'every retry is fired before any is read');
         self::assertCount(5, $responses);
 
         foreach ($tokens as $i => $token) {
@@ -539,15 +577,15 @@ final class ApplePushNotifierTest extends TestCase
             $attempts[$token] = ($attempts[$token] ?? 0) + 1;
 
             return match (true) {
-                'token-2' === $token && 1 === $attempts[$token] => new MockResponse('{"reason":"ExpiredProviderToken"}', ['http_code' => 403]),
-                'token-3' === $token => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
+                '746f6b656e2d3200000000000000000000000000000000000000000000000000' === $token && 1 === $attempts[$token] => new MockResponse('{"reason":"ExpiredProviderToken"}', ['http_code' => 403]),
+                '746f6b656e2d3300000000000000000000000000000000000000000000000000' === $token => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
                 default => new MockResponse('', ['http_code' => 200]),
             };
         });
 
-        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['token-1', 'token-2', 'token-3'], 'pass.com.example');
+        $responses = $this->createNotifier($httpClient)->sendBatchUpdateNotifications(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000', '746f6b656e2d3300000000000000000000000000000000000000000000000000'], 'pass.com.example');
 
-        self::assertSame(['token-1' => 1, 'token-2' => 2, 'token-3' => 1], $attempts);
+        self::assertSame(['746f6b656e2d3100000000000000000000000000000000000000000000000000' => 1, '746f6b656e2d3200000000000000000000000000000000000000000000000000' => 2, '746f6b656e2d3300000000000000000000000000000000000000000000000000' => 1], $attempts);
         self::assertTrue($responses[0]->isSuccessful());
         self::assertTrue($responses[1]->isSuccessful());
         self::assertSame(400, $responses[2]->getStatusCode());

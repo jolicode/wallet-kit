@@ -338,6 +338,69 @@ final class ProcessPendingOperationsHandlerTest extends TestCase
         self::assertSame(3000, $this->dispatched[0]->last(DelayStamp::class)?->getDelay());
     }
 
+    public function testTheLoopKeepsItsLeaseWhileOperationsRemainAndReleasesItOnceDrained(): void
+    {
+        $this->repository->queue = [self::operation('1'), self::operation('2'), self::operation('3')];
+        $handler = $this->handler(self::processor(self::succeedAll()), batchConfig: ['apple' => ['pushBatchSize' => 2, 'pushBatchInterval' => 10]]);
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertCount(1, $this->dispatched);
+        $next = $this->dispatched[0]->getMessage();
+        self::assertInstanceOf(ProcessPendingOperationsMessage::class, $next);
+        self::assertNotNull($next->loopLeaseToken, 'the re-dispatched message carries the loop lease');
+        self::assertSame($next->loopLeaseToken, $this->repository->leases['batch'][0]);
+        // Past the next turn (10 s) plus 3 intervals.
+        self::assertEqualsWithDelta((new \DateTimeImmutable('+40 seconds'))->getTimestamp(), $this->repository->leases['batch'][1]->getTimestamp(), 2);
+
+        $handler($next);
+
+        self::assertSame([2, 2], $this->repository->dequeueLimits);
+        self::assertCount(1, $this->dispatched, 'drained: no further turn');
+        self::assertSame([], $this->repository->leases, 'drained: the lease is released');
+    }
+
+    public function testAMessageOutsideTheActiveLoopDoesNothing(): void
+    {
+        $this->repository->queue = [self::operation('1')];
+        $this->repository->leases['batch'] = ['other-loop', new \DateTimeImmutable('+1 minute')];
+        $handler = $this->handler(self::processor(self::neverCalled()));
+
+        // A message from the recover/retry commands, and a loop that lost its lease.
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch', 'stale-loop'));
+
+        self::assertSame([], $this->repository->dequeueLimits, 'nothing is claimed');
+        self::assertSame([], $this->dispatched, 'no second loop is started');
+        self::assertSame('other-loop', $this->repository->leases['batch'][0]);
+    }
+
+    public function testAnExpiredLeaseIsTakenOver(): void
+    {
+        $op = self::operation('1');
+        $this->repository->queue = [$op];
+        $this->repository->pendingOverride = 0;
+        $this->repository->leases['batch'] = ['crashed-loop', new \DateTimeImmutable('-1 second')];
+        $handler = $this->handler(self::processor(self::succeedAll()));
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertSame([[$op]], $this->repository->successCalls);
+        self::assertSame([], $this->repository->leases, 'taken over, then released once drained');
+    }
+
+    public function testOperationsPutBackJustBeforeTheLeaseIsReleasedAreNotOrphaned(): void
+    {
+        $this->repository->queue = [self::operation('1')];
+        $handler = $this->handler(self::processor(self::succeedAll()));
+        $this->repository->countPendingSequence = [0, 2]; // the retry command re-queues operations meanwhile
+
+        $handler(new ProcessPendingOperationsMessage(WalletPlatformEnum::APPLE, 'batch'));
+
+        self::assertCount(1, $this->dispatched);
+        self::assertArrayHasKey('batch', $this->repository->leases);
+    }
+
     public function testUnexpectedProcessorExceptionFailsTheBatchInsteadOfOrphaningIt(): void
     {
         [$op1, $op2] = [self::operation('1'), self::operation('2')];
@@ -394,6 +457,9 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
 
     public int $resetStaleCalls = 0;
 
+    /** @var list<int> values countPending() returns first, one per call */
+    public array $countPendingSequence = [];
+
     /** When set, countPending() returns this value instead of the derived count. */
     public ?int $pendingOverride = null;
 
@@ -402,6 +468,12 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
 
     /** @var list<array{string, string}> */
     public array $failedGroups = [];
+
+    /** @var array<string, array{string, \DateTimeImmutable}> batch group => [lease token, lease until] */
+    public array $leases = [];
+
+    /** Clock of the leases; null: the current time. */
+    public ?\DateTimeImmutable $now = null;
 
     public function enqueue(array $operations): void
     {
@@ -441,6 +513,10 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
 
     public function countPending(string $batchGroupId): int
     {
+        if ([] !== $this->countPendingSequence) {
+            return array_shift($this->countPendingSequence);
+        }
+
         if (null !== $this->pendingOverride) {
             return $this->pendingOverride;
         }
@@ -449,9 +525,31 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
         return \count($this->queue) + \count($this->failedCalls) + \count($this->releaseCalls);
     }
 
-    public function findPendingBatchGroups(): array
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array
     {
         return [];
+    }
+
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool
+    {
+        if (\array_key_exists($batchGroupId, $this->leases)) {
+            [$holder, $leaseUntil] = $this->leases[$batchGroupId];
+
+            if ($holder !== $token && $leaseUntil >= ($this->now ?? new \DateTimeImmutable())) {
+                return false;
+            }
+        }
+
+        $this->leases[$batchGroupId] = [$token, $until];
+
+        return true;
+    }
+
+    public function releaseLoopLease(string $batchGroupId, string $token): void
+    {
+        if (\array_key_exists($batchGroupId, $this->leases) && $token === $this->leases[$batchGroupId][0]) {
+            unset($this->leases[$batchGroupId]);
+        }
     }
 
     public function failPendingBatchGroup(string $batchGroupId, string $error): int

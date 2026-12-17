@@ -24,7 +24,7 @@ class FlightHeaderNormalizer implements NormalizerInterface, NormalizerAwareInte
      * @param FlightHeader         $object
      * @param array<string, mixed> $context
      *
-     * @return FlightHeaderType
+     * @return FlightHeaderType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -50,7 +50,7 @@ class FlightHeaderNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['flightNumberDisplayOverride'] = $object->flightNumberDisplayOverride;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

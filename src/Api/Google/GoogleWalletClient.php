@@ -606,7 +606,7 @@ final class GoogleWalletClient
      */
     private static function idSegment(string $id): string
     {
-        if (1 !== preg_match('/^[A-Za-z0-9._-]+$/', $id) || '' === trim($id, '.')) {
+        if (1 !== preg_match('/\A[A-Za-z0-9._-]+\z/', $id) || '' === trim($id, '.')) {
             throw new InvalidPayloadException(\sprintf('Invalid Google Wallet ID "%s": only alphanumerics, ".", "_" and "-" are allowed.', $id));
         }
 

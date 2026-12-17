@@ -22,7 +22,7 @@ class SecurityAnimationNormalizer implements NormalizerInterface, DenormalizerIn
      * @param SecurityAnimation    $object
      * @param array<string, mixed> $context
      *
-     * @return SecurityAnimationType
+     * @return SecurityAnimationType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -32,7 +32,7 @@ class SecurityAnimationNormalizer implements NormalizerInterface, DenormalizerIn
             $data['animationType'] = GoogleEnumValue::value($object->animationType);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

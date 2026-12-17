@@ -46,6 +46,20 @@ final class MoneyHelper
         return str_contains($decimal, '.') ? (float) $decimal : (int) $decimal;
     }
 
+    /**
+     * Display text of an amount, with its currency code when known: "12.5 EUR" (Samsung balances).
+     */
+    public static function text(?Money $money): ?string
+    {
+        $decimal = self::decimal($money);
+        if (null === $decimal) {
+            return null;
+        }
+        $currency = $money?->currencyCode;
+
+        return null !== $currency && '' !== $currency ? $decimal . ' ' . $currency : $decimal;
+    }
+
     public static function currencyAmount(?Money $money): ?CurrencyAmount
     {
         $decimal = self::decimal($money);

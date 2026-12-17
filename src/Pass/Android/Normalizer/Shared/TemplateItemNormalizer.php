@@ -25,7 +25,7 @@ class TemplateItemNormalizer implements NormalizerInterface, NormalizerAwareInte
      * @param TemplateItem         $object
      * @param array<string, mixed> $context
      *
-     * @return TemplateItemType
+     * @return TemplateItemType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -43,7 +43,7 @@ class TemplateItemNormalizer implements NormalizerInterface, NormalizerAwareInte
             $data['predefinedItem'] = GoogleEnumValue::value($object->predefinedItem);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

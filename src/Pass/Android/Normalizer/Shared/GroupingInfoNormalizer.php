@@ -21,7 +21,7 @@ class GroupingInfoNormalizer implements NormalizerInterface, DenormalizerInterfa
      * @param GroupingInfo         $object
      * @param array<string, mixed> $context
      *
-     * @return GroupingInfoType
+     * @return GroupingInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class GroupingInfoNormalizer implements NormalizerInterface, DenormalizerInterfa
             $data['sortIndex'] = $object->sortIndex;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**
