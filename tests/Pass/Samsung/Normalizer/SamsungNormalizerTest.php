@@ -35,6 +35,7 @@ use Jolicode\WalletKit\Pass\Samsung\Normalizer\Loyalty\LoyaltyAttributesNormaliz
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\LocationNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungBarcodeNormalizer;
 use Jolicode\WalletKit\Pass\Samsung\Normalizer\Shared\SamsungImageNormalizer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
 
@@ -359,5 +360,51 @@ final class SamsungNormalizerTest extends TestCase
         self::assertCount(1, $cardData['localization']);
         self::assertSame('fr', $cardData['localization'][0]['language']);
         self::assertSame('Adhésion', $cardData['localization'][0]['attributes']['title']);
+    }
+
+    public function testLocalizationWithPartialAttributes(): void
+    {
+        $partial = ['title' => 'Adhésion', 'noticeDesc' => 'Valide', 'logoImage.darkUrl' => 'https://example.com/logo-fr.png'];
+
+        $data = $this->serializer->normalize(new Card(
+            CardTypeEnum::GENERIC,
+            CardSubTypeEnum::OTHERS,
+            [new CardData('ref-loc', 1612660039000, 1612660039000, 'en', $this->genericAttributes(), [new Localization('fr', $partial)])],
+        ));
+
+        self::assertSame([['language' => 'fr', 'attributes' => $partial]], $data['card']['data'][0]['localization']);
+        self::assertSame(['language' => 'fr', 'attributes' => $partial], $this->serializer->normalize(new Localization('fr', $partial)));
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>}>
+     */
+    public static function invalidPartialLocalizationAttributes(): iterable
+    {
+        yield 'empty' => [[]];
+        yield 'list' => [['Adhésion']];
+        yield 'nested array' => [['title' => ['Adhésion']]];
+    }
+
+    /**
+     * @param array<mixed> $attributes
+     */
+    #[DataProvider('invalidPartialLocalizationAttributes')]
+    public function testLocalizationRejectsInvalidPartialAttributes(array $attributes): void
+    {
+        $this->expectException(InvalidPayloadException::class);
+
+        new Localization('fr', $attributes);
+    }
+
+    private function genericAttributes(): GenericAttributes
+    {
+        return new GenericAttributes(
+            title: 'Membership',
+            providerName: 'Gym',
+            startDate: 1612660039000,
+            noticeDesc: 'Valid',
+            mainImg: 'https://example.com/main.png',
+        );
     }
 }

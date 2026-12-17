@@ -24,7 +24,7 @@ class ListTemplateOverrideNormalizer implements NormalizerInterface, NormalizerA
      * @param ListTemplateOverride $object
      * @param array<string, mixed> $context
      *
-     * @return ListTemplateOverrideType
+     * @return ListTemplateOverrideType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class ListTemplateOverrideNormalizer implements NormalizerInterface, NormalizerA
             $data['secondRowOption'] = $this->normalizer->normalize($object->secondRowOption, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

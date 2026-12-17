@@ -6,11 +6,13 @@ namespace Jolicode\WalletKit\Builder;
 
 use Jolicode\WalletKit\Builder\Internal\BarcodeMapper;
 use Jolicode\WalletKit\Builder\Internal\CommonWalletState;
+use Jolicode\WalletKit\Builder\Internal\DeepCopy;
 use Jolicode\WalletKit\Builder\Internal\SamsungBarcodeMapper;
 use Jolicode\WalletKit\Common\Color;
 use Jolicode\WalletKit\Exception\ApplePlatformContextRequiredException;
 use Jolicode\WalletKit\Exception\GooglePlatformContextRequiredException;
 use Jolicode\WalletKit\Exception\InvalidAppleWebServiceException;
+use Jolicode\WalletKit\Exception\InvalidDateException;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Exception\MissingRequiredFieldException;
 use Jolicode\WalletKit\Exception\SamsungPlatformContextRequiredException;
@@ -171,9 +173,17 @@ trait CommonWalletBuilderTrait
         return $this;
     }
 
+    /**
+     * @param ?string $w3cDate ISO 8601 date-time; without a UTC offset it is read as UTC. Stored normalized
+     *                         (e.g. "2030-01-01T00:00:00+00:00"), as Apple requires an offset.
+     *
+     * @throws InvalidDateException when the date can't be parsed
+     */
     public function withAppleExpiration(?string $w3cDate, ?bool $voided = null): static
     {
-        $this->common->appleExpirationDate = $w3cDate;
+        $this->common->appleExpirationDate = null !== $w3cDate && '' !== $w3cDate
+            ? self::parseDate($w3cDate, 'withAppleExpiration()')->format(\DATE_ATOM)
+            : null;
         $this->common->appleVoided = $voided;
 
         return $this;
@@ -324,10 +334,25 @@ trait CommonWalletBuilderTrait
     }
 
     /**
-     * Convenience helper for Google {@see TimeInterval} using ISO-8601 date strings.
+     * Convenience helper for Google {@see TimeInterval} using ISO-8601 date strings. Google gets them as given; Samsung
+     * reads a date without a UTC offset as UTC. Both null removes the window.
+     *
+     * @throws InvalidDateException when a date can't be parsed
      */
     public function withGoogleValidityWindow(?string $startIsoDate, ?string $endIsoDate): static
     {
+        foreach ([$startIsoDate, $endIsoDate] as $date) {
+            if (null !== $date) {
+                self::parseDate($date, 'withGoogleValidityWindow()');
+            }
+        }
+
+        if (null === $startIsoDate && null === $endIsoDate) {
+            $this->common->validTimeInterval = null;
+
+            return $this;
+        }
+
         $this->common->validTimeInterval = new TimeInterval(
             null !== $startIsoDate ? new GoogleDateTime($startIsoDate) : null,
             null !== $endIsoDate ? new GoogleDateTime($endIsoDate) : null,
@@ -357,9 +382,24 @@ trait CommonWalletBuilderTrait
         return $this;
     }
 
+    /**
+     * Links on the Google *object*: only this pass holder sees them. For links every pass of the class shows,
+     * use {@see withGoogleClassLinksModuleData()}.
+     */
     public function withGoogleLinksModuleData(?LinksModuleData $linksModuleData): static
     {
         $this->common->linksModuleData = $linksModuleData;
+
+        return $this;
+    }
+
+    /**
+     * Links on the Google *class*: every pass of the class shows them (the class is shared, so keep per-holder
+     * links on the object with {@see withGoogleLinksModuleData()}).
+     */
+    public function withGoogleClassLinksModuleData(?LinksModuleData $linksModuleData): static
+    {
+        $this->common->googleClassLinksModuleData = $linksModuleData;
 
         return $this;
     }
@@ -631,6 +671,8 @@ trait CommonWalletBuilderTrait
      */
     protected function finishGooglePair(GoogleWalletPair $pair): GoogleWalletPair
     {
+        // Detach the payload from the builder: later builder calls, or another build(), must not change it.
+        $pair = DeepCopy::of($pair);
         $class = $pair->issuerClass;
         $object = $pair->passObject;
 
@@ -793,7 +835,9 @@ trait CommonWalletBuilderTrait
         $pass->preferredStyleSchemes = $this->common->applePreferredStyleSchemes;
         $pass->semantics = self::mergeAppleSemantics($this->common->appleBaseSemantics, $derivedSemantics, $this->common->appleSemantics);
 
-        return $this->finishApplePass($pass);
+        // Detach the payload from the builder (barcodes, locations, structure…): later builder calls, another
+        // build() or the Google and Samsung payloads must not change it.
+        return $this->finishApplePass(DeepCopy::of($pass));
     }
 
     /**
@@ -858,9 +902,12 @@ trait CommonWalletBuilderTrait
         }
     }
 
-    protected function primarySamsungBarcode(): ?SamsungBarcode
+    /**
+     * The first Apple barcode, in a format the Samsung card type renders (else a QR code).
+     */
+    protected function primarySamsungBarcode(CardTypeEnum $cardType): ?SamsungBarcode
     {
-        return SamsungBarcodeMapper::fromFirstAppleBarcode($this->common->appleBarcodes);
+        return SamsungBarcodeMapper::fromFirstAppleBarcode($this->common->appleBarcodes, $cardType);
     }
 
     protected function samsungContext(): SamsungWalletContext
@@ -947,8 +994,8 @@ trait CommonWalletBuilderTrait
             return CardStateEnum::CANCELED;
         }
 
-        $expiration = $this->common->appleExpirationDate;
-        if (null !== $expiration && '' !== $expiration && new \DateTimeImmutable($expiration) <= new \DateTimeImmutable()) {
+        $expiration = self::epochMillis($this->common->appleExpirationDate);
+        if (null !== $expiration && $expiration <= (int) (microtime(true) * 1000)) {
             return CardStateEnum::EXPIRED;
         }
 
@@ -977,16 +1024,33 @@ trait CommonWalletBuilderTrait
         return self::epochMillis($this->common->validTimeInterval?->end?->date);
     }
 
+    /**
+     * A string without a UTC offset is read as UTC, whatever the server's default time zone.
+     *
+     * @throws InvalidDateException when the date can't be parsed
+     */
     protected static function epochMillis(\DateTimeInterface|string|null $date): ?int
     {
         if (null === $date || '' === $date) {
             return null;
         }
         if (\is_string($date)) {
-            $date = new \DateTimeImmutable($date);
+            $date = self::parseDate($date, 'Date');
         }
 
         return (int) $date->format('Uv');
+    }
+
+    /**
+     * @throws InvalidDateException
+     */
+    private static function parseDate(string $date, string $where): \DateTimeImmutable
+    {
+        try {
+            return new \DateTimeImmutable($date, new \DateTimeZone('UTC'));
+        } catch (\Exception $e) {
+            throw InvalidDateException::unparsable($date, $where, $e);
+        }
     }
 
     /**
@@ -1070,6 +1134,12 @@ trait CommonWalletBuilderTrait
             'estimatedOrActualStartDate' => 'Call withLocalScheduledDepartureDateTime() (flights) or withDepartureDateTime() (transit), or set a validity window start.',
             'departName' => 'Set the origin name (airport name override or IATA code for flights, withRoute() for transit).',
             'arriveName' => 'Set the destination name (airport name override or IATA code for flights, withRoute() for transit).',
+            'estimatedOrActualEndDate' => 'Call withArrivalDateTime(), or set a validity window end.',
+            'seatClass' => 'Pass a seatClass in withBoardingAndSeatingInfo().',
+            'departCode' => 'Set the origin airportIataCode.',
+            'arriveCode' => 'Set the destination airportIataCode.',
+            'departTerminal' => 'Set the origin terminal (AirportInfo terminal).',
+            'vehicleNumber' => 'Set the flight number (and carrier IATA code) of the FlightHeader.',
         ];
         $payload = (new \ReflectionClass($attributes))->getShortName();
 

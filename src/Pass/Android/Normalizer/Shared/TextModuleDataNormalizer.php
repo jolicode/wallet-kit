@@ -24,7 +24,7 @@ class TextModuleDataNormalizer implements NormalizerInterface, NormalizerAwareIn
      * @param TextModuleData       $object
      * @param array<string, mixed> $context
      *
-     * @return TextModuleDataType
+     * @return TextModuleDataType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -50,7 +50,7 @@ class TextModuleDataNormalizer implements NormalizerInterface, NormalizerAwareIn
             $data['localizedBody'] = $this->normalizer->normalize($object->localizedBody, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

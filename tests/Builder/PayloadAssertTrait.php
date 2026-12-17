@@ -250,8 +250,12 @@ trait PayloadAssertTrait
             return;
         }
 
-        if (!\is_array($data) || ([] !== $data && array_is_list($data))) {
-            $errors[] = \sprintf('%s: expected object (%s), got %s', $path, $schema, get_debug_type($data));
+        // An empty \ArrayObject is how normalizers produce an empty object ({} in JSON); an empty array would be
+        // JSON-encoded as [], which Google rejects for an object.
+        if ($data instanceof \ArrayObject && 0 === \count($data)) {
+            $data = [];
+        } elseif (!\is_array($data) || array_is_list($data)) {
+            $errors[] = \sprintf('%s: expected object (%s), got %s', $path, $schema, [] === $data ? 'empty list ([] in JSON)' : get_debug_type($data));
 
             return;
         }

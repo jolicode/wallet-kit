@@ -21,7 +21,7 @@ class UpcomingPassUrlsNormalizer implements NormalizerInterface, DenormalizerInt
      * @param UpcomingPassUrls     $object
      * @param array<string, mixed> $context
      *
-     * @return UpcomingPassUrlsType
+     * @return UpcomingPassUrlsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -83,7 +83,7 @@ class UpcomingPassUrlsNormalizer implements NormalizerInterface, DenormalizerInt
             $data['transitInformationURL'] = $object->transitInformationURL;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

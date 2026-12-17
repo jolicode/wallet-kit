@@ -24,7 +24,7 @@ class LoyaltyPointsNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param LoyaltyPoints        $object
      * @param array<string, mixed> $context
      *
-     * @return LoyaltyPointsType
+     * @return LoyaltyPointsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class LoyaltyPointsNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['localizedLabel'] = $this->normalizer->normalize($object->localizedLabel, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

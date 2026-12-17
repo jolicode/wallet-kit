@@ -10,10 +10,12 @@ use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
 use Jolicode\WalletKit\Bundle\Processor\ApplePushProcessor;
+use Jolicode\WalletKit\Bundle\Repository\DisabledRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\Repository\PassRegistrationRepositoryInterface;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -63,13 +65,13 @@ final class ApplePushProcessorTest extends TestCase
     public function testRateLimitedTokenDoesNotSinkTheBatch(): void
     {
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-1' => new MockResponse('', ['http_code' => 200]),
-            'token-2' => new MockResponse('{"reason":"TooManyRequests"}', ['http_code' => 429]),
-            'token-3' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3200000000000000000000000000000000000000000000000000' => new MockResponse('{"reason":"TooManyRequests"}', ['http_code' => 429]),
+            '746f6b656e2d3300000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ]);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
-        [$op1, $op2, $op3] = [self::operation('token-1'), self::operation('token-2'), self::operation('token-3')];
+        [$op1, $op2, $op3] = [self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3200000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3300000000000000000000000000000000000000000000000000')];
         $result = $processor->process([$op1, $op2, $op3]);
 
         self::assertSame([$op1, $op3], $result->getSuccesses());
@@ -81,22 +83,22 @@ final class ApplePushProcessorTest extends TestCase
     {
         $requested = new \ArrayObject();
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-1' => new MockResponse('', ['http_code' => 200]),
-            'token-2' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3200000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ], $requested);
         $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
         $repository->expects(self::never())->method('unregisterInactivePushToken');
         $processor = new ApplePushProcessor($notifier, $repository);
 
         // Different pass type IDs are pushed in separate groups.
-        $op1 = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => 'token-1', 'passTypeId' => 'pass.com.a']);
-        $op2 = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => 'token-2', 'passTypeId' => 'pass.com.b']);
+        $op1 = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => '746f6b656e2d3100000000000000000000000000000000000000000000000000', 'passTypeId' => 'pass.com.a']);
+        $op2 = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => '746f6b656e2d3200000000000000000000000000000000000000000000000000', 'passTypeId' => 'pass.com.b']);
         $result = $processor->process([$op1, $op2]);
 
         self::assertSame([$op1, $op2], $result->getSuccesses());
         self::assertSame([], $result->getFailures());
         self::assertSame([], $result->getRateLimited());
-        self::assertSame(['token-1', 'token-2'], $requested->getArrayCopy());
+        self::assertSame(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000'], $requested->getArrayCopy());
     }
 
     /**
@@ -106,17 +108,17 @@ final class ApplePushProcessorTest extends TestCase
     public function testOperationWithIncompletePayloadIsRecordedAsFailureWithoutPushing(array $payload): void
     {
         $requested = new \ArrayObject();
-        $notifier = self::notifier($this->p8KeyPath, ['token-ok' => new MockResponse('', ['http_code' => 200])], $requested);
+        $notifier = self::notifier($this->p8KeyPath, ['746f6b656e2d6f6b000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200])], $requested);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
         $invalid = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', $payload);
-        $valid = self::operation('token-ok');
+        $valid = self::operation('746f6b656e2d6f6b000000000000000000000000000000000000000000000000');
         $result = $processor->process([$invalid, $valid]);
 
         self::assertSame([$valid], $result->getSuccesses());
         self::assertSame([], $result->getRateLimited());
         self::assertSame([['operation' => $invalid, 'error' => 'Missing "pushToken" or "passTypeId" in Apple push payload.']], $result->getFailures());
-        self::assertSame(['token-ok'], $requested->getArrayCopy());
+        self::assertSame(['746f6b656e2d6f6b000000000000000000000000000000000000000000000000'], $requested->getArrayCopy());
     }
 
     /**
@@ -125,7 +127,7 @@ final class ApplePushProcessorTest extends TestCase
     public static function provideIncompletePayloads(): iterable
     {
         yield 'missing pushToken' => [['passTypeId' => 'pass.com.example']];
-        yield 'missing passTypeId' => [['pushToken' => 'token-1']];
+        yield 'missing passTypeId' => [['pushToken' => '746f6b656e2d3100000000000000000000000000000000000000000000000000']];
         yield 'missing both' => [[]];
     }
 
@@ -133,15 +135,15 @@ final class ApplePushProcessorTest extends TestCase
     {
         $requested = new \ArrayObject();
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-1' => new MockResponse('', ['http_code' => 200]),
-            'token-2' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d3200000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ], $requested);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
-        [$first, $duplicate, $other] = [self::operation('token-1'), self::operation('token-1'), self::operation('token-2')];
+        [$first, $duplicate, $other] = [self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3200000000000000000000000000000000000000000000000000')];
         $result = $processor->process([$first, $duplicate, $other]);
 
-        self::assertSame(['token-1', 'token-2'], $requested->getArrayCopy());
+        self::assertSame(['746f6b656e2d3100000000000000000000000000000000000000000000000000', '746f6b656e2d3200000000000000000000000000000000000000000000000000'], $requested->getArrayCopy());
         // The duplicate shares the outcome of its token's push.
         self::assertSame([$first, $duplicate, $other], $result->getSuccesses());
         self::assertSame([], $result->getFailures());
@@ -151,18 +153,18 @@ final class ApplePushProcessorTest extends TestCase
     public function testInactiveDeviceTokenUnregistersTheRegistration(): void
     {
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-gone' => new MockResponse('{"reason":"Unregistered","timestamp":1765400000123}', ['http_code' => 410]),
-            'token-ok' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d676f6e6500000000000000000000000000000000000000000000' => new MockResponse('{"reason":"Unregistered","timestamp":1765400000123}', ['http_code' => 410]),
+            '746f6b656e2d6f6b000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ]);
         $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
         $repository->expects(self::once())->method('unregisterInactivePushToken')->with(
-            'token-gone',
+            '746f6b656e2d676f6e6500000000000000000000000000000000000000000000',
             'pass.com.example',
             self::callback(static fn (\DateTimeImmutable $since): bool => '1765400000.123' === $since->format('U.v')),
         );
         $processor = new ApplePushProcessor($notifier, $repository);
 
-        [$gone, $ok] = [self::operation('token-gone'), self::operation('token-ok')];
+        [$gone, $ok] = [self::operation('746f6b656e2d676f6e6500000000000000000000000000000000000000000000'), self::operation('746f6b656e2d6f6b000000000000000000000000000000000000000000000000')];
         $result = $processor->process([$gone, $ok]);
 
         // A 410 is a terminal answer: the operation is done, not retried.
@@ -174,31 +176,31 @@ final class ApplePushProcessorTest extends TestCase
     public function testInactiveDeviceTokenWithoutTimestampUnregistersUpToNow(): void
     {
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-gone' => new MockResponse('{"reason":"Unregistered"}', ['http_code' => 410]),
+            '746f6b656e2d676f6e6500000000000000000000000000000000000000000000' => new MockResponse('{"reason":"Unregistered"}', ['http_code' => 410]),
         ]);
         $before = new \DateTimeImmutable();
         $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
         $repository->expects(self::once())->method('unregisterInactivePushToken')->with(
-            'token-gone',
+            '746f6b656e2d676f6e6500000000000000000000000000000000000000000000',
             'pass.com.example',
             self::callback(static fn (\DateTimeImmutable $since): bool => $since >= $before),
         );
         $processor = new ApplePushProcessor($notifier, $repository);
 
-        $processor->process([self::operation('token-gone')]);
+        $processor->process([self::operation('746f6b656e2d676f6e6500000000000000000000000000000000000000000000')]);
     }
 
     public function testInactiveDeviceTokenOnlyUnregistersThePassTypeOfThe410(): void
     {
         $notifier = self::notifier($this->p8KeyPath, [
-            'pass.com.a|token-1' => new MockResponse('{"reason":"Unregistered","timestamp":1765400000000}', ['http_code' => 410]),
-            'pass.com.b|token-1' => new MockResponse('', ['http_code' => 200]),
+            'pass.com.a|746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('{"reason":"Unregistered","timestamp":1765400000000}', ['http_code' => 410]),
+            'pass.com.b|746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ]);
         $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
-        $repository->expects(self::once())->method('unregisterInactivePushToken')->with('token-1', 'pass.com.a', self::isInstanceOf(\DateTimeImmutable::class));
+        $repository->expects(self::once())->method('unregisterInactivePushToken')->with('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.a', self::isInstanceOf(\DateTimeImmutable::class));
         $processor = new ApplePushProcessor($notifier, $repository);
 
-        [$a, $b] = [self::operation('token-1', 'pass.com.a'), self::operation('token-1', 'pass.com.b')];
+        [$a, $b] = [self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.a'), self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.b')];
         $result = $processor->process([$a, $b]);
 
         self::assertSame([$a, $b], $result->getSuccesses());
@@ -207,27 +209,87 @@ final class ApplePushProcessorTest extends TestCase
     public function testRejectedPushIsRecordedAsFailureWithReason(): void
     {
         $notifier = self::notifier($this->p8KeyPath, [
-            'token-bad' => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
-            'token-ok' => new MockResponse('', ['http_code' => 200]),
+            '746f6b656e2d6261640000000000000000000000000000000000000000000000' => new MockResponse('{"reason":"MissingTopic"}', ['http_code' => 400]),
+            '746f6b656e2d6f6b000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
         ]);
         $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
         $repository->expects(self::never())->method('unregisterInactivePushToken');
         $processor = new ApplePushProcessor($notifier, $repository);
 
-        [$bad, $ok] = [self::operation('token-bad'), self::operation('token-ok')];
+        [$bad, $ok] = [self::operation('746f6b656e2d6261640000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d6f6b000000000000000000000000000000000000000000000000')];
         $result = $processor->process([$bad, $ok]);
 
         self::assertSame([$ok], $result->getSuccesses());
         self::assertSame([], $result->getRateLimited());
-        self::assertSame([['operation' => $bad, 'error' => 'APNs rejected push (HTTP 400): BadDeviceToken']], $result->getFailures());
+        self::assertSame([['operation' => $bad, 'error' => 'APNs rejected push (HTTP 400): MissingTopic']], $result->getFailures());
+        self::assertFalse($result->isPermanentFailure($bad));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function providePermanentTokenRejections(): iterable
+    {
+        yield 'BadDeviceToken' => ['BadDeviceToken'];
+        yield 'DeviceTokenNotForTopic' => ['DeviceTokenNotForTopic'];
+    }
+
+    #[DataProvider('providePermanentTokenRejections')]
+    public function testTokenRejectedForGoodFailsPermanentlyAndDisablesTheRegistration(string $reason): void
+    {
+        $bad = str_repeat('b', 64);
+        $notifier = self::notifier($this->p8KeyPath, [
+            $bad => new MockResponse(json_encode(['reason' => $reason], \JSON_THROW_ON_ERROR), ['http_code' => 400]),
+            str_repeat('c', 64) => new MockResponse('', ['http_code' => 200]),
+        ]);
+        /** @var PassRegistrationRepositoryInterface&DisabledRegistrationRepositoryInterface&MockObject $repository */
+        $repository = $this->createMockForIntersectionOfInterfaces([PassRegistrationRepositoryInterface::class, DisabledRegistrationRepositoryInterface::class]);
+        $repository->expects(self::once())->method('disablePushToken')->with($bad, 'pass.com.example', $reason);
+        $repository->expects(self::never())->method('unregisterInactivePushToken');
+        $processor = new ApplePushProcessor($notifier, $repository);
+
+        [$failed, $duplicate, $ok] = [self::operation($bad), self::operation($bad), self::operation(str_repeat('c', 64))];
+        $result = $processor->process([$failed, $duplicate, $ok]);
+
+        self::assertSame([$ok], $result->getSuccesses());
+        self::assertSame([$failed, $duplicate], array_column($result->getFailures(), 'operation'));
+        self::assertSame('APNs rejected push (HTTP 400): ' . $reason, $result->getFailures()[0]['error']);
+        self::assertTrue($result->isPermanentFailure($failed), 'retrying can never help');
+        self::assertTrue($result->isPermanentFailure($duplicate));
+    }
+
+    public function testTokenRejectedForGoodKeepsTheRegistrationsOfARepositoryThatCannotDisable(): void
+    {
+        $bad = str_repeat('b', 64);
+        $notifier = self::notifier($this->p8KeyPath, [$bad => new MockResponse(json_encode(['reason' => 'DeviceTokenNotForTopic'], \JSON_THROW_ON_ERROR), ['http_code' => 400])]);
+        $repository = $this->createMock(PassRegistrationRepositoryInterface::class);
+        $repository->expects(self::never())->method('unregisterInactivePushToken');
+
+        $operation = self::operation($bad);
+        $result = (new ApplePushProcessor($notifier, $repository))->process([$operation]);
+
+        self::assertTrue($result->isPermanentFailure($operation));
+    }
+
+    public function testMalformedQueuedTokenFailsPermanentlyWithoutAPush(): void
+    {
+        $requested = new \ArrayObject();
+        $notifier = self::notifier($this->p8KeyPath, [], $requested);
+        $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
+
+        $operation = self::operation('not-a-token');
+        $result = $processor->process([$operation]);
+
+        self::assertSame([], $requested->getArrayCopy());
+        self::assertTrue($result->isPermanentFailure($operation));
     }
 
     public function testRejectedPushWithoutReasonFallsBackToUnknownReason(): void
     {
-        $notifier = self::notifier($this->p8KeyPath, ['token-1' => new MockResponse('', ['http_code' => 500])]);
+        $notifier = self::notifier($this->p8KeyPath, ['746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 500])]);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
-        $operation = self::operation('token-1');
+        $operation = self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000');
         $result = $processor->process([$operation]);
 
         self::assertSame([['operation' => $operation, 'error' => 'APNs rejected push (HTTP 500): unknown reason']], $result->getFailures());
@@ -237,16 +299,16 @@ final class ApplePushProcessorTest extends TestCase
     {
         $pushed = new \ArrayObject();
         $notifier = self::notifier($this->p8KeyPath, [
-            'pass.com.a|token-1' => new MockResponse('', ['http_code' => 200]),
-            'pass.com.b|token-1' => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
+            'pass.com.a|746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200]),
+            'pass.com.b|746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('{"reason":"BadDeviceToken"}', ['http_code' => 400]),
         ], requestedPushes: $pushed);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
         // The same device token under two pass types is two APNs topics: two pushes.
-        [$a1, $b, $a2] = [self::operation('token-1', 'pass.com.a'), self::operation('token-1', 'pass.com.b'), self::operation('token-1', 'pass.com.a')];
+        [$a1, $b, $a2] = [self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.a'), self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.b'), self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.a')];
         $result = $processor->process([$a1, $b, $a2]);
 
-        self::assertSame(['pass.com.a|token-1', 'pass.com.b|token-1'], $pushed->getArrayCopy());
+        self::assertSame(['pass.com.a|746f6b656e2d3100000000000000000000000000000000000000000000000000', 'pass.com.b|746f6b656e2d3100000000000000000000000000000000000000000000000000'], $pushed->getArrayCopy());
         // Each operation gets the outcome of its own topic's push.
         self::assertSame([$a1, $a2], $result->getSuccesses());
         self::assertSame([['operation' => $b, 'error' => 'APNs rejected push (HTTP 400): BadDeviceToken']], $result->getFailures());
@@ -278,10 +340,10 @@ final class ApplePushProcessorTest extends TestCase
         );
 
         $operations = [
-            $withOptions('token-1', $balance),
-            $withOptions('token-2', null),
-            $withOptions('token-3', ['collapseId' => 'balance', 'expiration' => 1765400000]),
-            $withOptions('token-1', ApnsPushOptions::deliverOnce()->toArray()),
+            $withOptions('746f6b656e2d3100000000000000000000000000000000000000000000000000', $balance),
+            $withOptions('746f6b656e2d3200000000000000000000000000000000000000000000000000', null),
+            $withOptions('746f6b656e2d3300000000000000000000000000000000000000000000000000', ['collapseId' => 'balance', 'expiration' => 1765400000]),
+            $withOptions('746f6b656e2d3100000000000000000000000000000000000000000000000000', ApnsPushOptions::deliverOnce()->toArray()),
         ];
         $result = $processor->process($operations);
 
@@ -289,24 +351,24 @@ final class ApplePushProcessorTest extends TestCase
         self::assertSame([], $result->getFailures());
         usort($sent, static fn (array $a, array $b): int => [$a[0], $a[1]['apns-expiration'] ?? ''] <=> [$b[0], $b[1]['apns-expiration'] ?? '']);
         self::assertSame([
-            ['token-1', ['apns-expiration' => '0']],
-            ['token-1', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
-            ['token-2', []],
-            ['token-3', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
+            ['746f6b656e2d3100000000000000000000000000000000000000000000000000', ['apns-expiration' => '0']],
+            ['746f6b656e2d3100000000000000000000000000000000000000000000000000', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
+            ['746f6b656e2d3200000000000000000000000000000000000000000000000000', []],
+            ['746f6b656e2d3300000000000000000000000000000000000000000000000000', ['apns-expiration' => '1765400000', 'apns-collapse-id' => 'balance']],
         ], $sent, 'same options (whatever the key order) share one batch; a token is pushed once per distinct options');
     }
 
     public function testInvalidQueuedPushOptionsFailTheOperationWithoutPushing(): void
     {
         $requested = new \ArrayObject();
-        $notifier = self::notifier($this->p8KeyPath, ['token-1' => new MockResponse('', ['http_code' => 200])], $requested);
+        $notifier = self::notifier($this->p8KeyPath, ['746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200])], $requested);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
-        $invalid = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => 'token-2', 'passTypeId' => 'pass.com.example', 'apnsOptions' => ['collapseId' => '']]);
-        $valid = self::operation('token-1');
+        $invalid = new PendingOperation(WalletPlatformEnum::APPLE, 'batch', ['pushToken' => '746f6b656e2d3200000000000000000000000000000000000000000000000000', 'passTypeId' => 'pass.com.example', 'apnsOptions' => ['collapseId' => '']]);
+        $valid = self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000');
         $result = $processor->process([$invalid, $valid]);
 
-        self::assertSame(['token-1'], $requested->getArrayCopy());
+        self::assertSame(['746f6b656e2d3100000000000000000000000000000000000000000000000000'], $requested->getArrayCopy());
         self::assertSame([$valid], $result->getSuccesses());
         self::assertCount(1, $result->getFailures());
         self::assertSame($invalid, $result->getFailures()[0]['operation']);
@@ -316,10 +378,10 @@ final class ApplePushProcessorTest extends TestCase
     public function testNotifierExceptionFailsEveryOperationOfTheGroup(): void
     {
         // No readable APNs key: minting the provider token throws before any push.
-        $notifier = self::notifier('/nonexistent/AuthKey.p8', ['token-1' => new MockResponse('', ['http_code' => 200])]);
+        $notifier = self::notifier('/nonexistent/AuthKey.p8', ['746f6b656e2d3100000000000000000000000000000000000000000000000000' => new MockResponse('', ['http_code' => 200])]);
         $processor = new ApplePushProcessor($notifier, $this->createStub(PassRegistrationRepositoryInterface::class));
 
-        [$op1, $dup1, $op2] = [self::operation('token-1'), self::operation('token-1'), self::operation('token-2')];
+        [$op1, $dup1, $op2] = [self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3100000000000000000000000000000000000000000000000000'), self::operation('746f6b656e2d3200000000000000000000000000000000000000000000000000')];
         $result = $processor->process([$op1, $dup1, $op2]);
 
         self::assertSame([], $result->getSuccesses());

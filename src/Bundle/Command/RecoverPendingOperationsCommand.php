@@ -21,8 +21,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * operations stuck in "processing" go back to "pending", then one processing
  * message is dispatched per batch group that still has pending operations.
  *
- * Meant to run periodically (cron, Symfony Scheduler). Re-dispatching a group
- * that is already being processed is harmless: rows are claimed atomically.
+ * Meant to run periodically (cron, Symfony Scheduler). Groups a processing loop
+ * is still driving (unexpired loop lease) are not re-dispatched, so running it
+ * often never starts a second loop for a group.
  * Groups of a platform with no processor (no longer configured) are skipped and
  * reported: they are left untouched until the platform is configured again or
  * the operations are purged.
@@ -78,7 +79,7 @@ final class RecoverPendingOperationsCommand extends Command
         /** @var array<string, list<string>> $unconfigured platform => batch group ids */
         $unconfigured = [];
 
-        foreach ($this->repository->findPendingBatchGroups() as $group) {
+        foreach ($this->repository->findPendingBatchGroups(onlyWithoutActiveLoop: true) as $group) {
             if (null !== $this->processors && !$this->processors->has($group['platform']->value)) {
                 $unconfigured[$group['platform']->value][] = $group['batchGroupId'];
 

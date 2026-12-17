@@ -21,7 +21,7 @@ class TranslatedStringNormalizer implements NormalizerInterface, DenormalizerInt
      * @param TranslatedString     $object
      * @param array<string, mixed> $context
      *
-     * @return TranslatedStringType
+     * @return TranslatedStringType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class TranslatedStringNormalizer implements NormalizerInterface, DenormalizerInt
             $data['value'] = $object->value;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

@@ -51,7 +51,7 @@ final class WalletContextFactoryTest extends TestCase
     {
         $factory = new WalletContextFactory(null, self::appleCredentials(), appleWebServiceUrl: 'https://passes.example.com/wallet-kit/apple/');
 
-        $apple = $factory->createContext()->apple;
+        $apple = $factory->createContext()->appleDefaults;
 
         self::assertNotNull($apple);
         self::assertSame('https://passes.example.com/wallet-kit/apple/', $apple->webServiceURL);
@@ -62,7 +62,7 @@ final class WalletContextFactoryTest extends TestCase
     {
         $factory = new WalletContextFactory(self::generator(new RequestContext(host: 'passes.example.com', scheme: 'https')), self::appleCredentials());
 
-        self::assertSame('https://passes.example.com/wallet-kit/apple/', $factory->createContext()->apple?->webServiceURL);
+        self::assertSame('https://passes.example.com/wallet-kit/apple/', $factory->createContext()->appleDefaults?->webServiceURL);
     }
 
     public function testNonHttpsGeneratedUrlIsDropped(): void
@@ -70,9 +70,9 @@ final class WalletContextFactoryTest extends TestCase
         // Default CLI request context: http://localhost, which Apple refuses.
         $factory = new WalletContextFactory(self::generator(new RequestContext()), self::appleCredentials());
 
-        $apple = $factory->createContext()->apple;
+        $apple = $factory->createContext()->appleDefaults;
 
-        self::assertNotNull($apple, 'the Apple context still exists');
+        self::assertNotNull($apple, 'the Apple defaults still exist');
         self::assertNull($apple->webServiceURL);
     }
 
@@ -95,7 +95,7 @@ final class WalletContextFactoryTest extends TestCase
     {
         $factory = new WalletContextFactory(self::generator(new RequestContext(host: 'passes.example.com', scheme: 'https'), false), self::appleCredentials());
 
-        self::assertNull($factory->createContext()->apple?->webServiceURL);
+        self::assertNull($factory->createContext()->appleDefaults?->webServiceURL);
     }
 
     public function testNoRouterAndNoConfiguredUrlLeavesWebServiceOut(): void
@@ -104,8 +104,44 @@ final class WalletContextFactoryTest extends TestCase
 
         $context = $factory->createContext();
 
+        self::assertFalse($context->hasApple(), 'defaults do not enable Apple');
+        self::assertNull($context->appleDefaults?->webServiceURL);
+    }
+
+    public function testAppleDefaultsDoNotEnableAppleForAGoogleOnlyPass(): void
+    {
+        $factory = new WalletContextFactory(null, self::appleCredentials(), new GoogleCredentials('/sa.json'), appleWebServiceUrl: 'https://passes.example.com/wallet-kit/apple/', googleDefaults: []);
+
+        $context = $factory->createContext()->withGoogle('issuer.class', 'issuer.object', issuerName: 'ACME');
+
+        self::assertFalse($context->hasApple());
+        self::assertSame('ACME', $context->googleIssuerName());
+
+        // No InvalidAppleWebServiceException: the Apple URL is not part of a Google-only pass.
+        $pair = WalletPass::generic($context)->build()->google();
+        self::assertSame('issuer.object', $pair->passObject->id);
+    }
+
+    public function testExplicitWebServiceUrlIsKeptWithoutPassTypeIdentifier(): void
+    {
+        $factory = new WalletContextFactory(null, new AppleCredentials('/c.p12', '', teamIdentifier: 'TEAM123'), appleWebServiceUrl: 'https://passes.example.com/wallet-kit/apple/');
+
+        $context = $factory->createContext()->withApple(null, 'pass.com.example.other', 'SN-1', 'Example', 'Ticket');
+
+        self::assertSame('TEAM123', $context->apple?->teamIdentifier);
+        self::assertSame('pass.com.example.other', $context->apple->passTypeIdentifier);
+        self::assertSame('https://passes.example.com/wallet-kit/apple/', $context->apple->webServiceURL);
+    }
+
+    public function testWithAppleAfterTheDefaultsKeepsTheUrl(): void
+    {
+        $factory = new WalletContextFactory(null, self::appleCredentials(), appleWebServiceUrl: 'https://passes.example.com/wallet-kit/apple/');
+
+        $context = $factory->createContext()->withApple(null, null, 'SN-1', 'Example', 'Ticket');
+
         self::assertTrue($context->hasApple());
-        self::assertNull($context->apple?->webServiceURL);
+        self::assertSame('pass.com.example.event', $context->apple?->passTypeIdentifier);
+        self::assertSame('https://passes.example.com/wallet-kit/apple/', $context->apple->webServiceURL);
     }
 
     public function testGoogleAndSamsungDefaultsComeFromTheConfiguration(): void

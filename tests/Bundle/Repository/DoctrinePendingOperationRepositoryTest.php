@@ -15,10 +15,12 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Id\AbstractIdGenerator;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperation;
+use Jolicode\WalletKit\Bundle\Entity\PendingOperationLoopLease;
 use Jolicode\WalletKit\Bundle\Entity\PendingOperationStatusEnum;
 use Jolicode\WalletKit\Bundle\Repository\DoctrinePendingOperationRepository;
 use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
@@ -48,6 +50,7 @@ final class DoctrinePendingOperationRepositoryTest extends TestCase
         // The real mapping: the repository's raw SQL must match the generated columns.
         (new SchemaTool($this->entityManager))->createSchema([
             $this->entityManager->getClassMetadata(PendingOperation::class),
+            $this->entityManager->getClassMetadata(PendingOperationLoopLease::class),
             $this->entityManager->getClassMetadata(PassRegistration::class),
         ]);
 
@@ -110,6 +113,33 @@ final class DoctrinePendingOperationRepositoryTest extends TestCase
 
         self::assertSame([$operations[2]->id], array_map(static fn (PendingOperation $op): ?int => $op->id, $this->repository->dequeue('batch-a', 10)));
         self::assertSame([], $this->repository->dequeue('batch-a', 10));
+    }
+
+    /**
+     * Stands in for a SEQUENCE (or other pre-insert) id generator, as on PostgreSQL or Oracle.
+     */
+    private function useSequenceIdGenerator(string $class, int $firstId): void
+    {
+        $this->entityManager->getClassMetadata($class)->setIdGenerator(new class($firstId) extends AbstractIdGenerator {
+            public function __construct(private int $next)
+            {
+            }
+
+            public function generateId(EntityManagerInterface $em, ?object $entity): int
+            {
+                return $this->next++;
+            }
+        });
+    }
+
+    public function testEnqueueUsesAPreInsertIdGenerator(): void
+    {
+        $this->useSequenceIdGenerator(PendingOperation::class, 1000);
+
+        $operations = $this->enqueue(2);
+
+        self::assertSame([1000, 1001], [$operations[0]->id, $operations[1]->id]);
+        self::assertSame([1000, 1001], array_map('intval', $this->entityManager->getConnection()->fetchFirstColumn('SELECT id FROM wallet_kit_pending_operation ORDER BY id')));
     }
 
     public function testDequeueKeepsUnrelatedEntitiesManaged(): void
@@ -336,6 +366,59 @@ final class DoctrinePendingOperationRepositoryTest extends TestCase
             ['platform' => WalletPlatformEnum::APPLE, 'batchGroupId' => 'batch-a'],
             ['platform' => WalletPlatformEnum::GOOGLE, 'batchGroupId' => 'batch-b'],
         ], $this->repository->findPendingBatchGroups());
+    }
+
+    public function testFindPendingBatchGroupsCanSkipGroupsWithAnActiveLoop(): void
+    {
+        $this->enqueue(1, 'batch-a', WalletPlatformEnum::APPLE);
+        $this->enqueue(1, 'batch-b', WalletPlatformEnum::GOOGLE);
+        $this->enqueue(1, 'batch-c', WalletPlatformEnum::SAMSUNG);
+
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-a', new \DateTimeImmutable('+1 minute')));
+        self::assertTrue($this->repository->acquireLoopLease('batch-b', 'loop-b', new \DateTimeImmutable('-1 minute')));
+
+        self::assertSame([
+            ['platform' => WalletPlatformEnum::GOOGLE, 'batchGroupId' => 'batch-b'],
+            ['platform' => WalletPlatformEnum::SAMSUNG, 'batchGroupId' => 'batch-c'],
+        ], $this->repository->findPendingBatchGroups(onlyWithoutActiveLoop: true), 'batch-b\'s lease has expired');
+        self::assertCount(3, $this->repository->findPendingBatchGroups());
+    }
+
+    public function testLoopLeaseIsExclusiveUntilItExpiresOrIsReleased(): void
+    {
+        $inAMinute = new \DateTimeImmutable('+1 minute');
+
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-1', $inAMinute));
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-1', $inAMinute), 'the holder extends it, even to the same date');
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-1', new \DateTimeImmutable('+2 minutes')));
+        self::assertFalse($this->repository->acquireLoopLease('batch-a', 'loop-2', $inAMinute));
+        self::assertTrue($this->repository->acquireLoopLease('batch-b', 'loop-2', $inAMinute), 'leases are per batch group');
+
+        $this->repository->releaseLoopLease('batch-a', 'loop-2');
+        self::assertFalse($this->repository->acquireLoopLease('batch-a', 'loop-2', $inAMinute), 'only the holder releases it');
+
+        $this->repository->releaseLoopLease('batch-a', 'loop-1');
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-2', $inAMinute));
+
+        // Expired: anyone takes it over, and the former holder can no longer extend it.
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE wallet_kit_pending_operation_loop_lease SET lease_until = ? WHERE batch_group_id = ?',
+            [(new \DateTimeImmutable('-1 second'))->format('Y-m-d H:i:s'), 'batch-a'],
+        );
+        self::assertTrue($this->repository->acquireLoopLease('batch-a', 'loop-3', $inAMinute));
+        self::assertFalse($this->repository->acquireLoopLease('batch-a', 'loop-2', $inAMinute));
+    }
+
+    public function testLoopLeaseInsertConflictDoesNotAbortTheCallersTransaction(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $this->repository->acquireLoopLease('batch-a', 'loop-1', new \DateTimeImmutable('+1 minute'));
+
+        $connection->beginTransaction();
+        self::assertFalse($this->repository->acquireLoopLease('batch-a', 'loop-2', new \DateTimeImmutable('+1 minute')));
+        self::assertTrue($connection->isTransactionActive());
+        self::assertFalse($connection->isRollbackOnly());
+        $connection->commit();
     }
 
     #[DataProvider('provideClaimLocking')]

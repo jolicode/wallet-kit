@@ -25,7 +25,7 @@ class LocalizedStringNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param LocalizedString      $object
      * @param array<string, mixed> $context
      *
-     * @return LocalizedStringType
+     * @return LocalizedStringType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -43,7 +43,7 @@ class LocalizedStringNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['translatedValues'] = $normalized;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

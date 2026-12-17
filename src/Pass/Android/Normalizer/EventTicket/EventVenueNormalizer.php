@@ -24,7 +24,7 @@ class EventVenueNormalizer implements NormalizerInterface, NormalizerAwareInterf
      * @param EventVenue           $object
      * @param array<string, mixed> $context
      *
-     * @return EventVenueType
+     * @return EventVenueType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class EventVenueNormalizer implements NormalizerInterface, NormalizerAwareInterf
             $data['address'] = $this->normalizer->normalize($object->address, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

@@ -24,7 +24,7 @@ class EventSeatNormalizer implements NormalizerInterface, NormalizerAwareInterfa
      * @param EventSeat            $object
      * @param array<string, mixed> $context
      *
-     * @return EventSeatType
+     * @return EventSeatType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class EventSeatNormalizer implements NormalizerInterface, NormalizerAwareInterfa
             $data['gate'] = $this->normalizer->normalize($object->gate, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

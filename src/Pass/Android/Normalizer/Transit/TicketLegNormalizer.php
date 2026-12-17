@@ -25,7 +25,7 @@ class TicketLegNormalizer implements NormalizerInterface, NormalizerAwareInterfa
      * @param TicketLeg            $object
      * @param array<string, mixed> $context
      *
-     * @return TicketLegType
+     * @return TicketLegType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -91,7 +91,7 @@ class TicketLegNormalizer implements NormalizerInterface, NormalizerAwareInterfa
             $data['transitTerminusName'] = $this->normalizer->normalize($object->transitTerminusName, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

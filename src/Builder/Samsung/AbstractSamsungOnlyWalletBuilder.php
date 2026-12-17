@@ -80,7 +80,7 @@ abstract class AbstractSamsungOnlyWalletBuilder extends AbstractWalletBuilder
 
     protected function resolvedSamsungBarcode(): ?SamsungBarcode
     {
-        return $this->samsungBarcode ?? $this->primarySamsungBarcode();
+        return $this->samsungBarcode ?? $this->primarySamsungBarcode(static::cardType());
     }
 
     /**

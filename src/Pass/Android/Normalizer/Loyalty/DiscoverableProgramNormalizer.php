@@ -25,7 +25,7 @@ class DiscoverableProgramNormalizer implements NormalizerInterface, NormalizerAw
      * @param DiscoverableProgram  $object
      * @param array<string, mixed> $context
      *
-     * @return DiscoverableProgramType
+     * @return DiscoverableProgramType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -43,7 +43,7 @@ class DiscoverableProgramNormalizer implements NormalizerInterface, NormalizerAw
             $data['state'] = GoogleEnumValue::value($object->state);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

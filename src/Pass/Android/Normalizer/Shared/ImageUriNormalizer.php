@@ -21,7 +21,7 @@ class ImageUriNormalizer implements NormalizerInterface, DenormalizerInterface, 
      * @param ImageUri             $object
      * @param array<string, mixed> $context
      *
-     * @return ImageUriType
+     * @return ImageUriType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -31,7 +31,7 @@ class ImageUriNormalizer implements NormalizerInterface, DenormalizerInterface, 
             $data['uri'] = $object->uri;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

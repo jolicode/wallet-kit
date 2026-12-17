@@ -24,7 +24,7 @@ class FrequentFlyerInfoNormalizer implements NormalizerInterface, NormalizerAwar
      * @param FrequentFlyerInfo    $object
      * @param array<string, mixed> $context
      *
-     * @return FrequentFlyerInfoType
+     * @return FrequentFlyerInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class FrequentFlyerInfoNormalizer implements NormalizerInterface, NormalizerAwar
             $data['frequentFlyerNumber'] = $object->frequentFlyerNumber;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

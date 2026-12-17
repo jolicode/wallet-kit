@@ -24,7 +24,7 @@ class NotificationsNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param Notifications        $object
      * @param array<string, mixed> $context
      *
-     * @return NotificationsType
+     * @return NotificationsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -38,7 +38,7 @@ class NotificationsNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['upcomingNotification'] = $this->normalizer->normalize($object->upcomingNotification, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

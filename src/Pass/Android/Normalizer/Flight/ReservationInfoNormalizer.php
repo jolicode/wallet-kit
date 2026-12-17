@@ -24,7 +24,7 @@ class ReservationInfoNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param ReservationInfo      $object
      * @param array<string, mixed> $context
      *
-     * @return ReservationInfoType
+     * @return ReservationInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class ReservationInfoNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['frequentFlyerInfo'] = $this->normalizer->normalize($object->frequentFlyerInfo, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

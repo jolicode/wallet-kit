@@ -24,7 +24,7 @@ class FlightCarrierNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param FlightCarrier        $object
      * @param array<string, mixed> $context
      *
-     * @return FlightCarrierType
+     * @return FlightCarrierType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -54,7 +54,7 @@ class FlightCarrierNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['carrierIcaoCode'] = $object->carrierIcaoCode;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

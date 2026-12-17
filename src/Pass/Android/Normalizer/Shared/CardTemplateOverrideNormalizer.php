@@ -25,7 +25,7 @@ class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerA
      * @param CardTemplateOverride $object
      * @param array<string, mixed> $context
      *
-     * @return CardTemplateOverrideType
+     * @return CardTemplateOverrideType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -39,7 +39,7 @@ class CardTemplateOverrideNormalizer implements NormalizerInterface, NormalizerA
             $data['cardRowTemplateInfos'] = $items;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

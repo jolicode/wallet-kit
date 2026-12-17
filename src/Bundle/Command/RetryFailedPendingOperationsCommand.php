@@ -18,7 +18,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Puts "failed" operations back to "pending" (attempts reset) and dispatches one
- * processing message per batch group that got operations back.
+ * processing message per batch group that got operations back, unless a
+ * processing loop is still driving that group (it picks them up by itself).
  */
 #[AsCommand(name: self::NAME, description: 'Re-queues failed wallet-kit pending operations.')]
 final class RetryFailedPendingOperationsCommand extends Command
@@ -80,15 +81,33 @@ final class RetryFailedPendingOperationsCommand extends Command
         $operationCount = 0;
         $groupCount = 0;
 
+        /** @var list<array{platform: WalletPlatformEnum, batchGroupId: string, count: int}> $retried */
+        $retried = [];
+
         foreach ($platforms as $retriedPlatform) {
-            foreach ($this->repository->retryFailed($retriedPlatform, $batchGroupId, $ids) as $group) {
-                $this->messageBus->dispatch(new ProcessPendingOperationsMessage($group['platform'], $group['batchGroupId']));
+            array_push($retried, ...$this->repository->retryFailed($retriedPlatform, $batchGroupId, $ids));
+        }
 
-                $io->writeln(\sprintf('Re-queued %d %s operation(s) of batch group %s.', $group['count'], $group['platform']->value, $group['batchGroupId']), OutputInterface::VERBOSITY_VERBOSE);
+        // A group whose processing loop is still running (unexpired loop lease)
+        // picks its operations back up by itself: a second loop would double its
+        // throughput.
+        $withoutActiveLoop = [];
 
-                $operationCount += $group['count'];
-                ++$groupCount;
+        if ([] !== $retried) {
+            foreach ($this->repository->findPendingBatchGroups(onlyWithoutActiveLoop: true) as $group) {
+                $withoutActiveLoop[$group['batchGroupId']] = true;
             }
+        }
+
+        foreach ($retried as $group) {
+            if (\array_key_exists($group['batchGroupId'], $withoutActiveLoop)) {
+                $this->messageBus->dispatch(new ProcessPendingOperationsMessage($group['platform'], $group['batchGroupId']));
+            }
+
+            $io->writeln(\sprintf('Re-queued %d %s operation(s) of batch group %s.', $group['count'], $group['platform']->value, $group['batchGroupId']), OutputInterface::VERBOSITY_VERBOSE);
+
+            $operationCount += $group['count'];
+            ++$groupCount;
         }
 
         $io->success(\sprintf('%d failed operation(s) re-queued in %d batch group(s).', $operationCount, $groupCount));

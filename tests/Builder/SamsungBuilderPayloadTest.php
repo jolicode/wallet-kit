@@ -81,7 +81,9 @@ final class SamsungBuilderPayloadTest extends TestCase
             new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'ZZ'), flightNumber: '101'),
             new AirportInfo(airportIataCode: 'SFO', airportNameOverride: new LocalizedString(new TranslatedString('en', 'San Francisco')), terminal: '2', gate: 'A1'),
             new AirportInfo(airportIataCode: 'LAX', airportNameOverride: new LocalizedString(new TranslatedString('en', 'Los Angeles')), terminal: '4', gate: 'B9'),
-        )->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01 10:30', new \DateTimeZone('America/Los_Angeles')));
+        )
+            ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01 10:30', new \DateTimeZone('America/Los_Angeles')))
+            ->withArrivalDateTime(new \DateTimeImmutable('2026-07-01 11:55', new \DateTimeZone('America/Los_Angeles')));
     }
 
     public function testGiftCardMapsCardNumberPinAndTitle(): void
@@ -159,6 +161,62 @@ final class SamsungBuilderPayloadTest extends TestCase
             self::assertSame($ptFormat, $attrs['barcode.ptFormat'], $format->value);
             self::assertSame($ptSubFormat, $attrs['barcode.ptSubFormat'], $format->value);
         }
+    }
+
+    public function testEventTicketFallsBackToAQrCodeForAFormatItDoesNotRender(): void
+    {
+        $built = $this->eventTicket()
+            ->addAppleBarcode(new Barcode(null, BarcodeFormatEnum::PDF417, 'T-1', 'iso-8859-1'))
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'ticket');
+        self::assertSame('QRCODE', $attrs['barcode.serialType']);
+        self::assertSame('QRCODE', $attrs['barcode.ptFormat']);
+        self::assertSame('QR_CODE', $attrs['barcode.ptSubFormat']);
+        self::assertSame('T-1', $attrs['barcode.value']);
+    }
+
+    public function testBoardingPassKeepsPdf417(): void
+    {
+        $built = $this->flight($this->context())
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
+            ->withSamsungLogo(self::LOGO)
+            ->addAppleBarcode(new Barcode(null, BarcodeFormatEnum::PDF417, 'M1LEE/PAT', 'iso-8859-1'))
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame('PDF_417', $attrs['barcode.ptSubFormat']);
+    }
+
+    public function testEventTicketMapsSeatGateAndVenue(): void
+    {
+        $built = $this->eventTicket()
+            ->withSeat('12', 'K', '104', 'North gate')
+            ->withVenue('Main Hall', '1 Music Street, Paris')
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'ticket');
+        self::assertSame('Section 104, Row K, Seat 12', $attrs['seatNumber']);
+        self::assertSame('North gate', $attrs['entrance']);
+        self::assertSame([['address' => '1 Music Street, Paris', 'name' => 'Main Hall']], json_decode($attrs['locations'], true));
+    }
+
+    public function testGiftCardBalanceReachesSamsung(): void
+    {
+        $built = WalletPass::giftCard($this->context(), '6034932523842700')
+            ->withBalanceMicros(12_500_000, 'EUR')
+            ->build();
+
+        self::assertSame('12.5 EUR', $this->attributes($built->samsung(), 'giftcard')['balance']);
+    }
+
+    public function testLoyaltyPointsReachSamsung(): void
+    {
+        $built = WalletPass::loyalty($this->context(), 'Rewards')
+            ->withPoints('Points', 120)
+            ->build();
+
+        self::assertSame('120', $this->attributes($built->samsung(), 'loyalty')['balance']);
     }
 
     public function testLoyaltyMapsAccount(): void
@@ -352,7 +410,7 @@ final class SamsungBuilderPayloadTest extends TestCase
             ->withArrivalDateTime($arrival)
             ->withBoardingDateTime($boarding)
             ->withGateClosingDateTime($gateClosing)
-            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
             ->withSamsungLogo(self::LOGO)
             ->build();
 
@@ -371,15 +429,16 @@ final class SamsungBuilderPayloadTest extends TestCase
     {
         $built = $this->flight($this->context())
             ->withLocalScheduledDepartureDateTime(null)
-            ->withGoogleValidityWindow('2026-07-01T10:30:00+09:00', null)
-            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withArrivalDateTime(null)
+            ->withGoogleValidityWindow('2026-07-01T10:30:00+09:00', '2026-07-01T14:00:00+09:00')
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
             ->withSamsungLogo(self::LOGO)
             ->build();
 
         $attrs = $this->attributes($built->samsung(), 'boardingpass');
         self::assertSame(strtotime('2026-07-01T10:30:00+09:00') * 1000, $attrs['estimatedOrActualStartDate']);
         self::assertSame('UTC+09:00', $attrs['estimatedOrActualStartDate.utcOffset']);
-        self::assertArrayNotHasKey('estimatedOrActualEndDate', $attrs);
+        self::assertSame(strtotime('2026-07-01T14:00:00+09:00') * 1000, $attrs['estimatedOrActualEndDate'], 'the arrival falls back to the validity end');
         self::assertArrayNotHasKey('boardingTime.utcOffset', $attrs);
     }
 
@@ -390,7 +449,48 @@ final class SamsungBuilderPayloadTest extends TestCase
 
         $this->flight($this->context())
             ->withLocalScheduledDepartureDateTime(null)
-            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
+            ->withSamsungLogo(self::LOGO)
+            ->build()->samsung();
+    }
+
+    public function testFlightUsesTheCarrierCodeInTheFlightCode(): void
+    {
+        $built = WalletPass::flight(
+            $this->context(),
+            'Pat Lee',
+            new ReservationInfo(confirmationCode: 'ABC123'),
+            new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'AF'), flightNumber: '412'),
+            new AirportInfo(airportIataCode: 'CDG', terminal: '2E'),
+            new AirportInfo(airportIataCode: 'JFK'),
+        )
+            ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01T10:30:00+02:00'))
+            ->withArrivalDateTime(new \DateTimeImmutable('2026-07-01T12:45:00-04:00'))
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
+            ->withSamsungLogo(self::LOGO)
+            ->build();
+
+        $attrs = $this->attributes($built->samsung(), 'boardingpass');
+        self::assertSame('Flight AF412', $attrs['title']);
+        self::assertSame('AF412', $attrs['vehicleNumber']);
+    }
+
+    public function testFlightWithoutDepartureTerminalThrows(): void
+    {
+        $this->expectException(MissingRequiredFieldException::class);
+        $this->expectExceptionMessage('departTerminal');
+
+        WalletPass::flight(
+            $this->context(),
+            'Pat Lee',
+            new ReservationInfo(confirmationCode: 'ABC123'),
+            new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'AF'), flightNumber: '412'),
+            new AirportInfo(airportIataCode: 'CDG'),
+            new AirportInfo(airportIataCode: 'JFK'),
+        )
+            ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01T10:30:00+02:00'))
+            ->withArrivalDateTime(new \DateTimeImmutable('2026-07-01T12:45:00-04:00'))
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
             ->withSamsungLogo(self::LOGO)
             ->build()->samsung();
     }

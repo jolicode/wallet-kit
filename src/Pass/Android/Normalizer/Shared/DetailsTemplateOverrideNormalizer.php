@@ -25,7 +25,7 @@ class DetailsTemplateOverrideNormalizer implements NormalizerInterface, Normaliz
      * @param DetailsTemplateOverride $object
      * @param array<string, mixed>    $context
      *
-     * @return DetailsTemplateOverrideType
+     * @return DetailsTemplateOverrideType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -39,7 +39,7 @@ class DetailsTemplateOverrideNormalizer implements NormalizerInterface, Normaliz
             $data['detailsItemInfos'] = $items;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

@@ -35,6 +35,13 @@ final class PassRegistration
     #[ORM\Column(name: 'registered_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $registeredAt;
 
+    /** Set when APNs rejected the push token for good: the registration is kept, but no longer pushed. */
+    #[ORM\Column(name: 'disabled_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $disabledAt = null;
+
+    #[ORM\Column(name: 'disabled_reason', type: 'string', length: 64, nullable: true)]
+    private ?string $disabledReason = null;
+
     public function __construct(
         string $deviceId,
         string $passTypeId,
@@ -86,6 +93,44 @@ final class PassRegistration
             $this->pushToken = $pushToken;
             $this->registeredAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         }
+    }
+
+    public function isDisabled(): bool
+    {
+        return null !== $this->disabledAt;
+    }
+
+    /**
+     * When APNs rejected the push token for good (UTC), null for an enabled registration.
+     */
+    public function getDisabledAt(): ?\DateTimeImmutable
+    {
+        return $this->disabledAt;
+    }
+
+    /**
+     * The APNs reason, e.g. "BadDeviceToken", null for an enabled registration.
+     */
+    public function getDisabledReason(): ?string
+    {
+        return $this->disabledReason;
+    }
+
+    /**
+     * Keeps the registration, but no push reaches it anymore.
+     *
+     * @param string $reason the APNs reason, e.g. "BadDeviceToken"
+     */
+    public function disable(string $reason): void
+    {
+        $this->disabledAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->disabledReason = $reason;
+    }
+
+    public function enable(): void
+    {
+        $this->disabledAt = null;
+        $this->disabledReason = null;
     }
 
     /**

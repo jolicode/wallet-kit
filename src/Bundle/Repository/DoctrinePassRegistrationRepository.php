@@ -7,9 +7,10 @@ namespace Jolicode\WalletKit\Bundle\Repository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Jolicode\WalletKit\Bundle\Entity\PassRegistration;
 
-final class DoctrinePassRegistrationRepository implements PassRegistrationRepositoryInterface, PushTokenLookupRepositoryInterface
+final class DoctrinePassRegistrationRepository implements PassRegistrationRepositoryInterface, PushTokenLookupRepositoryInterface, DisabledRegistrationRepositoryInterface
 {
     /** Keeps "IN (…)" lists below the bound-parameter limits of every platform. */
     private const SERIAL_NUMBERS_CHUNK_SIZE = 500;
@@ -73,21 +74,27 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
         $metadata = $this->entityManager->getClassMetadata(PassRegistration::class);
         $connection = $this->entityManager->getConnection();
 
+        // A SEQUENCE (or other pre-insert) generator gives the id before the
+        // INSERT, whose column then has no default.
+        $id = $metadata->idGenerator->isPostInsertGenerator()
+            ? []
+            : [$metadata->getSingleIdentifierColumnName() => $metadata->idGenerator->generateId($this->entityManager, null)];
+
         $connection->beginTransaction();
 
         try {
-            $connection->insert($metadata->getTableName(), [
+            $connection->insert($metadata->getTableName(), $id + [
                 $metadata->getColumnName('deviceId') => $deviceId,
                 $metadata->getColumnName('passTypeId') => $passTypeId,
                 $metadata->getColumnName('serialNumber') => $serialNumber,
                 $metadata->getColumnName('pushToken') => $pushToken,
                 $metadata->getColumnName('registeredAt') => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
             ], [
-                Types::STRING,
-                Types::STRING,
-                Types::STRING,
-                Types::STRING,
-                Types::DATETIME_IMMUTABLE,
+                $metadata->getColumnName('deviceId') => Types::STRING,
+                $metadata->getColumnName('passTypeId') => Types::STRING,
+                $metadata->getColumnName('serialNumber') => Types::STRING,
+                $metadata->getColumnName('pushToken') => Types::STRING,
+                $metadata->getColumnName('registeredAt') => Types::DATETIME_IMMUTABLE,
             ]);
             $connection->commit();
         } catch (UniqueConstraintViolationException) {
@@ -103,18 +110,23 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
         return true;
     }
 
+    /**
+     * A disabled registration is enabled again: the device registered anew.
+     */
     private function updateExistingRegistration(PassRegistration $registration, string $pushToken): RegistrationResult
     {
-        if ($registration->getPushToken() === $pushToken) {
+        $previousPushToken = $registration->getPushToken();
+
+        if ($previousPushToken === $pushToken && !$registration->isDisabled()) {
             // Nothing changed: a true no-op — no UPDATE, no flush.
             return RegistrationResult::unchanged();
         }
 
-        $result = RegistrationResult::rotated($registration->getPushToken());
+        $registration->enable();
         $registration->updatePushToken($pushToken);
         $this->entityManager->flush();
 
-        return $result;
+        return $previousPushToken === $pushToken ? RegistrationResult::unchanged() : RegistrationResult::rotated($previousPushToken);
     }
 
     public function unregister(string $deviceId, string $passTypeId, string $serialNumber): bool
@@ -145,6 +157,7 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
             ->from(PassRegistration::class, 'r')
             ->where('r.passTypeId = :passTypeId')
             ->andWhere('r.serialNumber = :serialNumber')
+            ->andWhere('r.disabledAt IS NULL')
             ->setParameter('passTypeId', $passTypeId)
             ->setParameter('serialNumber', $serialNumber);
 
@@ -163,6 +176,7 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
                 ->from(PassRegistration::class, 'r')
                 ->where('r.passTypeId = :passTypeId')
                 ->andWhere('r.serialNumber IN (:serialNumbers)')
+                ->andWhere('r.disabledAt IS NULL')
                 ->setParameter('passTypeId', $passTypeId)
                 ->setParameter('serialNumbers', $chunk);
 
@@ -189,6 +203,7 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
             $qb->select('DISTINCT r.pushToken')
                 ->from(PassRegistration::class, 'r')
                 ->where('r.passTypeId = :passTypeId')
+                ->andWhere('r.disabledAt IS NULL')
                 ->setParameter('passTypeId', $passTypeId)
                 ->orderBy('r.pushToken', 'ASC')
                 ->setMaxResults($batchSize);
@@ -243,5 +258,54 @@ final class DoctrinePassRegistrationRepository implements PassRegistrationReposi
             ->setParameter('inactiveSince', $inactiveSince->setTimezone(new \DateTimeZone('UTC')), Types::DATETIME_IMMUTABLE);
 
         return (int) $qb->getQuery()->execute();
+    }
+
+    public function disablePushToken(string $pushToken, string $passTypeId, string $reason): int
+    {
+        $qb = $this->entityManager->createQueryBuilder();
+        $qb->update(PassRegistration::class, 'r')
+            ->set('r.disabledAt', ':now')
+            ->set('r.disabledReason', ':reason')
+            ->where('r.pushToken = :pushToken')
+            ->andWhere('r.passTypeId = :passTypeId')
+            ->andWhere('r.disabledAt IS NULL')
+            ->setParameter('now', new \DateTimeImmutable('now', new \DateTimeZone('UTC')), Types::DATETIME_IMMUTABLE)
+            ->setParameter('reason', $reason)
+            ->setParameter('pushToken', $pushToken)
+            ->setParameter('passTypeId', $passTypeId);
+
+        return (int) $qb->getQuery()->execute();
+    }
+
+    public function countDisabled(?string $passTypeId = null, ?string $reason = null): int
+    {
+        $qb = $this->entityManager->createQueryBuilder();
+        $qb->select('COUNT(r.id)')->from(PassRegistration::class, 'r');
+
+        return (int) $this->whereDisabled($qb, $passTypeId, $reason)->getQuery()->getSingleScalarResult();
+    }
+
+    public function restoreDisabled(?string $passTypeId = null, ?string $reason = null): int
+    {
+        $qb = $this->entityManager->createQueryBuilder();
+        $qb->update(PassRegistration::class, 'r')
+            ->set('r.disabledAt', 'NULL')
+            ->set('r.disabledReason', 'NULL');
+
+        return (int) $this->whereDisabled($qb, $passTypeId, $reason)->getQuery()->execute();
+    }
+
+    private function whereDisabled(QueryBuilder $qb, ?string $passTypeId, ?string $reason): QueryBuilder
+    {
+        $qb->where('r.disabledAt IS NOT NULL');
+
+        if (null !== $passTypeId) {
+            $qb->andWhere('r.passTypeId = :passTypeId')->setParameter('passTypeId', $passTypeId);
+        }
+        if (null !== $reason) {
+            $qb->andWhere('r.disabledReason = :reason')->setParameter('reason', $reason);
+        }
+
+        return $qb;
     }
 }

@@ -26,6 +26,7 @@ use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\EventTicket\EventTicketAttributes;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardSubTypeEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
+use Jolicode\WalletKit\Pass\Samsung\Model\Shared\Location as SamsungLocation;
 
 final class EventTicketWalletBuilder extends AbstractWalletBuilder
 {
@@ -202,7 +203,7 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
                 venue: $this->googleVenue(),
                 dateTime: $this->googleDateTime(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
                 logo: self::googleImage($this->common->googleLogoUri),
                 wideLogo: self::googleImage($this->common->googleWideLogoUri),
@@ -248,12 +249,45 @@ final class EventTicketWalletBuilder extends AbstractWalletBuilder
             logoImage: $this->resolvedSamsungLogoOrPlaceholder(),
             endDate: self::epochMillis($this->eventEnd) ?? $this->validityEndMillis(),
             holderName: $this->ticketHolderName,
-            barcode: $this->primarySamsungBarcode(),
+            seatNumber: $this->samsungSeatNumber(),
+            entrance: self::nonEmpty($this->seatInfo?->gate?->defaultValue?->value),
+            barcode: $this->primarySamsungBarcode(CardTypeEnum::TICKET),
             bgColor: $this->resolvedBackgroundColor(),
             fontColor: $this->resolvedSamsungFontColor(),
+            locations: $this->samsungLocations(),
         );
 
         return $this->createSamsungCard(CardTypeEnum::TICKET, $this->samsungSubType, $attributes);
+    }
+
+    /**
+     * Samsung has a single seat attribute: "Section 104, Row K, Seat 12" from the parts given to {@see withSeat()}.
+     */
+    private function samsungSeatNumber(): ?string
+    {
+        $parts = [];
+        foreach (['Section' => $this->seatInfo?->section, 'Row' => $this->seatInfo?->row, 'Seat' => $this->seatInfo?->seat] as $label => $value) {
+            $text = self::nonEmpty($value?->defaultValue?->value);
+            if (null !== $text) {
+                $parts[] = $label . ' ' . $text;
+            }
+        }
+
+        return [] !== $parts ? implode(', ', $parts) : null;
+    }
+
+    /**
+     * @return list<SamsungLocation>|null
+     */
+    private function samsungLocations(): ?array
+    {
+        $name = self::nonEmpty($this->venueName);
+        $address = self::nonEmpty($this->venueAddress);
+        if (null !== $name) {
+            return [new SamsungLocation(address: $address ?? $name, name: $name)];
+        }
+
+        return null !== $address ? [new SamsungLocation(address: $address, name: $address)] : null;
     }
 
     private function appleSemantics(): SemanticTags

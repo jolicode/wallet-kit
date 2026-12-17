@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Bundle\Repository;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -21,6 +22,7 @@ use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 final class DoctrinePendingOperationRepository implements PendingOperationRepositoryInterface
 {
     private const TABLE = 'wallet_kit_pending_operation';
+    private const LEASE_TABLE = 'wallet_kit_pending_operation_loop_lease';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -38,10 +40,17 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
         }
 
         $connection = $this->entityManager->getConnection();
+        $entityManager = $this->entityManager;
+        // A SEQUENCE (or other pre-insert) generator gives the id before the
+        // INSERT, whose column then has no default: lastInsertId() only works
+        // with IDENTITY / AUTO_INCREMENT columns.
+        $idGenerator = $entityManager->getClassMetadata(PendingOperation::class)->idGenerator;
 
-        $connection->transactional(static function () use ($connection, $operations): void {
+        $connection->transactional(static function () use ($connection, $entityManager, $idGenerator, $operations): void {
             foreach ($operations as $operation) {
-                $connection->insert(self::TABLE, [
+                $id = $idGenerator->isPostInsertGenerator() ? [] : ['id' => (int) $idGenerator->generateId($entityManager, $operation)];
+
+                $connection->insert(self::TABLE, $id + [
                     'platform' => $operation->platform->value,
                     'batch_group_id' => $operation->batchGroupId,
                     'payload' => $operation->payload,
@@ -57,7 +66,7 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
                     'processing_started_at' => Types::DATETIME_IMMUTABLE,
                 ]);
 
-                $operation->id = (int) $connection->lastInsertId();
+                $operation->id = $id['id'] ?? (int) $connection->lastInsertId();
             }
         });
     }
@@ -240,13 +249,20 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
         );
     }
 
-    public function findPendingBatchGroups(): array
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array
     {
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT DISTINCT platform, batch_group_id FROM ' . self::TABLE
-            . ' WHERE status = :pending ORDER BY batch_group_id ASC',
-            ['pending' => PendingOperationStatusEnum::PENDING->value],
-        );
+        $sql = 'SELECT DISTINCT o.platform, o.batch_group_id FROM ' . self::TABLE . ' o WHERE o.status = :pending';
+        $params = ['pending' => PendingOperationStatusEnum::PENDING->value];
+        $types = [];
+
+        if ($onlyWithoutActiveLoop) {
+            $sql .= ' AND NOT EXISTS (SELECT 1 FROM ' . self::LEASE_TABLE . ' l'
+                . ' WHERE l.batch_group_id = o.batch_group_id AND l.lease_until >= :now)';
+            $params['now'] = new \DateTimeImmutable();
+            $types['now'] = Types::DATETIME_IMMUTABLE;
+        }
+
+        $rows = $this->entityManager->getConnection()->fetchAllAssociative($sql . ' ORDER BY o.batch_group_id ASC', $params, $types);
 
         $groups = [];
         foreach ($rows as $row) {
@@ -258,6 +274,61 @@ final class DoctrinePendingOperationRepository implements PendingOperationReposi
         }
 
         return $groups;
+    }
+
+    /**
+     * Extends the lease when it is free, expired or already ours; otherwise
+     * inserts it. A concurrent insert loses on the primary key.
+     */
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool
+    {
+        $connection = $this->entityManager->getConnection();
+
+        $updated = (int) $connection->executeStatement(
+            'UPDATE ' . self::LEASE_TABLE
+            . ' SET lease_token = :token, lease_until = :until'
+            . ' WHERE batch_group_id = :batchGroupId AND (lease_token = :token OR lease_until < :now)',
+            [
+                'token' => $token,
+                'until' => $until,
+                'batchGroupId' => $batchGroupId,
+                'now' => new \DateTimeImmutable(),
+            ],
+            ['until' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if ($updated > 0) {
+            return true;
+        }
+
+        try {
+            // A savepoint when the caller runs a transaction: a failed INSERT
+            // must not abort it (PostgreSQL).
+            $connection->transactional(static function () use ($connection, $batchGroupId, $token, $until): void {
+                $connection->insert(self::LEASE_TABLE, [
+                    'batch_group_id' => $batchGroupId,
+                    'lease_token' => $token,
+                    'lease_until' => $until,
+                ], ['lease_until' => Types::DATETIME_IMMUTABLE]);
+            });
+
+            return true;
+        } catch (UniqueConstraintViolationException) {
+            // The row exists. MySQL reports 0 affected rows when the UPDATE
+            // changed nothing (same token, same second): check who holds it.
+            return $token === $connection->fetchOne(
+                'SELECT lease_token FROM ' . self::LEASE_TABLE . ' WHERE batch_group_id = :batchGroupId',
+                ['batchGroupId' => $batchGroupId],
+            );
+        }
+    }
+
+    public function releaseLoopLease(string $batchGroupId, string $token): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM ' . self::LEASE_TABLE . ' WHERE batch_group_id = :batchGroupId AND lease_token = :token',
+            ['batchGroupId' => $batchGroupId, 'token' => $token],
+        );
     }
 
     public function failPendingBatchGroup(string $batchGroupId, string $error): int

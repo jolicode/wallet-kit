@@ -24,7 +24,7 @@ class UriNormalizer implements NormalizerInterface, NormalizerAwareInterface, De
      * @param Uri                  $object
      * @param array<string, mixed> $context
      *
-     * @return UriType
+     * @return UriType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class UriNormalizer implements NormalizerInterface, NormalizerAwareInterface, De
             $data['id'] = $object->id;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

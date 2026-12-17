@@ -18,7 +18,7 @@ class IssuerContactInfoNormalizer implements NormalizerInterface, DenormalizerIn
      * @param IssuerContactInfo    $object
      * @param array<string, mixed> $context
      *
-     * @return IssuerContactInfoType
+     * @return IssuerContactInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -40,7 +40,7 @@ class IssuerContactInfoNormalizer implements NormalizerInterface, DenormalizerIn
             $data['alertsEmails'] = $object->alertsEmails;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

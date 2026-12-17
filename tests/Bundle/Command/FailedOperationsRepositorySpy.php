@@ -23,6 +23,9 @@ final class FailedOperationsRepositorySpy implements PendingOperationRepositoryI
     /** @var array<string, list<array{platform: WalletPlatformEnum, batchGroupId: string, count: int}>> platform value ("" for all) => groups retryFailed() returns */
     public array $retryGroups = [];
 
+    /** @var list<string> batch groups a processing loop holds the lease of */
+    public array $activeLoops = [];
+
     /** @var list<list<mixed>> method name, then the arguments */
     public array $calls = [];
 
@@ -57,9 +60,32 @@ final class FailedOperationsRepositorySpy implements PendingOperationRepositoryI
         return 0;
     }
 
-    public function findPendingBatchGroups(): array
+    /**
+     * The groups retryFailed() returned, minus those of $activeLoops when only
+     * groups without an active loop are asked for.
+     */
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array
     {
-        return [];
+        $groups = [];
+
+        foreach ($this->retryGroups as $platformGroups) {
+            foreach ($platformGroups as $group) {
+                if (!$onlyWithoutActiveLoop || !\in_array($group['batchGroupId'], $this->activeLoops, true)) {
+                    $groups[] = ['platform' => $group['platform'], 'batchGroupId' => $group['batchGroupId']];
+                }
+            }
+        }
+
+        return $groups;
+    }
+
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool
+    {
+        return true;
+    }
+
+    public function releaseLoopLease(string $batchGroupId, string $token): void
+    {
     }
 
     public function failPendingBatchGroup(string $batchGroupId, string $error): int

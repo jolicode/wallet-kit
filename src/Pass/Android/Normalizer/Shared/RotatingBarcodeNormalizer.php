@@ -25,7 +25,7 @@ class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param RotatingBarcode      $object
      * @param array<string, mixed> $context
      *
-     * @return RotatingBarcodeType
+     * @return RotatingBarcodeType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -59,7 +59,7 @@ class RotatingBarcodeNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['initialRotatingBarcodeValues'] = $this->normalizer->normalize($object->initialRotatingBarcodeValues, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

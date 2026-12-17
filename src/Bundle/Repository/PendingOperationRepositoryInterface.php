@@ -63,9 +63,25 @@ interface PendingOperationRepositoryInterface
      * Every (platform, batch group) that still has pending operations, so a
      * recovery job can re-dispatch the groups no message is driving anymore.
      *
+     * @param bool $onlyWithoutActiveLoop skip the groups whose loop lease has not expired yet
+     *                                    (a processing loop is driving them)
+     *
      * @return list<array{platform: WalletPlatformEnum, batchGroupId: string}>
      */
-    public function findPendingBatchGroups(): array;
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array;
+
+    /**
+     * Atomically takes (or extends) the loop lease of a batch group until $until.
+     *
+     * Succeeds when the group has no lease, when its lease has expired, or when
+     * $token already holds it; fails while another token holds an unexpired lease.
+     */
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool;
+
+    /**
+     * Drops the loop lease of a batch group, if $token holds it.
+     */
+    public function releaseLoopLease(string $batchGroupId, string $token): void;
 
     /**
      * Fails every "pending" or "processing" operation of a batch group at once

@@ -24,7 +24,7 @@ class TicketRestrictionsNormalizer implements NormalizerInterface, NormalizerAwa
      * @param TicketRestrictions   $object
      * @param array<string, mixed> $context
      *
-     * @return TicketRestrictionsType
+     * @return TicketRestrictionsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class TicketRestrictionsNormalizer implements NormalizerInterface, NormalizerAwa
             $data['otherRestrictions'] = $this->normalizer->normalize($object->otherRestrictions, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

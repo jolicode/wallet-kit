@@ -13,6 +13,8 @@ use Jolicode\WalletKit\Bundle\WalletPlatformEnum;
 use Jolicode\WalletKit\Exception\Api\InvalidPendingOperationException;
 use Jolicode\WalletKit\Exception\Api\InvalidSamsungCallbackUrlException;
 use Jolicode\WalletKit\Exception\Api\InvalidSamsungCardStateException;
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
+use Jolicode\WalletKit\Pass\Samsung\Model\Card;
 use Jolicode\WalletKit\Pass\Samsung\Model\CardTemplate;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardStateEnum;
 use Jolicode\WalletKit\Pass\Samsung\Model\Shared\CardTypeEnum;
@@ -93,8 +95,6 @@ final class ThrottledSamsungDispatcher
      */
     public function dispatchBulkPush(array $updates): string
     {
-        self::assertNotEmpty($updates, 'update');
-
         $payloads = [];
         foreach ($updates as $index => $update) {
             self::assertKeys($update, ['cardId', 'cardType', 'refId', 'state'], 'push', $index);
@@ -130,24 +130,100 @@ final class ThrottledSamsungDispatcher
     /**
      * Server-initiated "Add to Samsung Wallet" for many users (see SamsungWalletClient::addCardForUser()).
      *
-     * "cardData" is the normalized {"card": …} envelope or the bare "card" object; "account" is
-     * {type, value} with a SamsungAccountTypeEnum value as type.
+     * "cardData" is a Card (normalized here), the normalized {"card": …} envelope or the bare
+     * "card" object; null values are dropped. "account" is {type, value} with a
+     * SamsungAccountTypeEnum value as type.
      *
-     * @param list<array{cardId: string, cardData: array<string, mixed>, account?: array{type: string, value: string}|null}> $additions
+     * Shape of each addition: array{cardId: string, cardData: Card|array<string, mixed>,
+     * account?: array{type: string, value: string}|null} (checked at runtime).
+     *
+     * @param list<array<string, mixed>> $additions
+     *
+     * @throws InvalidPayloadException when a card misses a required key ("type", "subType", "data" and,
+     *                                 in each data entry, "refId", "createdAt", "updatedAt", "language",
+     *                                 "attributes"): nothing is queued
      */
     public function dispatchBulkAddCardForUser(array $additions): string
     {
         $payloads = [];
-        foreach ($additions as $addition) {
+        foreach ($additions as $index => $addition) {
+            if (!\array_key_exists('cardId', $addition) || !\is_string($addition['cardId']) || '' === $addition['cardId']) {
+                throw new InvalidPayloadException(\sprintf('Missing "cardId" in Samsung card addition #%s.', $index));
+            }
+
             $payloads[] = [
                 'operationType' => 'add_card_for_user',
                 'cardId' => $addition['cardId'],
-                'cardData' => $addition['cardData'],
+                'cardData' => $this->cardData($addition['cardData'] ?? null, $index),
                 'account' => $addition['account'] ?? null,
             ];
         }
 
         return $this->enqueue($payloads);
+    }
+
+    /**
+     * @return array<string, mixed> the card as given ({"card": …} envelope or bare), without null values
+     *
+     * @throws InvalidPayloadException
+     */
+    private function cardData(mixed $cardData, int|string $index): array
+    {
+        if ($cardData instanceof Card) {
+            $cardData = $this->normalizer->normalize($cardData);
+        }
+
+        if (!\is_array($cardData)) {
+            throw new InvalidPayloadException(\sprintf('The "cardData" of Samsung card addition #%s must be a Card or an array, %s given.', $index, get_debug_type($cardData)));
+        }
+
+        $cardData = self::withoutNulls($cardData);
+        $card = ['card'] === array_keys($cardData) && \is_array($cardData['card']) ? $cardData['card'] : $cardData;
+
+        self::assertPayloadKeys($card, ['type', 'subType', 'data'], '', $index);
+
+        if (!\is_array($card['data']) || [] === $card['data'] || !array_is_list($card['data'])) {
+            throw new InvalidPayloadException(\sprintf('The "data" of Samsung card addition #%s must be a non-empty list.', $index));
+        }
+
+        foreach ($card['data'] as $dataIndex => $entry) {
+            self::assertPayloadKeys(\is_array($entry) ? $entry : [], ['refId', 'createdAt', 'updatedAt', 'language', 'attributes'], \sprintf(' in data[%d]', $dataIndex), $index);
+        }
+
+        return $cardData;
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @param list<string> $keys
+     *
+     * @throws InvalidPayloadException
+     */
+    private static function assertPayloadKeys(array $data, array $keys, string $where, int|string $index): void
+    {
+        foreach ($keys as $key) {
+            if (!\array_key_exists($key, $data) || '' === $data[$key] || [] === $data[$key]) {
+                throw new InvalidPayloadException(\sprintf('Missing "%s"%s of the "cardData" of Samsung card addition #%s.', $key, $where, $index));
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return array<mixed>
+     */
+    private static function withoutNulls(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (null === $value) {
+                unset($data[$key]);
+            } elseif (\is_array($value)) {
+                $data[$key] = self::withoutNulls($value);
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -164,8 +240,6 @@ final class ThrottledSamsungDispatcher
      */
     public function dispatchBulkUpdateCardForUser(array $updates): string
     {
-        self::assertNotEmpty($updates, 'card update');
-
         $payloads = [];
         foreach ($updates as $index => $update) {
             self::assertKeys($update, ['cardId', 'cardData'], 'update_card_for_user', $index);
@@ -200,8 +274,6 @@ final class ThrottledSamsungDispatcher
      */
     public function dispatchBulkCancel(array $cancellations): string
     {
-        self::assertNotEmpty($cancellations, 'cancellation');
-
         $payloads = [];
         foreach ($cancellations as $index => $cancellation) {
             self::assertKeys($cancellation, ['cardId', 'cardType', 'entries'], 'cancel', $index);
@@ -249,8 +321,6 @@ final class ThrottledSamsungDispatcher
      */
     public function dispatchBulkSendNotification(array $notifications): string
     {
-        self::assertNotEmpty($notifications, 'notification');
-
         $payloads = [];
         foreach ($notifications as $index => $notification) {
             self::assertKeys($notification, ['cardId', 'templateId', 'refIds'], 'send_notification', $index);
@@ -276,16 +346,6 @@ final class ThrottledSamsungDispatcher
         }
 
         return $this->enqueue($payloads);
-    }
-
-    /**
-     * @param array<mixed> $items
-     */
-    private static function assertNotEmpty(array $items, string $what): void
-    {
-        if ([] === $items) {
-            throw new InvalidPendingOperationException(\sprintf('At least one Samsung %s is required.', $what));
-        }
     }
 
     /**
@@ -361,6 +421,11 @@ final class ThrottledSamsungDispatcher
     private function enqueue(array $payloads): string
     {
         $batchGroupId = bin2hex(random_bytes(16));
+
+        if ([] === $payloads) {
+            // Nothing to do: no rows, no processing message (the id matches nothing).
+            return $batchGroupId;
+        }
 
         $operations = [];
         foreach ($payloads as $payload) {

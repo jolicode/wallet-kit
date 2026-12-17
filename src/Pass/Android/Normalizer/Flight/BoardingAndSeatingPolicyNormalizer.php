@@ -22,7 +22,7 @@ class BoardingAndSeatingPolicyNormalizer implements NormalizerInterface, Denorma
      * @param BoardingAndSeatingPolicy $object
      * @param array<string, mixed>     $context
      *
-     * @return BoardingAndSeatingPolicyType
+     * @return BoardingAndSeatingPolicyType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -36,7 +36,7 @@ class BoardingAndSeatingPolicyNormalizer implements NormalizerInterface, Denorma
             $data['seatClassPolicy'] = GoogleEnumValue::value($object->seatClassPolicy);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

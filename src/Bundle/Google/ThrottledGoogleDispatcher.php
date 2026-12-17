@@ -36,7 +36,8 @@ final class ThrottledGoogleDispatcher
     }
 
     /**
-     * Adds the same message to many objects (or classes), notifying their holders.
+     * Adds the same message to many objects (or classes), notifying their holders. An empty
+     * $resourceIds list queues and dispatches nothing.
      *
      * @param string[] $resourceIds object IDs (or class IDs when $target is "class")
      * @param string   $target      "object" (default) or "class"
@@ -103,10 +104,6 @@ final class ThrottledGoogleDispatcher
             throw new InvalidPendingOperationException(\sprintf('Unknown Google operation type "%s", expected one of "%s".', $operationType, implode('", "', self::OPERATION_TYPES)));
         }
 
-        if ([] === $pairs) {
-            throw new InvalidPendingOperationException('At least one Google wallet pair is required.');
-        }
-
         $isPatch = str_starts_with($operationType, 'patch_');
 
         if (!$isPatch && null !== $fields) {
@@ -132,6 +129,11 @@ final class ThrottledGoogleDispatcher
     private function enqueue(array $payloads): string
     {
         $batchGroupId = bin2hex(random_bytes(16));
+
+        if ([] === $payloads) {
+            // Nothing to do: no rows, no processing message (the id matches nothing).
+            return $batchGroupId;
+        }
 
         $operations = [];
         foreach ($payloads as $payload) {

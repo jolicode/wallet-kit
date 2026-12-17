@@ -25,7 +25,7 @@ class TicketSeatNormalizer implements NormalizerInterface, NormalizerAwareInterf
      * @param TicketSeat           $object
      * @param array<string, mixed> $context
      *
-     * @return TicketSeatType
+     * @return TicketSeatType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -51,7 +51,7 @@ class TicketSeatNormalizer implements NormalizerInterface, NormalizerAwareInterf
             $data['seatAssignment'] = $this->normalizer->normalize($object->seatAssignment, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

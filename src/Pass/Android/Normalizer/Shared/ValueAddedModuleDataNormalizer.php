@@ -24,7 +24,7 @@ class ValueAddedModuleDataNormalizer implements NormalizerInterface, NormalizerA
      * @param ValueAddedModuleData $object
      * @param array<string, mixed> $context
      *
-     * @return ValueAddedModuleDataType
+     * @return ValueAddedModuleDataType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -54,7 +54,7 @@ class ValueAddedModuleDataNormalizer implements NormalizerInterface, NormalizerA
             $data['viewConstraints'] = $this->normalizer->normalize($object->viewConstraints, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

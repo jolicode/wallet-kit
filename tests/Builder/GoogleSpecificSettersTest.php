@@ -20,11 +20,13 @@ use Jolicode\WalletKit\Pass\Android\Model\Loyalty\LoyaltyPointsBalance;
 use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\BarcodeTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\CallbackOptions;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\LinksModuleData;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\Money;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\RotatingBarcode;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\SaveRestrictions;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimation;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\SecurityAnimationTypeEnum;
+use Jolicode\WalletKit\Pass\Android\Model\Shared\Uri;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ViewUnlockRequirementEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TransitTypeEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Transit\TripTypeEnum;
@@ -90,6 +92,35 @@ final class GoogleSpecificSettersTest extends TestCase
         yield 'EventTicket' => [static fn () => WalletPass::eventTicket(self::context(), 'Concert'), 'EventTicket', 'class', 'logo'];
         yield 'Transit' => [static fn () => WalletPass::transit(self::context(), TransitTypeEnum::BUS, TripTypeEnum::ONE_WAY), 'Transit', 'class', 'logo'];
         yield 'Flight' => [static fn () => self::flight(self::flightHeader()), 'Flight', 'class', 'flightHeader.carrier.airlineLogo'];
+    }
+
+    /**
+     * @param \Closure(): AbstractWalletBuilder $builder
+     */
+    #[DataProvider('verticals')]
+    public function testObjectLinksStayOffTheSharedClass(\Closure $builder, string $vertical, string $logoOn, string $logoPath): void
+    {
+        $pair = $builder()
+            ->withGoogleLogo(self::LOGO)
+            ->withGoogleLinksModuleData(new LinksModuleData([new Uri('https://example.com/holder/42', 'My booking')]))
+            ->build()
+            ->google();
+
+        [$class, $object] = $this->normalizeAndAssertConforms($pair, $vertical);
+
+        self::assertSame('https://example.com/holder/42', $object['linksModuleData']['uris'][0]['uri']);
+        self::assertArrayNotHasKey('linksModuleData', $class, 'per-holder links must not reach the class every holder shares');
+
+        $pair = $builder()
+            ->withGoogleLogo(self::LOGO)
+            ->withGoogleClassLinksModuleData(new LinksModuleData([new Uri('https://example.com/faq', 'FAQ')]))
+            ->build()
+            ->google();
+
+        [$class, $object] = $this->normalizeAndAssertConforms($pair, $vertical);
+
+        self::assertSame('https://example.com/faq', $class['linksModuleData']['uris'][0]['uri']);
+        self::assertArrayNotHasKey('linksModuleData', $object);
     }
 
     /**
@@ -220,7 +251,9 @@ final class GoogleSpecificSettersTest extends TestCase
 
         $pair = self::flight($header)->build()->google();
 
-        self::assertSame($header, $pair->issuerClass->flightHeader ?? null);
+        // An equal copy: the payload never shares a model with the caller or the builder.
+        self::assertEquals($header, $pair->issuerClass->flightHeader ?? null);
+        self::assertNotSame($header, $pair->issuerClass->flightHeader ?? null);
     }
 
     public function testFlightLogoCreatesAMissingCarrier(): void

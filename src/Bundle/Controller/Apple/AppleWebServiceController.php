@@ -383,12 +383,9 @@ final class AppleWebServiceController
      */
     private static function parseUpdatedSinceTag(string $tag): ?\DateTimeImmutable
     {
-        if (ctype_digit($tag)) {
-            return new \DateTimeImmutable('@' . $tag);
-        }
-
         try {
-            return new \DateTimeImmutable(str_replace(' ', '+', $tag));
+            // A timestamp too large for the date parser throws too.
+            return new \DateTimeImmutable(ctype_digit($tag) ? '@' . $tag : str_replace(' ', '+', $tag));
         } catch (\Exception) {
             return null;
         }

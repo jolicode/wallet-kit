@@ -29,6 +29,7 @@
       "familyName": "Doe"
     },
     "confirmationNumber": "ABC123",
+    "ticketFareClass": "Economy",
     "boardingGroup": "2",
     "seats": [
       {

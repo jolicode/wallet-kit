@@ -21,7 +21,7 @@ class GoogleDateTimeNormalizer implements NormalizerInterface, DenormalizerInter
      * @param GoogleDateTime       $object
      * @param array<string, mixed> $context
      *
-     * @return GoogleDateTimeType
+     * @return GoogleDateTimeType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -31,7 +31,7 @@ class GoogleDateTimeNormalizer implements NormalizerInterface, DenormalizerInter
             $data['date'] = $object->date;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

@@ -196,6 +196,17 @@ final class GoogleSaveLinkGeneratorTest extends TestCase
         self::assertSame(['https://configured.test'], $claims['origins']);
     }
 
+    public function testClaimsKeepSlashesAndUnicodeUnescaped(): void
+    {
+        // Escaped "\/" and "\u00e9" lengthen every link, which Google caps in size.
+        $jwt = $this->createGenerator(origins: ['https://acme.test'])->signJwt(['loyaltyObjects' => [['id' => 'issuer.a', 'header' => 'Café']]]);
+
+        $claims = Jwt::base64UrlDecode(explode('.', $jwt)[1]);
+
+        self::assertStringContainsString('"origins":["https://acme.test"]', $claims);
+        self::assertStringContainsString('"header":"Café"', $claims);
+    }
+
     public function testSignJwtRejectsInvalidOrigins(): void
     {
         $this->expectException(\InvalidArgumentException::class);

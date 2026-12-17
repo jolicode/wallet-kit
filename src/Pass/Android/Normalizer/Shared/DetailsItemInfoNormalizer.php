@@ -24,7 +24,7 @@ class DetailsItemInfoNormalizer implements NormalizerInterface, NormalizerAwareI
      * @param DetailsItemInfo      $object
      * @param array<string, mixed> $context
      *
-     * @return DetailsItemInfoType
+     * @return DetailsItemInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -34,7 +34,7 @@ class DetailsItemInfoNormalizer implements NormalizerInterface, NormalizerAwareI
             $data['item'] = $this->normalizer->normalize($object->item, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

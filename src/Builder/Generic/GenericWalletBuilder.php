@@ -97,7 +97,7 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
             $googleClass = new GenericClass(
                 id: $g->classId,
                 appLinkData: $this->common->appLinkData,
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
             );
 
             $cardTitle = $this->googleCardTitle ?? $this->organizationName();
@@ -145,7 +145,7 @@ final class GenericWalletBuilder extends AbstractWalletBuilder
             logoImage: $this->resolvedSamsungLogo(),
             bgColor: $this->resolvedBackgroundColor(),
             fontColor: $this->resolvedSamsungFontColor(),
-            serial1: $this->primarySamsungBarcode(),
+            serial1: $this->primarySamsungBarcode(CardTypeEnum::GENERIC),
         );
 
         return $this->createSamsungCard(CardTypeEnum::GENERIC, CardSubTypeEnum::OTHERS, $attributes);

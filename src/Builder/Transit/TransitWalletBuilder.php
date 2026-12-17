@@ -174,7 +174,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
                 logo: self::googleImage($this->common->googleLogoUri),
                 wideLogo: self::googleImage($this->common->googleWideLogoUri),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
             );
 
@@ -225,7 +225,7 @@ final class TransitWalletBuilder extends AbstractWalletBuilder
             estimatedOrActualStartDateUtcOffset: self::samsungUtcOffset($this->departure),
             estimatedOrActualEndDateUtcOffset: self::samsungUtcOffset($this->arrival),
             boardingTimeUtcOffset: self::samsungUtcOffset($this->boarding),
-            barcode: $this->primarySamsungBarcode(),
+            barcode: $this->primarySamsungBarcode(CardTypeEnum::BOARDING_PASS),
             noticeDesc: $this->resolvedSamsungNotice(),
             fontColor: $this->resolvedSamsungFontColor(),
         );

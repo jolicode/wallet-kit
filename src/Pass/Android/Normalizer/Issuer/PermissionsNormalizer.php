@@ -26,7 +26,7 @@ class PermissionsNormalizer implements NormalizerInterface, NormalizerAwareInter
      * @param Permissions          $object
      * @param array<string, mixed> $context
      *
-     * @return PermissionsType
+     * @return PermissionsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -43,7 +43,7 @@ class PermissionsNormalizer implements NormalizerInterface, NormalizerAwareInter
             );
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

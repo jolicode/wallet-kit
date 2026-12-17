@@ -96,11 +96,11 @@ Samsung-only card types (idcard, payasyougo, digitalkey, reservation, transitcar
 | `Api\` | IssuanceHelper (Add to Wallet URLs for all 3 platforms, Samsung Data Transmit / Fetch / Action links) |
 | `Bundle\` | WalletKitBundle, WalletContextFactory, DI configuration |
 | `Bundle\Controller\` | Apple Web Service, Google/Samsung callback controllers |
-| `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces (+ optional PushTokenLookupRepositoryInterface) + Doctrine implementations |
-| `Bundle\Entity\` | PassRegistration, PendingOperation Doctrine entities |
+| `Bundle\Repository\` | PassRegistration and PendingOperation repository interfaces (+ optional PushTokenLookupRepositoryInterface, DisabledRegistrationRepositoryInterface) + Doctrine implementations |
+| `Bundle\Entity\` | PassRegistration, PendingOperation, PendingOperationLoopLease (one processing loop per batch group) Doctrine entities |
 | `Bundle\Messenger\` | ProcessPendingOperationsMessage + Handler (Symfony Messenger) |
 | `Bundle\Processor\` | PendingOperationProcessorInterface + Apple/Google/Samsung processors (looked up lazily by the `platform` tag attribute) |
-| `Bundle\Command\` | Pending-operation console commands (recover, list / retry / purge failed) |
+| `Bundle\Command\` | Pending-operation console commands (recover, list / retry / purge failed), restore disabled Apple registrations |
 | `Bundle\DependencyInjection\Compiler\` | PendingOperationProcessorPass (validates processor tags) |
 | `Bundle\Push\` | ThrottledPushDispatcher (Apple) |
 | `Bundle\Google\` | ThrottledGoogleDispatcher, GoogleCallbackHandlerInterface |

@@ -153,6 +153,6 @@ final class EventTicketNormalizerTest extends TestCase
         self::assertSame('ROW', $data['rowLabel']);
         self::assertSame('THEATER', $data['sectionLabel']);
         self::assertSame('DOOR', $data['gateLabel']);
-        self::assertSame([], $data['classTemplateInfo']);
+        self::assertEquals(new \ArrayObject(), $data['classTemplateInfo'], 'an empty object, {} in JSON');
     }
 }

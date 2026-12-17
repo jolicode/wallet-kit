@@ -24,7 +24,7 @@ class LoyaltyPointsBalanceNormalizer implements NormalizerInterface, NormalizerA
      * @param LoyaltyPointsBalance $object
      * @param array<string, mixed> $context
      *
-     * @return LoyaltyPointsBalanceType
+     * @return LoyaltyPointsBalanceType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class LoyaltyPointsBalanceNormalizer implements NormalizerInterface, NormalizerA
             $data['money'] = $this->normalizer->normalize($object->money, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

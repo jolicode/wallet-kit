@@ -8,6 +8,7 @@ use Jolicode\WalletKit\Builder\Internal\MoneyHelper;
 use Jolicode\WalletKit\Builder\Transit\TransitWalletBuilder;
 use Jolicode\WalletKit\Builder\WalletPass;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Exception\InvalidDateException;
 use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\AirportInfo;
 use Jolicode\WalletKit\Pass\Android\Model\Flight\FlightClass;
@@ -205,8 +206,29 @@ final class VerticalParityTest extends TestCase
 
         $structure = $this->appleJson($built->apple())['storeCard'];
         self::assertSame(['key' => 'points', 'value' => 120, 'label' => 'Points'], $structure['headerFields'][0]);
+        self::assertSame(['program' => 'Rewards'], self::values($structure['primaryFields']));
         $secondary = array_column($structure['secondaryFields'], null, 'key');
         self::assertSame(['key' => 'secondaryPoints', 'value' => 3, 'label' => 'Cashback', 'currencyCode' => 'USD'], $secondary['secondaryPoints']);
+    }
+
+    public function testLoyaltyKeepsTheProgramAsTheOnlyPrimaryField(): void
+    {
+        $structure = $this->appleJson(WalletPass::loyalty($this->context(), 'Rewards')
+            ->withProgramLogo('https://example.com/logo.png')
+            ->withAccount('Jane Doe', 'M-42')
+            ->build()
+            ->apple())['storeCard'];
+
+        self::assertSame(['program' => 'Rewards'], self::values($structure['primaryFields']));
+        self::assertSame(['name' => 'Jane Doe', 'account' => 'M-42'], self::values($structure['secondaryFields']));
+
+        $structure = $this->appleJson(WalletPass::loyalty($this->context())
+            ->withProgramLogo('https://example.com/logo.png')
+            ->withAccount('Jane Doe', 'M-42')
+            ->build()
+            ->apple())['storeCard'];
+
+        self::assertSame(['name' => 'Jane Doe'], self::values($structure['primaryFields']), 'without a program, the member name is the primary field');
     }
 
     public function testOfferDetailsAndFinePrintReachApple(): void
@@ -217,7 +239,8 @@ final class VerticalParityTest extends TestCase
             ->build();
 
         $structure = $this->appleJson($built->apple())['coupon'];
-        self::assertSame(['details' => 'On every shoe.'], self::values($structure['secondaryFields']));
+        self::assertSame(['offer' => '20% off'], self::values($structure['primaryFields']), 'Apple shows a single primary field');
+        self::assertSame(['provider' => 'Shop', 'details' => 'On every shoe.'], self::values($structure['secondaryFields']));
         self::assertSame(['finePrint' => 'One per customer.'], self::values($structure['backFields']));
     }
 
@@ -231,6 +254,45 @@ final class VerticalParityTest extends TestCase
         $attributes = $built->samsung()->data[0]->attributes;
         self::assertInstanceOf(CouponAttributes::class, $attributes);
         self::assertSame(1_893_456_000_000, $attributes->expiry);
+    }
+
+    public function testInvalidDatesThrowWhenSet(): void
+    {
+        $builder = WalletPass::offer($this->context(), '20% off', 'Shop', RedemptionChannelEnum::BOTH);
+
+        try {
+            $builder->withAppleExpiration('not a date');
+            self::fail('withAppleExpiration() accepted an invalid date');
+        } catch (InvalidDateException) {
+        }
+
+        $this->expectException(InvalidDateException::class);
+        $builder->withGoogleValidityWindow('2026-01-01T00:00:00Z', '31/12/2026');
+    }
+
+    public function testSamsungMillisDoNotDependOnTheServerTimeZone(): void
+    {
+        $default = date_default_timezone_get();
+        $expiries = [];
+
+        try {
+            foreach (['Asia/Tokyo', 'UTC'] as $zone) {
+                date_default_timezone_set($zone);
+                $built = WalletPass::offer($this->context(), '20% off', 'Shop', RedemptionChannelEnum::BOTH)
+                    ->withSamsungMainImage('https://example.com/main.png')
+                    ->withAppleExpiration('2030-01-01T00:00:00')
+                    ->build();
+                $attributes = $built->samsung()->data[0]->attributes;
+                self::assertInstanceOf(CouponAttributes::class, $attributes);
+                $expiries[$zone] = $attributes->expiry;
+                self::assertSame('2030-01-01T00:00:00+00:00', $built->apple()->expirationDate);
+            }
+        } finally {
+            date_default_timezone_set($default);
+        }
+
+        self::assertSame(1_893_456_000_000, $expiries['Asia/Tokyo']);
+        self::assertSame($expiries['UTC'], $expiries['Asia/Tokyo']);
     }
 
     public function testAppleOnlySetters(): void

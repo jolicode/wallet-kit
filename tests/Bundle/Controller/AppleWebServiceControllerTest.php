@@ -282,6 +282,18 @@ final class AppleWebServiceControllerTest extends TestCase
         self::assertSame(400, $response->getStatusCode());
     }
 
+    public function testGetSerialNumbersRejectsAnOutOfRangeTimestamp(): void
+    {
+        $this->repository->register('device-1', $this->passTypeId, 'SERIAL-001', 'pt-1');
+
+        $request = $this->request('GET', '/x');
+        $request->query->set('passesUpdatedSince', '99999999999999999999999');
+
+        $response = $this->controller->getSerialNumbers($request, 'device-1', $this->passTypeId);
+
+        self::assertSame(400, $response->getStatusCode());
+    }
+
     public function testGetLatestPassHonorsIfModifiedSinceToTheSecond(): void
     {
         // lastModified carries microseconds; the HTTP date only has seconds.

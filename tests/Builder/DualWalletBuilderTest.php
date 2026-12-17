@@ -412,12 +412,13 @@ final class DualWalletBuilderTest extends TestCase
             'Pat Lee',
             new ReservationInfo(confirmationCode: 'ABC'),
             new FlightHeader(carrier: new FlightCarrier(carrierIataCode: 'ZZ'), flightNumber: '101'),
-            new AirportInfo(airportIataCode: 'SFO'),
+            new AirportInfo(airportIataCode: 'SFO', terminal: '2'),
             new AirportInfo(airportIataCode: 'LAX'),
         )
-            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A'))
+            ->withBoardingAndSeatingInfo(new BoardingAndSeatingInfo(seatNumber: '14A', seatClass: 'Economy'))
             ->withSamsungLogo('https://example.com/logo.png')
             ->withLocalScheduledDepartureDateTime(new \DateTimeImmutable('2026-07-01 10:30', new \DateTimeZone('America/Los_Angeles')))
+            ->withArrivalDateTime(new \DateTimeImmutable('2026-07-01 11:55', new \DateTimeZone('America/Los_Angeles')))
             ->build();
 
         $card = $built->samsung();

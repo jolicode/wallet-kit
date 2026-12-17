@@ -135,7 +135,7 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
                 localScheduledArrivalDateTime: $this->arrival?->format(self::LOCAL_DATE_TIME_FORMAT),
                 localGateClosingDateTime: $this->gateClosing?->format(self::LOCAL_DATE_TIME_FORMAT),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
             );
 
@@ -165,8 +165,9 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
         $s = $this->samsungContext();
         $seating = $this->boardingAndSeatingInfo;
         $departure = $this->resolvedDeparture();
+        $arrival = $this->resolvedSamsungArrival();
         $attributes = new BoardingPassAttributes(
-            title: 'Flight ' . ($this->flightHeader->flightNumber ?? ''),
+            title: 'Flight ' . $this->flightCode(),
             providerName: $this->resolvedSamsungProviderName(),
             bgColor: $this->resolvedBackgroundColor() ?? Color::fromHex('#000000'),
             appLinkLogo: $s->appLinkLogo ?? '',
@@ -176,7 +177,7 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
             seatNumber: $seating->seatNumber ?? '',
             reservationNumber: $this->reservationInfo->confirmationCode ?? '',
             user: $this->passengerName,
-            vehicleNumber: $this->flightHeader->flightNumber,
+            vehicleNumber: self::nonEmpty($this->flightCode()),
             seatClass: $seating?->seatClass,
             departName: self::airportName($this->origin),
             departCode: $this->origin->airportIataCode,
@@ -185,17 +186,17 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
             arriveCode: $this->destination->airportIataCode,
             arriveTerminal: $this->destination->terminal,
             estimatedOrActualStartDate: self::epochMillis($departure),
-            estimatedOrActualEndDate: self::epochMillis($this->arrival),
+            estimatedOrActualEndDate: self::epochMillis($arrival),
             boardingTime: self::epochMillis($this->boarding),
             gateClosingTime: self::epochMillis($this->gateClosing),
             estimatedOrActualStartDateUtcOffset: self::samsungUtcOffset($departure),
-            estimatedOrActualEndDateUtcOffset: self::samsungUtcOffset($this->arrival),
+            estimatedOrActualEndDateUtcOffset: self::samsungUtcOffset($arrival),
             boardingTimeUtcOffset: self::samsungUtcOffset($this->boarding),
             gateClosingTimeUtcOffset: self::samsungUtcOffset($this->gateClosing),
             departGate: $this->origin->gate,
             boardingGroup: $seating?->boardingGroup,
             boardingSeqNo: $seating?->sequenceNumber,
-            barcode: $this->primarySamsungBarcode(),
+            barcode: $this->primarySamsungBarcode(CardTypeEnum::BOARDING_PASS),
             noticeDesc: $this->resolvedSamsungNotice(),
             arriveGate: $this->destination->gate,
             fontColor: $this->resolvedSamsungFontColor(),
@@ -245,8 +246,20 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
 
     protected function validateSamsungAttributes(object $attributes): void
     {
-        // estimatedOrActualStartDate, departName and arriveName are "conditional" in the Card Specifications: required for airlines.
-        self::requireSamsungFields($attributes, ['providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'estimatedOrActualStartDate', 'departName', 'arriveName', 'appLinkLogo', 'appLinkName', 'appLinkData']);
+        // The "conditional" attributes of the Card Specifications are required for airlines.
+        self::requireSamsungFields($attributes, [
+            'providerName', 'title', 'providerLogo', 'seatNumber', 'reservationNumber', 'estimatedOrActualStartDate',
+            'departName', 'arriveName', 'appLinkLogo', 'appLinkName', 'appLinkData',
+            'seatClass', 'vehicleNumber', 'estimatedOrActualEndDate', 'departCode', 'departTerminal', 'arriveCode',
+        ]);
+    }
+
+    /**
+     * Flight code as passengers know it: carrier IATA code and flight number ("AF412").
+     */
+    private function flightCode(): string
+    {
+        return ($this->flightHeader->carrier->carrierIataCode ?? '') . ($this->flightHeader->flightNumber ?? '');
     }
 
     /**
@@ -260,7 +273,22 @@ final class FlightWalletBuilder extends AbstractWalletBuilder
 
         $start = $this->common->validTimeInterval?->start?->date;
 
-        return null !== $start && '' !== $start ? new \DateTimeImmutable($start) : null;
+        return null !== $start && '' !== $start ? new \DateTimeImmutable($start, new \DateTimeZone('UTC')) : null;
+    }
+
+    /**
+     * Arrival with its offset, else the validity window end (parsed with its offset). Samsung only: Google and Apple
+     * keep the arrival as given.
+     */
+    private function resolvedSamsungArrival(): ?\DateTimeImmutable
+    {
+        if (null !== $this->arrival) {
+            return $this->arrival;
+        }
+
+        $end = $this->common->validTimeInterval?->end?->date;
+
+        return null !== $end && '' !== $end ? new \DateTimeImmutable($end, new \DateTimeZone('UTC')) : null;
     }
 
     private function applePassStructure(): PassStructure

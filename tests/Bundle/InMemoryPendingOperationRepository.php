@@ -52,9 +52,18 @@ final class InMemoryPendingOperationRepository implements PendingOperationReposi
         return 0;
     }
 
-    public function findPendingBatchGroups(): array
+    public function findPendingBatchGroups(bool $onlyWithoutActiveLoop = false): array
     {
         return [];
+    }
+
+    public function acquireLoopLease(string $batchGroupId, string $token, \DateTimeImmutable $until): bool
+    {
+        return true;
+    }
+
+    public function releaseLoopLease(string $batchGroupId, string $token): void
+    {
     }
 
     public function failPendingBatchGroup(string $batchGroupId, string $error): int

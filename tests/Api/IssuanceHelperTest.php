@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace Jolicode\WalletKit\Tests\Api;
 
 use Jolicode\WalletKit\Api\Credentials\GoogleCredentials;
+use Jolicode\WalletKit\Api\Credentials\SamsungCredentials;
 use Jolicode\WalletKit\Api\Google\GoogleSaveLinkGenerator;
 use Jolicode\WalletKit\Api\IssuanceHelper;
+use Jolicode\WalletKit\Api\Samsung\SamsungCardTokenizer;
 use Jolicode\WalletKit\Api\Samsung\SamsungDataActionEnum;
 use Jolicode\WalletKit\Builder\GoogleVerticalEnum;
 use Jolicode\WalletKit\Builder\GoogleWalletPair;
-use Jolicode\WalletKit\Exception\Api\SamsungCdataTooLongException;
+use Jolicode\WalletKit\Builder\WalletPass;
+use Jolicode\WalletKit\Builder\WalletPlatformContext;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericClass;
 use Jolicode\WalletKit\Pass\Android\Model\Generic\GenericObject;
+use Jolicode\WalletKit\Pass\Android\Model\Offer\RedemptionChannelEnum;
+use Jolicode\WalletKit\Pass\Apple\Model\Barcode;
+use Jolicode\WalletKit\Pass\Apple\Model\BarcodeFormatEnum;
+use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
 use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -212,23 +219,42 @@ final class IssuanceHelperTest extends TestCase
         (new IssuanceHelper())->samsungDataActionUrl($cardId, $certificateId, $action);
     }
 
-    public function testSamsungAddToWalletUrlAcceptsCdataAtTheLimit(): void
+    public function testSamsungAddToWalletUrlAcceptsTheDocumentedMinimalCouponAboveTwoKilobytes(): void
     {
-        $cdata = str_repeat('a', IssuanceHelper::SAMSUNG_CDATA_MAX_LENGTH);
+        // The Samsung-only coupon of docs/builder-examples.md.
+        $context = (new WalletPlatformContext())->withSamsung(
+            refId: 'coupon-samsung-001',
+            appLinkLogo: 'https://example.com/logo.png',
+            appLinkName: 'Example Shop',
+            appLinkData: 'https://example.com',
+            providerName: 'Example Shop',
+        );
+        $card = WalletPass::offer($context, title: '10% off', provider: 'Example Shop', redemptionChannel: RedemptionChannelEnum::INSTORE)
+            ->addAppleBarcode(new Barcode(altText: 'Promo', format: BarcodeFormatEnum::QR, message: 'SAVE10', messageEncoding: 'utf-8'))
+            ->withGoogleValidityWindow('2026-04-01T00:00:00Z', '2026-06-30T23:59:59Z')
+            ->withSamsungMainImage('https://example.com/coupon.png')
+            ->build()
+            ->samsung();
 
-        self::assertStringEndsWith('#Clip?cdata=' . $cdata, (new IssuanceHelper())->samsungAddToWalletUrl('card-123', $cdata));
-    }
+        $samsungKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_') ?: '';
+        $samsungPublicKeyPath = tempnam(sys_get_temp_dir(), 'wallet_kit_samsung_pub_') ?: '';
+        file_put_contents($samsungKeyPath, TestKeys::rsaPrivateKeyPem());
+        file_put_contents($samsungPublicKeyPath, openssl_pkey_get_details(TestKeys::rsa('second'))['key']);
 
-    public function testSamsungAddToWalletUrlRejectsTooLongCdata(): void
-    {
         try {
-            (new IssuanceHelper())->samsungAddToWalletUrl('card-123', str_repeat('a', 2049));
-            self::fail('SamsungCdataTooLongException expected.');
-        } catch (SamsungCdataTooLongException $e) {
-            self::assertSame(2049, $e->length);
-            self::assertSame(2048, $e->limit);
-            self::assertStringContainsString('samsungDataFetchUrl', $e->getMessage());
+            $payload = BuilderTestSerializerFactory::create()->normalize($card);
+            self::assertIsArray($payload);
+            $cdata = (new SamsungCardTokenizer(new SamsungCredentials('partner-123', $samsungKeyPath, 'YMtt', $samsungPublicKeyPath)))->tokenize('CARD', $payload);
+        } finally {
+            @unlink($samsungKeyPath);
+            @unlink($samsungPublicKeyPath);
         }
+
+        self::assertGreaterThan(2048, \strlen($cdata));
+        self::assertSame(
+            'https://a.swallet.link/atw/v3/card-123#Clip?cdata=' . $cdata,
+            (new IssuanceHelper())->samsungAddToWalletUrl('card-123', $cdata),
+        );
     }
 
     public function testAppleAddToWalletUrlRejectsNonHttps(): void

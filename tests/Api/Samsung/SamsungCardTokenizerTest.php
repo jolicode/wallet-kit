@@ -77,6 +77,25 @@ final class SamsungCardTokenizerTest extends TestCase
         self::assertSame('{"card":{"type":"coupon"}}', $plaintext);
     }
 
+    public function testTokenizeDoesNotEscapeSlashesNorUnicode(): void
+    {
+        $token = (new SamsungCardTokenizer($this->credentials($this->samsungPublicKeyPath)))->tokenize('CARD', ['card' => ['title' => 'Café', 'mainImg' => 'https://example.com/a.png']]);
+
+        self::assertSame('{"card":{"title":"Café","mainImg":"https://example.com/a.png"}}', $this->decryptPayload($token));
+    }
+
+    private function decryptPayload(string $token): string
+    {
+        $jws = explode('.', $token);
+        [$protected, $encryptedKey, $iv, $ciphertext, $tag] = explode('.', Jwt::base64UrlDecode($jws[1]));
+        self::assertTrue(openssl_private_decrypt(Jwt::base64UrlDecode($encryptedKey), $cek, $this->samsungPrivateKey, \OPENSSL_PKCS1_PADDING));
+
+        $plaintext = openssl_decrypt(Jwt::base64UrlDecode($ciphertext), 'aes-128-gcm', $cek, \OPENSSL_RAW_DATA, Jwt::base64UrlDecode($iv), Jwt::base64UrlDecode($tag), $protected);
+        self::assertIsString($plaintext);
+
+        return $plaintext;
+    }
+
     public function testTokenizeWithoutSamsungPublicKeyThrows(): void
     {
         $tokenizer = new SamsungCardTokenizer($this->credentials(null));

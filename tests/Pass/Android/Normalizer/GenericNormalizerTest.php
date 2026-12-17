@@ -244,6 +244,6 @@ final class GenericNormalizerTest extends TestCase
 
         $data = $this->serializer->normalize($class);
 
-        self::assertSame([], $data['classTemplateInfo']);
+        self::assertEquals(new \ArrayObject(), $data['classTemplateInfo'], 'an empty object, {} in JSON');
     }
 }

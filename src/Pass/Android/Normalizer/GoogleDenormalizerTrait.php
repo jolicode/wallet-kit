@@ -63,6 +63,10 @@ trait GoogleDenormalizerTrait
     protected function denormalizeModel(mixed $data, string $class, ?string $format, array $context): object
     {
         $name = substr(strrchr('\\' . $class, '\\') ?: $class, 1);
+        if ($data instanceof \ArrayObject) {
+            // An empty object, as the normalizers produce it.
+            $data = $data->getArrayCopy();
+        }
         if (!\is_array($data)) {
             throw new InvalidPayloadException(\sprintf('Google Wallet "%s" data must be an object, %s given.', $name, get_debug_type($data)));
         }

@@ -21,7 +21,7 @@ class SaveRestrictionsNormalizer implements NormalizerInterface, DenormalizerInt
      * @param SaveRestrictions     $object
      * @param array<string, mixed> $context
      *
-     * @return SaveRestrictionsType
+     * @return SaveRestrictionsType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -35,7 +35,7 @@ class SaveRestrictionsNormalizer implements NormalizerInterface, DenormalizerInt
             $data['restrictToEmailSha256'] = $object->restrictToEmailSha256;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

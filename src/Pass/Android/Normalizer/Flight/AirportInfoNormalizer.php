@@ -24,7 +24,7 @@ class AirportInfoNormalizer implements NormalizerInterface, NormalizerAwareInter
      * @param AirportInfo          $object
      * @param array<string, mixed> $context
      *
-     * @return AirportInfoType
+     * @return AirportInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -46,7 +46,7 @@ class AirportInfoNormalizer implements NormalizerInterface, NormalizerAwareInter
             $data['gate'] = $object->gate;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

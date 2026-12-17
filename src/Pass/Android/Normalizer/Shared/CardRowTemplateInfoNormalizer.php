@@ -24,7 +24,7 @@ class CardRowTemplateInfoNormalizer implements NormalizerInterface, NormalizerAw
      * @param CardRowTemplateInfo  $object
      * @param array<string, mixed> $context
      *
-     * @return CardRowTemplateInfoType
+     * @return CardRowTemplateInfoType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -42,7 +42,7 @@ class CardRowTemplateInfoNormalizer implements NormalizerInterface, NormalizerAw
             $data['threeItems'] = $this->normalizer->normalize($object->threeItems, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

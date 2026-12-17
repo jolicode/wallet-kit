@@ -103,7 +103,7 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
                 issuerName: $this->context->googleIssuerName(),
                 reviewStatus: $this->resolvedGoogleReviewStatus(),
                 hexBackgroundColor: $this->resolvedBackgroundColor(),
-                linksModuleData: $this->common->linksModuleData,
+                linksModuleData: $this->common->googleClassLinksModuleData,
                 appLinkData: $this->common->appLinkData,
                 programLogo: self::googleImage($this->common->googleLogoUri),
                 wideProgramLogo: self::googleImage($this->common->googleWideLogoUri),
@@ -134,7 +134,7 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
     {
         $s = $this->samsungContext();
         $providerName = $this->resolvedSamsungProviderName();
-        $barcode = $this->primarySamsungBarcode() ?? SamsungBarcodeMapper::serialNumber($this->cardNumber);
+        $barcode = $this->primarySamsungBarcode(CardTypeEnum::GIFT_CARD) ?? SamsungBarcodeMapper::serialNumber($this->cardNumber);
         $barcode->pin = $this->pin;
 
         $attributes = new GiftCardAttributes(
@@ -151,6 +151,7 @@ final class GiftCardWalletBuilder extends AbstractWalletBuilder
             fontColor: $this->resolvedSamsungFontColor(),
             mainImg: $this->resolvedSamsungMainImage(),
             noticeDesc: $this->resolvedSamsungNotice(),
+            balance: MoneyHelper::text($this->balance),
         );
 
         return $this->createSamsungCard(CardTypeEnum::GIFT_CARD, CardSubTypeEnum::OTHERS, $attributes);

@@ -7,6 +7,8 @@ namespace Jolicode\WalletKit\Tests\Builder;
 use Jolicode\WalletKit\Builder\GoogleWalletContext;
 use Jolicode\WalletKit\Builder\SamsungWalletContext;
 use Jolicode\WalletKit\Builder\WalletPlatformContext;
+use Jolicode\WalletKit\Exception\InvalidWalletPlatformContextException;
+use Jolicode\WalletKit\Exception\WalletKitInvariantViolationException;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\ReviewStatusEnum;
 use Jolicode\WalletKit\Pass\Android\Model\Shared\StateEnum;
 use PHPUnit\Framework\TestCase;
@@ -62,5 +64,46 @@ final class WalletPlatformContextTest extends TestCase
         self::assertSame('fr', $context->samsungDefaults?->language);
         self::assertSame('ACME', $context->google?->issuerName);
         self::assertSame('fr', $context->samsung?->language);
+    }
+
+    public function testAppleDefaultsDoNotEnableAppleNorFeedTheGoogleIssuerName(): void
+    {
+        $context = (new WalletPlatformContext())
+            ->withAppleDefaults('TEAM', 'pass.com.example', 'https://example.com/wallet/')
+            ->withGoogle('c', 'o');
+
+        self::assertFalse($context->hasApple());
+        self::assertSame('TEAM', $context->appleDefaults?->teamIdentifier);
+
+        $this->expectException(WalletKitInvariantViolationException::class);
+        $context->googleIssuerName();
+    }
+
+    public function testEmptyAppleOrganizationNameIsNotUsedAsGoogleIssuerName(): void
+    {
+        $context = (new WalletPlatformContext())
+            ->withApple('TEAM', 'pass.com.example', 'S1', '', 'Desc')
+            ->withGoogle('c', 'o');
+
+        $this->expectException(WalletKitInvariantViolationException::class);
+        $context->googleIssuerName();
+    }
+
+    public function testWithAppleFallsBackToTheDefaults(): void
+    {
+        $context = (new WalletPlatformContext())
+            ->withAppleDefaults('TEAM', 'pass.com.example', 'https://example.com/wallet/', 'token-token-token-1')
+            ->withApple(null, null, 'S1', 'Org', 'Desc');
+
+        self::assertSame('TEAM', $context->apple?->teamIdentifier);
+        self::assertSame('pass.com.example', $context->apple->passTypeIdentifier);
+        self::assertSame('https://example.com/wallet/', $context->apple->webServiceURL);
+        self::assertSame('token-token-token-1', $context->apple->authenticationToken);
+    }
+
+    public function testWithAppleWithoutIdentifierThrows(): void
+    {
+        $this->expectException(InvalidWalletPlatformContextException::class);
+        (new WalletPlatformContext())->withApple('TEAM', null, 'S1', 'Org', 'Desc');
     }
 }

@@ -25,7 +25,7 @@ class FirstRowOptionNormalizer implements NormalizerInterface, NormalizerAwareIn
      * @param FirstRowOption       $object
      * @param array<string, mixed> $context
      *
-     * @return FirstRowOptionType
+     * @return FirstRowOptionType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -39,7 +39,7 @@ class FirstRowOptionNormalizer implements NormalizerInterface, NormalizerAwareIn
             $data['fieldOption'] = $this->normalizer->normalize($object->fieldOption, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

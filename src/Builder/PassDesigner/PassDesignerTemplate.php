@@ -226,7 +226,8 @@ final class PassDesignerTemplate
 
     /**
      * Sets the value of a field, e.g. a placeholder like "DOG_NAME". Dates are written in ISO 8601,
-     * as Wallet expects for fields with a dateStyle.
+     * as Wallet expects for fields with a dateStyle. The field's attributedValue (rich text, e.g. a link),
+     * which Apple Wallet shows instead of the value, is removed: it would still show the template's text.
      *
      * @throws UnknownTemplateFieldException
      */
@@ -235,6 +236,7 @@ final class PassDesignerTemplate
         $copy = clone $this;
         $field = $copy->findField($key);
         $field->value = $value instanceof \DateTimeInterface ? $value->format(\DATE_ATOM) : $value;
+        $field->attributedValue = null;
         if (null !== $changeMessage) {
             $field->changeMessage = $changeMessage;
         }

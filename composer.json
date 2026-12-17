@@ -40,6 +40,7 @@
         "symfony/messenger": "Required for throttled bulk operations",
         "symfony/console": "Required for the wallet-kit:pending-operations:recover command",
         "doctrine/orm": "Required for default PassRegistration and PendingOperation Doctrine repositories",
+        "doctrine/doctrine-bundle": "Required for the bundle's throttled bulk operations (the Doctrine pending-operation repository needs its entity manager service)",
         "symfony/lock": "Makes Google callback nonce and Samsung x-request-id deduplication atomic across servers (shared lock store)",
         "ext-openssl": "Required for Apple .pkpass signing and JWT generation",
         "ext-zip": "Required for Apple .pkpass packaging"

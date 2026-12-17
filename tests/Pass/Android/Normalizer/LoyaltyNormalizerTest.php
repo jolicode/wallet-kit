@@ -297,6 +297,6 @@ final class LoyaltyNormalizerTest extends TestCase
             'merchantSigninInfo' => ['signinWebsite' => ['uri' => 'https://example.com/signin']],
             'state' => 'LIVE',
         ], $data['discoverableProgram']);
-        self::assertSame([], $data['classTemplateInfo']);
+        self::assertEquals(new \ArrayObject(), $data['classTemplateInfo'], 'an empty object, {} in JSON');
     }
 }

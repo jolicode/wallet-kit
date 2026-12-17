@@ -25,7 +25,7 @@ class UpcomingPassImageNormalizer implements NormalizerInterface, NormalizerAwar
      * @param UpcomingPassImage    $object
      * @param array<string, mixed> $context
      *
-     * @return UpcomingPassImageType
+     * @return UpcomingPassImageType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -43,7 +43,7 @@ class UpcomingPassImageNormalizer implements NormalizerInterface, NormalizerAwar
             $data['reuseExisting'] = $object->reuseExisting;
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     protected function denormalizationListTypes(): array

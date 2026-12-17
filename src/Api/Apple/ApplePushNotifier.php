@@ -17,6 +17,9 @@ final class ApplePushNotifier
     private const PRODUCTION_HOST = 'https://api.push.apple.com';
     private const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
 
+    /** APNs device tokens are hexadecimal (64 characters today, up to 200 tomorrow). */
+    private const DEVICE_TOKEN_PATTERN = '/\A[0-9a-fA-F]{64,200}\z/';
+
     private readonly ApnsAuthenticatorInterface $authenticator;
 
     private readonly bool $sandbox;
@@ -48,7 +51,9 @@ final class ApplePushNotifier
     /**
      * Transport failures (DNS, connection reset, timeout…) are reported as an
      * ApnsPushResponse with status 0 (see ApnsPushResponse::transportFailure()),
-     * never thrown.
+     * never thrown. A malformed device token (not 64 to 200 hexadecimal
+     * characters) is not sent: it is answered like APNs would, HTTP 400
+     * "BadDeviceToken".
      */
     public function sendUpdateNotification(string $pushToken, string $passTypeId, ?ApnsPushOptions $options = null): ApnsPushResponse
     {
@@ -60,6 +65,9 @@ final class ApplePushNotifier
      * answered 403 "ExpiredProviderToken" and the authenticator can refresh its
      * credentials (the JWT is re-minted, once per batch), those pushes are
      * retried once, concurrently.
+     *
+     * Malformed device tokens are not sent: each is answered HTTP 400
+     * "BadDeviceToken", like APNs would.
      *
      * @param string[] $pushTokens
      *
@@ -106,7 +114,9 @@ final class ApplePushNotifier
     {
         $responses = [];
         foreach ($pushTokens as $i => $pushToken) {
-            $responses[$i] = $this->trySendRequest($pushToken, $passTypeId, $options);
+            $responses[$i] = 1 === preg_match(self::DEVICE_TOKEN_PATTERN, $pushToken)
+                ? $this->trySendRequest($pushToken, $passTypeId, $options)
+                : new ApnsPushResponse($pushToken, 400, 'BadDeviceToken');
         }
 
         $results = [];
@@ -142,7 +152,7 @@ final class ApplePushNotifier
     private function sendRequest(string $pushToken, string $passTypeId, ?ApnsPushOptions $options): ResponseInterface
     {
         $host = $this->sandbox ? self::SANDBOX_HOST : self::PRODUCTION_HOST;
-        $url = $host . '/3/device/' . $pushToken;
+        $url = $host . '/3/device/' . rawurlencode($pushToken);
 
         $requestOptions = $this->authenticator->getRequestOptions($passTypeId);
         $authHeaders = $requestOptions['headers'] ?? [];

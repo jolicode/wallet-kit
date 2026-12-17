@@ -25,7 +25,7 @@ class EventDateTimeNormalizer implements NormalizerInterface, NormalizerAwareInt
      * @param EventDateTime        $object
      * @param array<string, mixed> $context
      *
-     * @return EventDateTimeType
+     * @return EventDateTimeType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -51,7 +51,7 @@ class EventDateTimeNormalizer implements NormalizerInterface, NormalizerAwareInt
             $data['customDoorsOpenLabel'] = $this->normalizer->normalize($object->customDoorsOpenLabel, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

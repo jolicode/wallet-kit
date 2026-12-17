@@ -26,7 +26,7 @@ $googlePair = $built->google();
 $samsungCard = $built->samsung();
 ```
 
-`load()` reads the template once. Templates are **immutable**: every `with*()` call returns a copy, so you can keep one loaded template and personalize it for each holder.
+`load()` reads the template once. Templates are **immutable**: every `with*()` call returns a copy, so you can keep one loaded template and personalize it for each holder. `withFieldValue()` also removes the field's `attributedValue` (rich text such as a link), which Apple Wallet would otherwise show instead of the new value.
 
 ## Pass styles and builders
 
@@ -52,7 +52,8 @@ A flight that lacks the required semantic tags throws `InvalidPassDesignerTempla
 **Apple** — the pass *is* the template: the same style, fields, colors, images, and every other `pass.json` key, including the iOS 27 ones (`posterGeneric`, `footerFields`, `featuredActions`, `stripColor`, `logoSymbolName`). Three things come from elsewhere:
 
 - From the context: the identity (`teamIdentifier`, `passTypeIdentifier`, `serialNumber`, `organizationName`, `description`), the web service URL and the authentication token.
-- From the builder: whatever you set on it after `toBuilder()`, e.g. `withBackgroundColor()`, `addAppleBarcode()` or `mutateApple()`.
+- From the builder: whatever you set on it after `toBuilder()`, e.g. `withBackgroundColor()`, `addAppleBarcode()` or `mutateApple()`. On a generic template, `withPassStructure()` replaces the template's fields (the style stays the template's).
+- The fields are the template's: the vertical setters (`withTicketHolderName()`, `withSeat()`, `withRoute()`…) fill the Google and Samsung payloads and the Apple semantic tags, not the Apple fields. To change what Apple shows, set the field on the template (`withFieldValue()`, `withFieldLabel()`) or edit it in `mutateApple()`.
 - Barcodes, colors, dates, locations, beacons, `nfc`, `logoText`, `relevantDate`, `sharingProhibited` and `preferredStyleSchemes` are seeded on the builder from the template, so the builder's own setters (`withAppleLogoText()`, `addAppleBeacon()`…) override them.
 - Semantic tags are layered key by key: the template's tags, then the tags the vertical derives from its setters (e.g. `withBalance()` on a gift card sets `balance`), then `withAppleSemantics()`.
 
@@ -68,6 +69,8 @@ Each `build()` gets its own copy of the template's objects: changing one built p
 
 - Back fields become the notice.
 - The images (logo, main image), the barcode, the colors and the dates are mapped too.
+
+A flight or transit date of the semantic tags without a UTC offset (`2027-05-10T10:30:00`) is read in the time zone of its `departureLocationTimeZone` (departure and boarding) or `destinationLocationTimeZone` (arrival) tag; an offset in the date wins. This gives the right Samsung timestamps and UTC offsets.
 
 Field values are formatted roughly as Wallet shows them: an amount with its `currencyCode`, `PKNumberStylePercent` as a percentage, and dates according to their `dateStyle` / `timeStyle`.
 
@@ -102,7 +105,7 @@ Images read from a folder are checked against the same size limits as ZIP entrie
 
 `localizations()` returns the `pass.strings` of each locale, which you pass to the packager. Apple then translates the pass on the device.
 
-Google and Samsung payloads are built in one language. Pass `locale:` to show the texts of a `pass.strings` (labels and values that are keys of that file). Without `locale:`, the template's development region (from `tooling.json`) is used, else `en`, else the first localization, so localization keys are never shown as is. Texts without a translation stay as they are:
+Google and Samsung payloads are built in one language. Pass `locale:` to show the texts of a `pass.strings` (labels and values that are keys of that file, and the `organizationName`, `description` and barcode `altText` when they are keys). Without `locale:`, the template's development region (from `tooling.json`) is used, else `en`, else the first localization, so localization keys are never shown as is. Texts without a translation stay as they are:
 
 ```php
 $built = $template->toBuilder($context, $images, locale: 'fr')->build();

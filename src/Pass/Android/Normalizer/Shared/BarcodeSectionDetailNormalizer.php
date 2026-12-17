@@ -24,7 +24,7 @@ class BarcodeSectionDetailNormalizer implements NormalizerInterface, NormalizerA
      * @param BarcodeSectionDetail $object
      * @param array<string, mixed> $context
      *
-     * @return BarcodeSectionDetailType
+     * @return BarcodeSectionDetailType|\ArrayObject<string, never>
      */
     public function normalize(mixed $object, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -34,7 +34,7 @@ class BarcodeSectionDetailNormalizer implements NormalizerInterface, NormalizerA
             $data['fieldSelector'] = $this->normalizer->normalize($object->fieldSelector, $format, $context);
         }
 
-        return $data;
+        return [] === $data ? new \ArrayObject() : $data;
     }
 
     /**

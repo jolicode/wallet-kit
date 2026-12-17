@@ -265,13 +265,13 @@ $built = WalletPass::offer(
         message: 'PROMO-2026-04',
         messageEncoding: 'iso-8859-1',
     ))
-    ->withGoogleValidityWindow('2026-04-01T00:00:00', '2026-06-30T23:59:59')
+    ->withGoogleValidityWindow('2026-04-01T00:00:00+02:00', '2026-06-30T23:59:59+02:00')
     ->withDetails('Valid on any hot drink.')       // Google class details, Apple secondary field
     ->withFinePrint('One per customer and visit.') // Google class finePrint, Apple back field
     ->build();
 ```
 
-The Samsung coupon `expiry` is the end of the Google validity window, else the Apple expiration date (`withAppleExpiration()`).
+The Samsung coupon `expiry` is the end of the Google validity window, else the Apple expiration date (`withAppleExpiration()`). Give dates with a UTC offset: Samsung reads a date without one as UTC, and both setters throw an `InvalidDateException` for a date they can't parse. The provider is the first secondary field on Apple, which shows a single primary field (the offer).
 
 ---
 
@@ -537,10 +537,11 @@ These methods come from [`CommonWalletBuilderTrait`](../src/Builder/CommonWallet
 | `withAppleLogoText` / `withAppleSharingProhibited` | Apple `logoText` and `sharingProhibited`. |
 | `withApplePreferredStyleSchemes` | Apple `preferredStyleSchemes` (iOS 26+), e.g. `['posterEventTicket', 'eventTicket']` for a poster event ticket with a classic fallback. |
 | `withAppleAppLaunchUrl` / `withAppleAssociatedStoreIdentifiers` | Associated app hints (Apple). |
-| `withAppleExpiration` | Apple expiration / voided. Also sets the Samsung card `state` (see below). |
-| `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window. |
+| `withAppleExpiration` | Apple expiration / voided. Also sets the Samsung card `state` (see below). A date without a UTC offset is read as UTC; an unparsable one throws `InvalidDateException`. |
+| `withGoogleValidTimeInterval` / `withGoogleValidityWindow` | Google validity window (`withGoogleValidityWindow(null, null)` removes it; an unparsable date throws `InvalidDateException`). |
 | `withGoogleReviewStatus` / `withGoogleObjectState` | Overrides context defaults for Google class/object lifecycle. |
-| `withAppLinkData` / `withGoogleLinksModuleData` | Links and app deep links (Google; Apple where mapped). |
+| `withAppLinkData` / `withGoogleLinksModuleData` | App deep links, and links on the Google **object** (only this holder sees them). |
+| `withGoogleClassLinksModuleData` | Links on the Google **class**, shown on every pass of the class (FAQ, terms…). |
 | `withSamsungMainImage` / `withSamsungLogo` / `withSamsungNotice` | Samsung `mainImg`, `logoImage`/`providerLogo` (dark/light variants default to the main URL) and `noticeDesc` (defaults to the Apple description). |
 | `addGoogleMessage` / `addGoogleImageModule` / `addGoogleTextModule` | Google messages and modules, on the object (default) or on the class (`onClass: true`). |
 | `withGoogleSmartTap` | Google Smart Tap redemption value (object) and redemption issuers (class). |
@@ -566,8 +567,12 @@ Each platform rejects payloads with missing required fields, so the builder thro
 | Samsung | Offer (coupon) | `withSamsungMainImage()`, validity window end or `withAppleExpiration()` (expiry) |
 | Samsung | Event ticket | `withSamsungMainImage()`, `withSamsungLogo()`, `withTicketNumber()`, `withEventDateTime()` or validity start, a notice, and `withSamsungSubType()` only takes the ticket sub-types (`InvalidPayloadException` otherwise) |
 | Samsung | Generic | `withSamsungMainImage()`, a notice |
-| Samsung | Flight | `withSamsungLogo()`, a seat number (`BoardingAndSeatingInfo::$seatNumber`), a confirmation code, `withLocalScheduledDepartureDateTime()` or a validity window start, origin and destination names (airport name override or IATA code) |
+| Samsung | Flight | `withSamsungLogo()`, a seat number and class (`BoardingAndSeatingInfo::$seatNumber` / `$seatClass`), a confirmation code, a flight number, `withLocalScheduledDepartureDateTime()` or a validity window start, `withArrivalDateTime()` or a validity window end, origin and destination names (airport name override or IATA code), origin and destination IATA codes and the origin terminal |
 | Samsung | Transit | `withLogo()` or `withSamsungLogo()`, `withSeatNumber()`, `withTicketNumber()` |
+
+### Samsung barcodes
+
+The Samsung barcode is the first Apple barcode (`addAppleBarcode()`). Event tickets, generic cards and reservations only render `CODE_128` and `QR_CODE`, boarding passes `CODE_128`, `AZTEC`, `DATA_MATRIX`, `PDF_417` and `QR_CODE`: another format becomes a QR code holding the same message. The Samsung event ticket also gets the seat (`Section 104, Row K, Seat 12` from `withSeat()`), the gate (`entrance`) and the venue (`locations`); gift cards and loyalty cards get their `balance` (`12.5 EUR`, `120`). Flights are titled with the carrier code and flight number (`Flight AF412`, also the `vehicleNumber`).
 
 ### Samsung card state
 
