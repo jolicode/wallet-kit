@@ -12,7 +12,6 @@ use Jolicode\WalletKit\Api\Auth\AppleApnsJwtProvider;
 use Jolicode\WalletKit\Api\Credentials\AppleCredentials;
 use Jolicode\WalletKit\Tests\Support\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -34,7 +33,7 @@ final class ApplePushNotifierTest extends TestCase
         @unlink($this->p8KeyPath);
     }
 
-    private function createNotifier(MockHttpClient $httpClient, bool $sandbox = false): ApplePushNotifier
+    private function createNotifier(MockHttpClient $httpClient): ApplePushNotifier
     {
         $credentials = new AppleCredentials(
             certificatePath: '/dummy/cert.p12',
@@ -43,11 +42,8 @@ final class ApplePushNotifierTest extends TestCase
             apnsKeyId: 'KEYID123',
             apnsTeamId: 'TEAMID456',
         );
-        $jwtProvider = new AppleApnsJwtProvider($credentials);
 
-        return $sandbox
-            ? new ApplePushNotifier($httpClient, $jwtProvider, true)
-            : new ApplePushNotifier($httpClient, $jwtProvider);
+        return new ApplePushNotifier($httpClient, new AppleApnsJwtProvider($credentials));
     }
 
     public function testSendUpdateNotificationSuccessful(): void
@@ -111,22 +107,14 @@ final class ApplePushNotifierTest extends TestCase
         self::assertCount(1, $urls);
     }
 
-    #[IgnoreDeprecations]
-    public function testSandboxIsDeprecatedButStillHonoured(): void
+    public function testSandboxArgumentIsRemoved(): void
     {
-        $this->expectUserDeprecationMessageMatches('/"\$sandbox" argument of ".*ApplePushNotifier" is deprecated/');
+        $parameters = array_map(
+            static fn (\ReflectionParameter $parameter): string => $parameter->getName(),
+            (new \ReflectionMethod(ApplePushNotifier::class, '__construct'))->getParameters(),
+        );
 
-        $lastUrl = null;
-        $httpClient = new MockHttpClient(function ($method, $url) use (&$lastUrl) {
-            $lastUrl = $url;
-
-            return new MockResponse('', ['http_code' => 200]);
-        });
-
-        $notifier = $this->createNotifier($httpClient, sandbox: true);
-        $notifier->sendUpdateNotification('746f6b656e000000000000000000000000000000000000000000000000000000', 'pass.com.example');
-
-        self::assertStringContainsString('api.sandbox.push.apple.com', $lastUrl);
+        self::assertSame(['httpClient', 'authenticator'], $parameters);
     }
 
     public function testProductionUsesCorrectHost(): void

@@ -90,7 +90,6 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service('http_client'),
             service('wallet_kit.apple.apns_authenticator'),
-            param('wallet_kit.apple.apns_sandbox'),
         ])
     ;
     $services->alias(ApplePushNotifier::class, 'wallet_kit.apple.push_notifier');

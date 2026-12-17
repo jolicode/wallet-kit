@@ -131,7 +131,6 @@ Defaults of the optional keys (batch defaults are listed under [Throttled bulk o
 | `apple` | `wwdrCertificatePath`, `apnsKeyPath`, `apnsKeyId`, `apnsTeamId`, `apnsCertificatePath`, `apnsCertificatePassword`, `teamIdentifier`, `passTypeIdentifier` | `null` |
 | `apple` | `apnsAuth` | `null` (`jwt` when `apnsKeyPath`, `apnsKeyId` and `apnsTeamId` are all set, `certificate` otherwise) |
 | `apple` | `strictImageValidation` | `false` |
-| `apple` | `apnsSandbox` | `false`. **Deprecated**: pass update pushes only work in production. `true` still selects the sandbox host until 2.0 |
 | `google` | `issuerId` | `null` (callbacks are rejected) |
 | `google` | `callbackKeysUrl` | `https://pay.google.com/gp/m/issuer/keys` |
 | `google` | `secretToken` | `null` (no `?token=` check) |
@@ -246,8 +245,6 @@ The handler, the dispatchers and the recover and retry commands use the `messeng
 
 The handler finds processors through a service locator indexed by the `platform` attribute of the `wallet_kit.pending_operation_processor` tag. A processor is only built when a batch of its platform is processed, so a platform whose processor can't be built (an unreadable key file, for example) doesn't stop the others. To use your own processor, tag it with a `platform` (`apple`, `google` or `samsung`) and remove or decorate the bundle's processor for that platform: [`PendingOperationProcessorPass`](../src/Bundle/DependencyInjection/Compiler/PendingOperationProcessorPass.php) rejects a tag without a valid `platform` and two processors for the same platform.
 
-> **Behaviour change:** the handler's third argument is now a PSR container of processors keyed by platform (it was an iterable of processors), and the processor tag requires a `platform` attribute.
-
 The public API services (credentials, authenticators, clients, packagers, push notifier, save link generator, card tokenizer, issuance helper, context factory, dispatchers, repositories) have class or interface aliases, so you can type-hint them directly for injection. The per-pass-type Apple services, processors, callback verifiers, nonce store and Messenger handler are only available by service ID. Controller aliases are public: the routes reference the controllers by class name.
 
 Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php`](../src/Bundle/Resources/config/apple.php), [`google.php`](../src/Bundle/Resources/config/google.php), [`samsung.php`](../src/Bundle/Resources/config/samsung.php), [`throttling.php`](../src/Bundle/Resources/config/throttling.php) (+ `throttling_{apple,google,samsung,command}.php`)
@@ -262,7 +259,7 @@ Source: [`context.php`](../src/Bundle/Resources/config/context.php), [`apple.php
 - **Google** (when `google` is configured): `issuerName`, `defaultReviewStatus` and `defaultObjectState`.
 - **Samsung** (when `samsung` is configured): `language`, `providerName`, `appLinkLogo`, `appLinkName` and `appLinkData`.
 
-The Apple serial number, organization name and description, Google class and object ids and the Samsung `refId` are per pass, so these defaults don't enable any platform on their own: they are stored in `WalletPlatformContext::$appleDefaults` / `$googleDefaults` / `$samsungDefaults` (see `withAppleDefaults()` / `withGoogleDefaults()` / `withSamsungDefaults()`) and fill every argument you leave out (`null`) of `withApple()` / `withGoogle()` / `withSamsung()`. A Google-only or Samsung-only pass built from the factory's context therefore has no Apple part:
+The Apple serial number, organization name and description, Google class and object ids and the Samsung `refId` are per pass, so these defaults don't enable any platform on their own: they are stored in `WalletPlatformContext::$appleDefaults` / `$googleDefaults` / `$samsungDefaults` (see `withAppleDefaults()` / `withGoogleDefaults()` / `withSamsungDefaults()`) and fill every argument you leave out (`null`) of `withApple()` / `withGoogle()` / `withSamsung()`; without a configured default, Google falls back to `UNDER_REVIEW` / `ACTIVE` and Samsung to `en`. A Google-only or Samsung-only pass built from the factory's context therefore has no Apple part:
 
 ```php
 $context = $this->contextFactory->createContext()
@@ -273,9 +270,7 @@ $context = $this->contextFactory->createContext()
 
 `withApple()` throws an `InvalidWalletPlatformContextException` when the team or pass type identifier is neither given nor configured.
 
-Explicit arguments still win.
-
-> **Behaviour change:** the `defaultReviewStatus` / `defaultObjectState` arguments of `withGoogle()` and the `language` argument of `withSamsung()` are now nullable (`null` = the configured default, then `UNDER_REVIEW` / `ACTIVE` / `en`). Since 2.0, the Apple defaults no longer enable Apple either: call `withApple()` for every Apple pass.
+Explicit arguments win.
 
 ```php
 use Jolicode\WalletKit\Bundle\WalletContextFactory;
@@ -464,20 +459,9 @@ php bin/console wallet-kit:registrations:restore --dry-run                      
 php bin/console wallet-kit:registrations:restore --pass-type=pass.com.example.event --reason=DeviceTokenNotForTopic
 ```
 
-Existing tables need the two columns:
-
-```sql
--- PostgreSQL
-ALTER TABLE wallet_kit_pass_registration ADD disabled_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD disabled_reason VARCHAR(64) DEFAULT NULL;
--- MySQL / MariaDB
-ALTER TABLE wallet_kit_pass_registration ADD disabled_at DATETIME DEFAULT NULL, ADD disabled_reason VARCHAR(64) DEFAULT NULL;
-```
-
 A `410 Unregistered` still deletes the registrations (the device removed the pass).
 
 `registered_at` is stored in UTC, whatever the server's timezone: on an APNs 410, it is compared with the UTC `timestamp` of the answer, and only registrations made before it are removed. The column has no timezone, so `PassRegistration::getRegisteredAt()` on a row read back from the database carries PHP's default timezone: reinterpret its date and time as UTC when the server does not run in UTC.
-
-> **Upgrading:** earlier versions stored `registered_at` in the server's local time. Existing rows stay off by the server's UTC offset until their devices register again (or rotate their push token). On a server ahead of UTC (Europe, Asia), an APNs 410 may then keep a registration made up to that offset before the token went inactive: the next push removes it. On a server behind UTC (the Americas), a 410 may remove a registration made up to that offset after it: the device registers again on its next pass update. To fix them at once, shift the existing rows by the offset with a migration (subtract one hour from `registered_at` for a server in UTC+1; mind daylight saving time). A server running in UTC has nothing to do.
 
 #### Doctrine mapping
 
@@ -499,8 +483,6 @@ doctrine:
 Adjust `dir` if the library is installed somewhere else.
 
 The entities set explicit snake_case column names (`device_id`, `batch_group_id`, `processing_started_at`, ...), which the indexes and the repositories' SQL rely on, so they work with any Doctrine naming strategy.
-
-> **Upgrading:** earlier versions relied on an underscore naming strategy instead. If your app used one (such as `underscore_number_aware`, the DoctrineBundle recipe default), the schema is unchanged, except that the two `wallet_kit_pending_operation` indexes now have explicit names, so a migration diff renames them. If it didn't, generate a migration: the columns are renamed from camelCase to snake_case.
 
 Then create the tables. Generate a migration (`php bin/console doctrine:migrations:diff`) rather than using `doctrine:schema:update` in production.
 
@@ -1037,13 +1019,11 @@ $batchGroupId = $samsungDispatcher->dispatchBulkSendNotification([
 ]);
 ```
 
-Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, `add_card_for_user` → `{cardId, cardData, account}` and `update_card_for_user` → `{cardId, cardData}`. Operations queued with the old payloads (`card`, or `eventId` / `type`) are recorded as failures.
+Operation types handled by [`SamsungApiProcessor`](../src/Bundle/Processor/SamsungApiProcessor.php): `create` → `{cardTemplate}`, `update` → `{cardId, cardTemplate}`, `push` → `{cardId, cardType, refId, state, fields?, cc2? | callback?}` (an [Update Notification](samsung.md#update-and-cancel-notifications), routed with `cc2` on the public domain or the private `callback` domain), `cancel` → `{cardId, cardType, entries, cc2? | callback?}`, `send_notification` → `{cardId, templateId, refIds, variables, cc2? | callback?}`, `add_card_for_user` → `{cardId, cardData, account}` and `update_card_for_user` → `{cardId, cardData}`.
 
 `dispatchBulkPush()`, `dispatchBulkCancel()`, `dispatchBulkSendNotification()` and `dispatchBulkUpdateCardForUser()` throw an `\InvalidArgumentException` implementing `WalletKitException`, and queue nothing, when a required key is missing, `entries` / `refIds` is empty, `cardType` is unknown, neither `cc2` nor `callback` is given (`InvalidPendingOperationException`), `cc2` is not a two-letter code (`InvalidSamsungServerEndpointException`), or the `callback` host is not in `samsung.callback.allowedHosts` (`InvalidSamsungCallbackUrlException`).
 
 `dispatchBulkAddCardForUser()` normalizes a [`Card`](../src/Pass/Samsung/Model/Card.php) `cardData` with the bundle serializer, drops the `null` values of every `cardData`, then checks that the card has `type`, `subType` and a non-empty `data` list whose entries have `refId`, `createdAt`, `updatedAt`, `language` and `attributes`. A missing `cardId` or key throws an [`InvalidPayloadException`](../src/Exception/InvalidPayloadException.php) (an `\InvalidArgumentException` implementing `WalletKitException`) and queues nothing.
-
-> **Behaviour change:** `dispatchBulkAddCardForUser()` used to queue `cardData` as given, `null` values included, and accepted incomplete cards that Samsung then refused at processing time.
 
 **Empty lists.** Every `dispatchBulk*()` method of `ThrottledGoogleDispatcher` and `ThrottledSamsungDispatcher` called with an empty list queues nothing and dispatches no message (the returned batch group id matches no operation), like the `ThrottledPushDispatcher` methods, which return `0`.
 
@@ -1072,8 +1052,6 @@ Each operation is accounted individually: successes are removed, failures go bac
 `401`, `403`, `5xx` and transport errors stay retryable: fixing credentials or waiting for the platform lets them through. A custom processor reports a permanent failure with `ProcessResult::addFailure($operation, $error, permanent: true)`, or throws [`PermanentOperationFailureException`](../src/Exception/Api/PermanentOperationFailureException.php) to fail its whole batch at once.
 
 **Platform without a processor.** When a processing message arrives for a platform no processor is registered for (the platform was removed from the configuration), its batch group is marked failed with the error `No processor is registered for platform "…"`, so it shows up in [`wallet-kit:pending-operations:list`](#failed-operations). When a processor exists but can't be built (an unreadable key, for example), nothing is claimed and the group is tried again 5 minutes later (or after the batch interval when longer): fixing the configuration loses nothing.
-
-> **Behaviour change:** single Google operations (`create_class`, `update_object`…) and all Samsung operations used to be recorded as successes whatever the HTTP status. Refused calls are now retried and eventually marked failed.
 
 No claimed operation is left in `processing`:
 
@@ -1136,16 +1114,7 @@ Each batch group is processed by one **loop**: the handler claims up to `batchSi
 
 The recover and retry commands only dispatch the groups without a valid lease (`findPendingBatchGroups(onlyWithoutActiveLoop: true)`).
 
-> **Upgrading:** the loop lease needs a new table. With the [Doctrine mapping](#doctrine-mapping) of the bundle's entity directory, `doctrine:migrations:diff` generates it; otherwise create it by hand:
->
-> ```sql
-> -- PostgreSQL
-> CREATE TABLE wallet_kit_pending_operation_loop_lease (batch_group_id VARCHAR(255) NOT NULL, lease_token VARCHAR(64) NOT NULL, lease_until TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (batch_group_id));
-> -- MySQL / MariaDB / SQLite
-> CREATE TABLE wallet_kit_pending_operation_loop_lease (batch_group_id VARCHAR(255) NOT NULL, lease_token VARCHAR(64) NOT NULL, lease_until DATETIME NOT NULL, PRIMARY KEY (batch_group_id));
-> ```
->
-> Messages queued before the upgrade carry no token: each starts a loop only if no other holds the lease, so the chains that piled up before collapse into one per group.
+The leases live in the `wallet_kit_pending_operation_loop_lease` table, created with the bundle's other tables (see [Doctrine mapping](#doctrine-mapping)).
 
 ### Database locking
 
@@ -1280,11 +1249,7 @@ The same applies to [`PendingOperationRepositoryInterface`](../src/Bundle/Reposi
 - `failPendingBatchGroup()`: fails the `pending` and `processing` operations of a batch group (platform without a processor);
 - `findFailed()`, `countFailed()`, `retryFailed()` and `purgeFailed()`, used by the [failed operations](#failed-operations) commands.
 
-`enqueue()` must write only the operations it is given. The Doctrine implementation inserts them with DBAL and sets their `id` (generated beforehand when the entity's id generator is not post-insert, such as a `SEQUENCE` on PostgreSQL or Oracle; read back with `lastInsertId()` for identity / auto-increment columns); it no longer calls `EntityManager::flush()`, so the application's pending changes are not written as a side effect.
-
-> **Behaviour change:** `PendingOperationRepositoryInterface` has two more methods, `acquireLoopLease()` and `releaseLoopLease()`, and `findPendingBatchGroups()` takes an `$onlyWithoutActiveLoop` argument.
-
-> **Behaviour change:** `PendingOperationRepositoryInterface` has five new methods, and the operations passed to `DoctrinePendingOperationRepository::enqueue()` are no longer managed by the entity manager.
+`enqueue()` must write only the operations it is given. The Doctrine implementation inserts them with DBAL and sets their `id` (generated beforehand when the entity's id generator is not post-insert, such as a `SEQUENCE` on PostgreSQL or Oracle; read back with `lastInsertId()` for identity / auto-increment columns); it doesn't call `EntityManager::flush()`, so the application's pending changes are not written as a side effect, and the operations it is given are not managed by the entity manager.
 
 ---
 

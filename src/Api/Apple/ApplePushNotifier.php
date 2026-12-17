@@ -15,37 +15,27 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class ApplePushNotifier
 {
     private const PRODUCTION_HOST = 'https://api.push.apple.com';
-    private const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
 
     /** APNs device tokens are hexadecimal (64 characters today, up to 200 tomorrow). */
     private const DEVICE_TOKEN_PATTERN = '/\A[0-9a-fA-F]{64,200}\z/';
 
     private readonly ApnsAuthenticatorInterface $authenticator;
 
-    private readonly bool $sandbox;
-
     /**
+     * Pass update pushes only work in the production APNs environment.
+     *
      * @param AppleApnsJwtProvider|ApnsAuthenticatorInterface $authenticator token-based (p8 JWT) or certificate-based
      *                                                                       (pass type certificate, mutual TLS) APNs
      *                                                                       authentication; a JWT provider is wrapped
      *                                                                       in AppleApnsJwtAuthenticator
-     * @param bool|null                                       $sandbox       deprecated: pass update pushes only work
-     *                                                                       in the production environment
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         AppleApnsJwtProvider|ApnsAuthenticatorInterface $authenticator,
-        ?bool $sandbox = null,
     ) {
         $this->authenticator = $authenticator instanceof AppleApnsJwtProvider
             ? new AppleApnsJwtAuthenticator($authenticator)
             : $authenticator;
-
-        if (null !== $sandbox) {
-            trigger_deprecation('jolicode/wallet-kit', '1.1', 'The "$sandbox" argument of "%s" is deprecated and will be removed in 2.0: Apple Wallet pass update pushes only work in the production APNs environment.', self::class);
-        }
-
-        $this->sandbox = true === $sandbox;
     }
 
     /**
@@ -151,8 +141,7 @@ final class ApplePushNotifier
 
     private function sendRequest(string $pushToken, string $passTypeId, ?ApnsPushOptions $options): ResponseInterface
     {
-        $host = $this->sandbox ? self::SANDBOX_HOST : self::PRODUCTION_HOST;
-        $url = $host . '/3/device/' . rawurlencode($pushToken);
+        $url = self::PRODUCTION_HOST . '/3/device/' . rawurlencode($pushToken);
 
         $requestOptions = $this->authenticator->getRequestOptions($passTypeId);
         $authHeaders = $requestOptions['headers'] ?? [];

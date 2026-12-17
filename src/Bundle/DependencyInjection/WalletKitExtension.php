@@ -49,8 +49,6 @@ final class WalletKitExtension extends Extension
             $container->setParameter('wallet_kit.apple.pass_type_identifier', $appleConfig['passTypeIdentifier']);
             $container->setParameter('wallet_kit.apple.apns_certificate_path', $appleConfig['apnsCertificatePath']);
             $container->setParameter('wallet_kit.apple.apns_certificate_password', $appleConfig['apnsCertificatePassword']);
-            // Only a sandbox opt-in reaches the (deprecated) notifier argument.
-            $container->setParameter('wallet_kit.apple.apns_sandbox', true === $appleConfig['apnsSandbox'] ? true : null);
             $container->setParameter('wallet_kit.apple.web_service_url', $appleConfig['webServiceUrl']);
             $container->setParameter('wallet_kit.apple.push_batch_size', $appleConfig['pushBatchSize']);
             $container->setParameter('wallet_kit.apple.strict_image_validation', $appleConfig['strictImageValidation']);

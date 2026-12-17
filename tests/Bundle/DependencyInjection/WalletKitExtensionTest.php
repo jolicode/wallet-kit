@@ -22,7 +22,6 @@ use Jolicode\WalletKit\Bundle\DependencyInjection\WalletKitExtension;
 use Jolicode\WalletKit\Bundle\Messenger\ProcessPendingOperationsHandler;
 use Jolicode\WalletKit\Bundle\Samsung\SamsungActionHandlerInterface;
 use Jolicode\WalletKit\Bundle\WalletKitBundle;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
@@ -84,7 +83,7 @@ final class WalletKitExtensionTest extends TestCase
         self::assertNull($container->getParameter('wallet_kit.apple.apns_team_id'));
         self::assertNull($container->getParameter('wallet_kit.apple.team_identifier'));
         self::assertNull($container->getParameter('wallet_kit.apple.pass_type_identifier'));
-        self::assertNull($container->getParameter('wallet_kit.apple.apns_sandbox'));
+        self::assertFalse($container->hasParameter('wallet_kit.apple.apns_sandbox'));
         self::assertNull($container->getParameter('wallet_kit.apple.apns_certificate_path'));
         self::assertFalse($container->getParameter('wallet_kit.apple.strict_image_validation'));
         // No p8 key: pushes use the pass type certificate.
@@ -597,14 +596,12 @@ final class WalletKitExtensionTest extends TestCase
         $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsKeyPath' => '/k.p8', 'apnsAuth' => 'jwt']]);
     }
 
-    #[IgnoreDeprecations]
-    public function testApnsSandboxIsDeprecated(): void
+    public function testApnsSandboxOptionIsRemoved(): void
     {
-        $this->expectUserDeprecationMessageMatches('/"apnsSandbox" option at path "wallet_kit\.apple" is deprecated/');
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('Unrecognized option "apnsSandbox"');
 
-        $container = $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsSandbox' => true]]);
-
-        self::assertTrue($container->getParameter('wallet_kit.apple.apns_sandbox'));
+        $this->createProcessedContainer(['apple' => ['certificatePath' => '/c.p12', 'certificatePassword' => '', 'apnsSandbox' => true]]);
     }
 
     public function testStrictImageValidationReachesEveryPackager(): void

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Jolicode\WalletKit\Tests\Pass\Apple\Normalizer;
 
+use Jolicode\WalletKit\Exception\InvalidPayloadException;
 use Jolicode\WalletKit\Pass\Apple\Model\PassengerCapabilityEnum;
 use Jolicode\WalletKit\Pass\Apple\Model\SemanticTags;
 use Jolicode\WalletKit\Pass\Apple\Model\TransitSecurityProgramEnum;
 use Jolicode\WalletKit\Tests\Builder\BuilderTestSerializerFactory;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SemanticTagsEnumNormalizerTest extends TestCase
@@ -32,13 +33,57 @@ final class SemanticTagsEnumNormalizerTest extends TestCase
         ], $data);
     }
 
-    #[IgnoreDeprecations]
-    public function testStringsStillWorkButAreDeprecated(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideEnumTags(): iterable
     {
-        $this->expectUserDeprecationMessageMatches('/Passing the string "PKPassengerCapabilityCarryon" to a semantic tag typed with ".*PassengerCapabilityEnum" is deprecated/');
+        yield 'departureLocationSecurityPrograms' => ['departureLocationSecurityPrograms', 'PKTransitSecurityProgramTSAPreCheck'];
+        yield 'destinationLocationSecurityPrograms' => ['destinationLocationSecurityPrograms', 'PKTransitSecurityProgramTSAPreCheck'];
+        yield 'passengerEligibleSecurityPrograms' => ['passengerEligibleSecurityPrograms', 'PKTransitSecurityProgramTSAPreCheck'];
+        yield 'passengerCapabilities' => ['passengerCapabilities', 'PKPassengerCapabilityCarryon'];
+    }
 
-        $data = BuilderTestSerializerFactory::create()->normalize(new SemanticTags(passengerCapabilities: ['PKPassengerCapabilityCarryon']));
+    #[DataProvider('provideEnumTags')]
+    public function testStringsAreRejected(string $tag, string $rawValue): void
+    {
+        /** @phpstan-ignore argument.type */
+        $tags = new SemanticTags(...[$tag => [$rawValue]]);
 
-        self::assertSame(['passengerCapabilities' => ['PKPassengerCapabilityCarryon']], $data);
+        $this->expectException(InvalidPayloadException::class);
+        $this->expectExceptionMessageMatches(\sprintf('/"%s" only takes .+ cases, string given/', $tag));
+
+        BuilderTestSerializerFactory::create()->normalize($tags);
+    }
+
+    public function testCasesOfAnotherEnumAreRejected(): void
+    {
+        /** @phpstan-ignore argument.type */
+        $tags = new SemanticTags(passengerCapabilities: [TransitSecurityProgramEnum::TSA_PRE_CHECK]);
+
+        $this->expectException(InvalidPayloadException::class);
+        $this->expectExceptionMessage(\sprintf('only takes %s cases, %s given', PassengerCapabilityEnum::class, TransitSecurityProgramEnum::class));
+
+        BuilderTestSerializerFactory::create()->normalize($tags);
+    }
+
+    public function testDenormalizeReturnsEnumCases(): void
+    {
+        $tags = BuilderTestSerializerFactory::create()->denormalize([
+            'passengerEligibleSecurityPrograms' => ['PKTransitSecurityProgramCLEAR'],
+            'passengerCapabilities' => ['PKPassengerCapabilityPreboarding'],
+        ], SemanticTags::class);
+
+        self::assertInstanceOf(SemanticTags::class, $tags);
+        self::assertSame([TransitSecurityProgramEnum::CLEAR], $tags->passengerEligibleSecurityPrograms);
+        self::assertSame([PassengerCapabilityEnum::PREBOARDING], $tags->passengerCapabilities);
+    }
+
+    public function testDenormalizeRejectsUnknownValues(): void
+    {
+        $this->expectException(InvalidPayloadException::class);
+        $this->expectExceptionMessage('unknown value "PKPassengerCapabilityTeleport"');
+
+        BuilderTestSerializerFactory::create()->denormalize(['passengerCapabilities' => ['PKPassengerCapabilityTeleport']], SemanticTags::class);
     }
 }

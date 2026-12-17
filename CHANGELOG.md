@@ -1,10 +1,8 @@
 # Changelog
 
-## Unreleased
+## [2.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v2.0.0) - 2026-12-17
 
 ### Fixed — pre-release bug hunt
-
-See [UPGRADE.md](UPGRADE.md#pre-release-fixes-unreleased) for the BC breaks.
 
 - **Apple defaults no longer enable Apple (BC break)** — `withAppleDefaults()` (and `WalletContextFactory` with Apple configured) filled a full Apple context with an empty serial number, organization name and description, so `hasApple()` was true: Google-only passes failed with `InvalidAppleWebServiceException` and the Google issuer name fell back to `''`. The defaults now live in `WalletPlatformContext::$appleDefaults`; `withApple()` takes `null` team and pass type identifiers from them (else `InvalidWalletPlatformContextException`) and keeps their Web Service URL and token. The bundle fills the defaults, and keeps an explicit `apple.webServiceUrl`, without a configured `passTypeIdentifier`.
 - **Builder isolation** — payloads no longer share objects with the builder or with each other: a second `build()` no longer duplicates the fields a `mutateApple()` hook adds, `mutateApple()` no longer changes the Google or Samsung payloads, and builder calls after `build()` no longer reach `samsung()`.
@@ -70,10 +68,12 @@ See [UPGRADE.md](UPGRADE.md#pre-release-fixes-unreleased) for the BC breaks.
 - **Samsung-only builders** — `WalletPass::samsungIdCard()`, `samsungPayAsYouGo()`, `samsungDigitalKey()`, `samsungReservation()`, `samsungTransitCard()` and `samsungClip()`, with sub-type validation.
 - **Samsung models** — `provision.*` (`SamsungProvision`), `idPhoto.format/status` and `document{i}` (`SamsungFile`), event ticket related coupons (`SamsungRelatedCoupon`), date details and reservation `arrival.*` (`SamsungDateDetails`), generic `image1` variants and status, and the barcode keys of boarding pass, digital key, reservation, ticket and transit card shapes.
 
-### Deprecated
+### Removed
 
-- **APNs sandbox** — the `$sandbox` argument of `ApplePushNotifier` and the bundle `apple.apnsSandbox` option: pass update pushes only work in the production environment. `true` still selects the sandbox host until 2.0.
-- **String semantic tag values** — strings in `SemanticTags::$departureLocationSecurityPrograms`, `$destinationLocationSecurityPrograms`, `$passengerEligibleSecurityPrograms` and `$passengerCapabilities`; use the enum cases.
+- **APIs added and deprecated after 1.0.0** — they never shipped in a release, so only installs from the main branch are affected:
+  - the `$sandbox` argument of `ApplePushNotifier`: drop it, pass update pushes always go to the production APNs environment;
+  - the bundle `apple.apnsSandbox` option: remove it from the configuration (it now fails with "Unrecognized option");
+  - `SamsungRequestIdStore::markSeen()`: use `claim()`, and `release()` when processing fails.
 
 ### Security
 
@@ -87,7 +87,7 @@ See [UPGRADE.md](UPGRADE.md#pre-release-fixes-unreleased) for the BC breaks.
 - **Apple `pass.strings` encoding** — strings with non-ASCII characters are written as UTF-16LE with a byte order mark, as Apple asks (ASCII-only files are unchanged); invalid UTF-8 and locales containing `/` are rejected.
 - **Apple `.p12` errors** — the packager (and the APNs certificate authenticator) tells a PEM file, a wrong password, a legacy RC2/3DES P12 refused by OpenSSL 3 and a corrupt file apart, with the OpenSSL errors, instead of always saying "Check the password".
 - **Apple bundle push authentication** — without the three p8 settings, the push notifier now uses the pass type certificate instead of failing to mint a JWT.
-- **Tooling** — `castor-php/php-qa` is pinned to `^0.3.4` (was `dev-main`) and CI pins Castor 1.9.1 (Castor ≥ 1.8 required; after upgrading Castor, remove `.castor/vendor`). PHPStan bumped to 2.4.0.
+- **Tooling** — `castor-php/php-qa` is pinned to `^0.3.4` (was `dev-main`) and CI pins Castor 1.9.1 (Castor ≥ 1.8 required; after upgrading Castor, remove `.castor/vendor`). PHPStan bumped to 2.4.0. **CI** — tests run on PHP 8.3 to 8.6.
 - **Stricter spec checks** — `spec:diff:google --properties` now compares every `@phpstan-type <Name>Type` shape under `src/Pass/Android/Model` (sub-models included, not only the 14 class/object files) and fails on model keys the discovery schema doesn't have ("Extra in PHP", allowlist: `tools/spec/allowlist/google-extra.php`) and on stale allowlist entries. `spec:check:apple` / `spec:check:samsung` also compare what upstream publishes per key — required (Apple `required`, Samsung `(Required)`), coarse JSON type and allowed values (Apple barcode formats, Samsung "Acceptable values") — with the shapes, and record that metadata in the snapshots. Deliberate differences go under `'@meta'` in the allowlists.
 - **Faster tests** — key material is generated once per PHPUnit process (`tests/Support/TestKeys.php`) instead of in every `setUp()`: the suite went from ~51 s to ~2 s locally. PHPUnit now runs in random order and fails on risky tests and warnings.
 - **Spec checks** — `spec:check:apple` and `spec:check:samsung` now compare the models with Apple's and Samsung's published specs (the JSON keysets become upstream snapshots, plus hand-curated allowlists in `tools/spec/allowlist/`) instead of with a file generated from the models themselves. `spec:diff:google --properties` parses multi-line phpstan shapes correctly and fails on missing non-deprecated properties. CI runs all spec commands, and `cs-check` / `phpstan` go through `castor qa:*` again (`castor-php/php-qa` bumped for Castor ≥ 1.8).
@@ -95,7 +95,7 @@ See [UPGRADE.md](UPGRADE.md#pre-release-fixes-unreleased) for the BC breaks.
 - **Google client ID validation** — `patchClassFields()`, `patchObjectFields()`, `addClassMessage()`, `addObjectMessage()` and `modifyLinkedOfferObjects()` (including the linked offer IDs) now reject IDs outside `[A-Za-z0-9._-]` with `\InvalidArgumentException` before any request, like the CRUD methods.
 - **Throttled operations** — Google and Samsung processors now record a non-2xx API response as a failure (it was silently counted as a success). Google adds `patch_class`, `patch_object` and `add_message` operations; Samsung adds `add_card_for_user`.
 - **Bundle controllers** — public aliases by class name, so the shipped route files resolve them.
-- **Pending-operation queue hardening (behaviour change)** — permanent Google / Samsung errors (`400`, `404`, `409` on Google creations, corrupt payloads) fail at once; operations of a platform with no processor are failed instead of staying `pending` forever; processors are built lazily (one broken platform no longer breaks the others; the processor tag needs a `platform` attribute); `DoctrinePendingOperationRepository::enqueue()` no longer flushes the caller's unit of work; `ThrottledGoogleDispatcher::dispatchBulkOperation()` validates the operation type and `fields` before queuing. See [UPGRADE.md](UPGRADE.md).
+- **Pending-operation queue hardening (behaviour change)** — permanent Google / Samsung errors (`400`, `404`, `409` on Google creations, corrupt payloads) fail at once; operations of a platform with no processor are failed instead of staying `pending` forever; processors are built lazily (one broken platform no longer breaks the others; the processor tag needs a `platform` attribute); `DoctrinePendingOperationRepository::enqueue()` no longer flushes the caller's unit of work; `ThrottledGoogleDispatcher::dispatchBulkOperation()` validates the operation type and `fields` before queuing.
 - **Samsung API client and card templates (BC break)** — aligned with the current Samsung Wallet docs. `CardTemplate` drops `templateRefId` (`title` moves first and becomes optional, still required by `createCardTemplate()`) and gains `prtnrCardData`, `prtnrCardState`, `state` (`CardTemplateStateEnum`) and `layout` (`CardTemplateLayout` with header / primary / auxiliary presets, `Pass\Samsung\Model\Template\`); the template body no longer carries `prtnrId` / `cardId` and `CardTemplateNormalizer::PARTNER_ID` / `CARD_ID` are removed (stored payloads with `templateRefId` still denormalize). The `KR` region now calls `/KR/atw/v1/cards/…` for `addCardForUser()` / `updateCardForUser()`. `SamsungApiResponse::isSuccessful()` also requires a `resultCode` of `"0"` when the body has one (bundle operations answering HTTP 200 with another code now fail), with new `getResultCode()`, `getResultMessage()` and `getCardId()`. `addCardForUser()` / `updateCardForUser()` accept a `Card` and no longer double-wrap an already normalized `{"card": …}` envelope; the account is a `SamsungAccount` (`SamsungAccountTypeEnum`) or a `{type, value}` array, validated.
 - **Samsung Add to Wallet link (BC break)** — `IssuanceHelper::samsungAddToWalletUrl()` now builds the documented Data Transmit Link `https://a.swallet.link/atw/v3/{cardId}#Clip?cdata={cdata}` (the former `a.wallet.samsung.com` host is dead) and URL-encodes the token. Invalid card IDs (empty or over 32 characters) and empty tokens throw `\ValueError`.
 - **Samsung reservation `membership` (behaviour change)** is now sent as a JSON-encoded string (`"[\"M1\"]"`), as in Samsung's examples, instead of a JSON array.
@@ -103,9 +103,9 @@ See [UPGRADE.md](UPGRADE.md#pre-release-fixes-unreleased) for the BC breaks.
 
 ### Fixed — payloads now match what Apple, Google and Samsung accept
 
-- **Samsung payloads and builder mapping (BC break)** — Pay-As-You-Go cards no longer send a barcode; required boarding pass, event ticket, coupon and generic keys are required in the models, generic app links are optional; boarding pass dates carry their `*.utcOffset`; flights map departure / arrival / boarding / gate closing times and require the departure, transit gets `withDepartureDateTime()` / `withArrivalDateTime()` / `withBoardingDateTime()`; event tickets get `withIssueDate()` and `withSamsungSubType()`; the card `state` follows the Google object state and the Apple voided / expiration; `data[]` is capped at 6 entries. Samsung validation moves from `build()` to `$built->samsung()`, so Apple / Google callers are no longer blocked by Samsung data. See [UPGRADE.md](UPGRADE.md).
+- **Samsung payloads and builder mapping (BC break)** — Pay-As-You-Go cards no longer send a barcode; required boarding pass, event ticket, coupon and generic keys are required in the models, generic app links are optional; boarding pass dates carry their `*.utcOffset`; flights map departure / arrival / boarding / gate closing times and require the departure, transit gets `withDepartureDateTime()` / `withArrivalDateTime()` / `withBoardingDateTime()`; event tickets get `withIssueDate()` and `withSamsungSubType()`; the card `state` follows the Google object state and the Apple voided / expiration; `data[]` is capped at 6 entries. Samsung validation moves from `build()` to `$built->samsung()`, so Apple / Google callers are no longer blocked by Samsung data.
 
-Builder and normalizer output is now checked against each platform's reference: a pinned copy of the Google Wallet discovery document (rev 20261209), Apple's Wallet Passes key lists, and Samsung's Card Specifications (`tests/Fixtures/`). See [UPGRADE.md](UPGRADE.md) for the migration.
+Builder and normalizer output is now checked against each platform's reference: a pinned copy of the Google Wallet discovery document (rev 20261209), Apple's Wallet Passes key lists, and Samsung's Card Specifications (`tests/Fixtures/`).
 
 - **Google** — class/object pairs in all 7 verticals were rejected by the API. `EventTicketClass.eventName` / `finePrint` are `LocalizedString`; `venue` / `dateTime` are `EventVenue` / `EventDateTime`; `confirmationCodeLabel` is an enum; Flight policies live in `boardingAndSeatingPolicy`; `ValueAddedModuleData`, `SaveRestrictions`, `RotatingBarcode` (`initialRotatingBarcodeValues`) and TOTP details (`parameters`, `algorithm`) follow the spec; keys Google doesn't know are gone (`hexBackgroundColor` on GiftCard/Loyalty/Offer objects, `notifyPreference` on Generic, `localizedTransitOperatorName`, `customTransitTypeLabel`, `MerchantLocation.merchantName`). Required fields are now set or enforced: Generic `header`/`cardTitle`, Flight `localScheduledDepartureDateTime`, Loyalty `programLogo`/`programName`, Transit `logo`.
 - **Google** — the default review status is `UNDER_REVIEW` instead of `DRAFT` (a draft class cannot hold objects).
@@ -136,6 +136,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 
 ### Changed (breaking)
 
+- **Apple semantic tag enums** — `*SecurityPrograms` and `passengerCapabilities` only take `TransitSecurityProgramEnum` / `PassengerCapabilityEnum` cases (use `::from($raw)`); strings throw `InvalidPayloadException`.
 - `SamsungWalletClient::createCard()` / `updateCard()` are replaced by `createCardTemplate(CardTemplate)` / `updateCardTemplate(CardTemplate, string $cardId)`.
 - `SamsungWalletClient::pushCardUpdate()` (undocumented `/wltex/cards/{cardId}?eventId=…` route) is removed: use the documented `updateNotification(SamsungServerEndpoint, …)`.
 - `SamsungCredentials::$publicKeyPath` (Samsung's certificate) is required to build `cdata` / `ctemplate` / `ntemplate` / `ndata` tokens.
@@ -175,7 +176,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 
 ### Changed (breaking) — Google Wallet callbacks
 
-- `GoogleCallbackHandlerInterface::onPassSaved()` / `onPassDeleted()` also receive the callback's `string $nonce` (`''` when Google omits it) and `int $expTimeMillis`. See [UPGRADE.md](UPGRADE.md#google-wallet-callback-fixes-unreleased).
+- `GoogleCallbackHandlerInterface::onPassSaved()` / `onPassDeleted()` also receive the callback's `string $nonce` (`''` when Google omits it) and `int $expTimeMillis`.
 
 ### Fixed — Apple push and registrations (bundle)
 
@@ -185,11 +186,7 @@ Builder and normalizer output is now checked against each platform's reference: 
 
 ### Changed (breaking) — Apple push and registrations (bundle)
 
-- `PassRegistrationRepositoryInterface::unregisterByPushToken(string $pushToken): void` is replaced by `unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int`. See [UPGRADE.md](UPGRADE.md#apple-push-and-registration-fixes-unreleased).
-
-### Deprecated — final audit
-
-- `SamsungRequestIdStore::markSeen()`: use `claim()`, and `release()` when processing fails.
+- `PassRegistrationRepositoryInterface::unregisterByPushToken(string $pushToken): void` is replaced by `unregisterInactivePushToken(string $pushToken, string $passTypeId, \DateTimeImmutable $inactiveSince): int`.
 
 ### Added — final audit
 
@@ -227,7 +224,7 @@ Builder and normalizer output is now checked against each platform's reference: 
   - `pass.json` validation: `formatVersion` must be an integer of at least 1, style keys and `userInfo` must be objects; a UTF-8 BOM is ignored. Folder images are size-checked like ZIP entries. `\101` octal escapes in `pass.strings` are decoded. `unmappedKeys()` reports `relevantDate`, `relevantDates` and `labelColor`. The Samsung main image falls back to the logo. A flight without a departure date, or a transit pass without seat or reservation number, fails with an `InvalidPassDesignerTemplateException` naming the `pass.json` tag and the builder setter to use.
 - **Exception contract** — `IssuanceHelper`, `SamsungWebButton` and `SamsungButtonTracking` throw `InvalidIssuanceArgumentException` (a `\ValueError`); `ApplePassImages`, `ArrayImageUrlResolver`, `ApnsPushOptions`, the Google save link generator and payload, `GoogleWalletClient` argument checks, Google normalizers and `NormalizedGoogleWalletPair` throw `InvalidPayloadException` (an `\InvalidArgumentException`); `PassDesignerTemplate` throws `InvalidPassDesignerTemplateException` for unknown image names; bundle dispatchers and processors throw `InvalidPendingOperationException`, invalid `cc2` `InvalidSamsungServerEndpointException`, missing openssl in callback verifiers `MissingExtensionException` and missing optional services `MissingServiceException`, each with the same SPL parent as before. All implement `WalletKitException`, and a test keeps it that way.
 
-## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0)
+## [1.0.0](https://github.com/jolicode/wallet-kit/releases/tag/v1.0.0) - 2026-04-07
 
 ### Added
 
@@ -235,4 +232,4 @@ Builder and normalizer output is now checked against each platform's reference: 
 - **Google Wallet support** — class and object models for all Google Wallet verticals (EventTicket, Flight, Generic, GiftCard, Loyalty, Offer, Transit) with normalizers.
 - **Fluent builder API** — `WalletPass` factory with 7 verticals (`generic`, `offer`, `loyalty`, `eventTicket`, `flight`, `transit`, `giftCard`), `WalletPlatformContext` with `->withApple()`, `->withGoogle()` for single or multi-platform builds.
 - **Spec check tooling** — Castor tasks to verify Apple and Google models against their respective baselines (`spec:check:apple`, `spec:check:google`) with baseline refresh commands.
-- **Google Wallet API baseline tracking** — discovery document revision tracking (current: `20260409`) with automated drift detection.
+- **Google Wallet API baseline tracking** — discovery document revision tracking (current: `20260406`) with automated drift detection.

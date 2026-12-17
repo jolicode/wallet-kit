@@ -33,12 +33,9 @@ final class SamsungRequestIdStoreTest extends TestCase
         self::assertFalse($store->claim('request-1', 60));
     }
 
-    public function testMarkSeenIsKeptAsAClaim(): void
+    public function testMarkSeenIsRemoved(): void
     {
-        $store = new SamsungRequestIdStore(new ArrayAdapter());
-
-        self::assertTrue($store->markSeen('request-1', 60));
-        self::assertFalse($store->claim('request-1', 60));
+        self::assertFalse((new \ReflectionClass(SamsungRequestIdStore::class))->hasMethod('markSeen'), 'use claim() and release()');
     }
 
     public function testWithoutCacheEverythingIsAccepted(): void
